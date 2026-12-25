@@ -88,12 +88,13 @@ func _init() -> void:
 	ver(b.fase == "ubicar", "deja empezar antes de tiempo")
 	var hechos := {}
 	var vueltas := 0
-	while not g.libre and vueltas < 3000:
-		vueltas += 1
+	while not g.libre and vueltas < 200:  # clics, no cuadros
+		await process_frame
 		if b.ocupado or not g._flecha.visible:
 			await process_frame
 			continue
 		var p: Dictionary = g.pasos[g.actual]
+		vueltas += 1
 		var falta_elegir: bool = p.has("quien") and b.elegida != g._unidades[p.quien]
 		if not falta_elegir and not hechos.has(g.actual):
 			hechos[g.actual] = true
