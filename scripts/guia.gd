@@ -212,6 +212,10 @@ func deja_girar() -> bool:
 	return _suelta() or pasos[actual].has("girar") or _no()
 
 
+func deja_formar() -> bool:
+	return _suelta() or _no()
+
+
 func deja_boton(cual: Button) -> bool:
 	return _suelta() or pasos[actual].get("boton") == cual or _no()
 

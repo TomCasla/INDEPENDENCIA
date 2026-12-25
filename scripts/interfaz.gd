@@ -5,6 +5,7 @@ signal batalla
 signal fin_turno
 signal girar
 signal deshacer
+signal formar(cual: String)
 signal retirada
 signal pausa
 signal rapido
@@ -32,9 +33,16 @@ const ICONOS := {
 	"defensa": preload("res://iconos/defensa.svg"), "alcance": preload("res://iconos/alcance.svg"), "pasos": preload("res://iconos/pasos.svg"),
 	"girar": preload("res://iconos/girar.svg"), "deshacer": preload("res://iconos/deshacer.svg"), "retirada": preload("res://iconos/retirada.svg"),
 	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
+	"normal": preload("res://iconos/normal.svg"), "linea": preload("res://iconos/linea.svg"), "columna": preload("res://iconos/columna.svg"), "cuadro": preload("res://iconos/cuadro.svg"),
 	"rapido": preload("res://iconos/rapido.svg"), "guardar": preload("res://iconos/guardar.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
 	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
+}
+const AYUDA_FORMAS := {
+	"": "Tres filas: sin ventajas ni riesgos",
+	"linea": "+2 al tirar. Avanza una sola casilla por turno",
+	"columna": "+2 al cargar. Los tiros y los cañones le pegan más",
+	"cuadro": "+4 de defensa contra la caballería, sin costado ni espalda. No se mueve ni carga, y los tiros le pegan más",
 }
 const NOMBRES := {"I": "la infantería", "F": "los fusileros", "C": "la caballería", "A": "los cañones", "G": "el general"}
 
@@ -344,7 +352,41 @@ func _armar_ficha() -> void:
 	v.add_child(_f.bonos)
 	_f.accion = _rico(398)
 	v.add_child(_f.accion)
+	_f.formas = HBoxContainer.new()
+	_f.formas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_f.formas.add_theme_constant_override("separation", 8)
+	_f.formas.visible = false
+	v.add_child(_f.formas)
+	for cual: String in AYUDA_FORMAS:
+		var b := Button.new()
+		b.name = "forma_" + cual
+		b.text = Reglas.FORMAS[cual].nombre if cual else "Normal"
+		b.icon = ICONOS[cual if cual else "normal"]
+		b.tooltip_text = AYUDA_FORMAS[cual]
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_constant_override("icon_max_width", 22)
+		# La formación en la que está queda marcada
+		b.add_theme_stylebox_override("disabled", _caja(Color("241a14", .85), 11, 6, Color("6b5636")))
+		for e: Array in [["normal", "3a281c"], ["hover", "63452e"], ["pressed", "7a4b22"]]:
+			b.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 11, 6))
+		b.pressed.connect(func(): formar.emit(cual))
+		_animar(b)
+		_f.formas.add_child(b)
 	_esquina(panel_ficha, Control.PRESET_BOTTOM_LEFT)
+
+
+## l: formación -> si puede pasar a ella ahora. Vacío no muestra nada.
+func mostrar_formas(l: Dictionary, actual: String) -> void:
+	_f.formas.visible = not l.is_empty()
+	for b: Button in _f.formas.get_children():
+		var cual := b.name.trim_prefix("forma_")
+		b.visible = l.has(cual)
+		b.disabled = not l.get(cual, false)
+		var es := cual == actual
+		b.add_theme_stylebox_override("disabled", _caja(Color("5a3a1e") if es else Color("241a14", .85), 11, 6, Color("ffe08a") if es else Color("6b5636")))
+		b.add_theme_color_override("font_disabled_color", Color.WHITE if es else Color("8a7a60"))
+		b.add_theme_color_override("icon_disabled_color", Color.WHITE if es else Color(1, 1, 1, .35))
+	_ajustar.call_deferred(panel_ficha, false)
 
 
 func _armar_ataque() -> void:
@@ -612,6 +654,8 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 		t = _pintar("Ya atacó", APAGADO)
 	elif q <= 0:
 		t = _pintar("Ya no puede moverse ni atacar", APAGADO)
+	elif f.forma == "cuadro":
+		t = _pintar("En cuadro no se mueve ni carga%s. Para salir, elegí otra formación" % (", pero puede tirar" if f.tiro else ""), DORADO)
 	elif f.tipo == "A":
 		t = _pintar("Puede mover una casilla o disparar", DORADO)
 	elif f.frenada:

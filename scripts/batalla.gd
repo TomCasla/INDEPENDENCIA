@@ -26,6 +26,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno). Además hay azar: entre parejos puede ganar cualquiera.
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega apenas más fuerte; por la espalda, mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
 [b]Grandes y chicas:[/b] contra una unidad chica no entran todos a pelear: como mucho, una vez y media los hombres de la otra. Y cada ataque que una unidad ya recibió en el turno le baja la respuesta a la mitad: a una grande conviene atacarla con varias seguidas.
+[b]Formaciones:[/b] se eligen en el panel de la unidad y cambiar cuesta un movimiento. [b]Línea[/b] (fusileros): tira más fuerte, pero avanza de a una casilla por turno. [b]Columna[/b] (infantería): carga más fuerte. [b]Cuadro[/b] (las dos): frena a la caballería y no tiene costado ni espalda, pero no se mueve ni carga. En columna y en cuadro van apiñados: los tiros les pegan más. En los bosques, los escombros y las casas no se puede formar.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
 [b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
@@ -104,6 +105,7 @@ func _ready() -> void:
 	ui.fin_turno.connect(_terminar_turno)
 	ui.girar.connect(_girar_elegida)
 	ui.deshacer.connect(_deshacer)
+	ui.formar.connect(_formar_elegida)
 	ui.retirada.connect(_pedir_retirada)
 	ui.pausa.connect(_pausar)
 	ui.rapido.connect(func(): _opcion("rapido", ui.b_rapido.button_pressed))
@@ -150,6 +152,8 @@ func _nueva() -> void:
 			_poner(x, 0)
 		for x: Array in Rival.FORMACIONES[azar.randi() % 3]:
 			_poner(x, 1)
+	if Figuras.bandidos or pelea.has("guiada"):
+		est.formas[1] = []
 	esc.limpiar_marcas()
 	ui.borrar_registro()
 	ui.modo("nada")
@@ -376,6 +380,7 @@ func _marcar() -> void:
 	ui.b_deshacer.disabled = deshacer.is_empty()
 	var vista := elegida if elegida else sobre
 	ui.mostrar_ficha(vista, fase == "jugador", _bonos(vista, vista.pos, vista.movidos) if vista else [])
+	_ver_formas()
 	if ocupado or fase == "menu" or fase == "fin":
 		return
 	if fase == "ubicar":
@@ -474,6 +479,13 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 		"V": r.append(["en el vado", Reglas.B_VADO])
 	if f.bando == Reglas.DEFIENDE and Reglas.en_ciudad(c):
 		r.append(["defiende la ciudad", Reglas.PLUS])
+	if f.forma and not Reglas.terreno(c) in Reglas.SIN_FORMAR:
+		match f.forma:
+			"linea": r.append(["en línea, al tirar", Reglas.B_LINEA])
+			"columna": r.append(["en columna, al cargar", Reglas.B_COLUMNA])
+			"cuadro": r.append(["en cuadro, contra caballería", Reglas.B_CUADRO])
+		if f.forma != "linea":
+			r.append(["apiñados, contra disparos", Reglas.B_APINADOS])
 	if movidos == 0:
 		r.append(["mantiene posición", Reglas.B_FIRME])
 	return r
@@ -491,16 +503,16 @@ func _amenaza(f: Reglas.Ficha) -> Dictionary:
 				var d := Reglas.distancia(c, q)
 				if Reglas.MAPA[y][x] in ["R", "X", "W"] or d == 0:
 					continue
-				if (d == 1 and f.tipo != "A") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
+				if (d == 1 and f.tipo != "A" and f.forma != "cuadro") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
 					r[q] = true
 	return r
 
 
 func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
-	var antes := [f.movidos, f.frenada, f.ataco]
-	f.movidos = 0; f.frenada = false; f.ataco = false
+	var antes := [f.movidos, f.frenada, f.ataco, f.cambios]
+	f.movidos = 0; f.frenada = false; f.ataco = false; f.cambios = 0
 	var a := est.alcanzables(f)
-	f.movidos = antes[0]; f.frenada = antes[1]; f.ataco = antes[2]
+	f.movidos = antes[0]; f.frenada = antes[1]; f.ataco = antes[2]; f.cambios = antes[3]
 	return a
 
 
@@ -568,7 +580,7 @@ func _clic(c: Vector2i) -> void:
 			_marcar()
 	elif elegida and alcanza.has(c):
 		var u := elegida
-		deshacer.append({ficha = u, pos = u.pos, mira = u.mira, movidos = u.movidos, frenada = u.frenada})
+		_recordar(u)
 		ocupado = true
 		if not await _mover(u, c):
 			return
@@ -594,13 +606,52 @@ func _mover(u: Reglas.Ficha, c: Vector2i) -> bool:
 	esc.limpiar_marcas()
 	ui.mostrar_ataque(null, null, {}, "", false)
 	await regs[u.id].marchar(camino, desde)
+	if p != partida:
+		return false
+	if regs[u.id].formacion != u.forma:
+		await regs[u.id].formar(u.forma)
 	return p == partida
+
+
+func _recordar(u: Reglas.Ficha) -> void:
+	deshacer.append({ficha = u, pos = u.pos, mira = u.mira, movidos = u.movidos, frenada = u.frenada, forma = u.forma, cambios = u.cambios})
+
+
+## Los botones de formación del panel, solo para la unidad propia elegida.
+func _ver_formas() -> void:
+	var l := {}
+	if fase == "jugador" and not ocupado and elegida and elegida.tipo in ["I", "F"] and est.formas[0]:
+		l[""] = est.puede_formar(elegida, "")
+		for cual: String in est.formas[0]:
+			if elegida.tipo in Reglas.FORMAS[cual].tipos:
+				l[cual] = est.puede_formar(elegida, cual)
+	ui.mostrar_formas(l, elegida.forma if elegida else "")
+
+
+func _formar_elegida(cual: String) -> void:
+	if fase != "jugador" or ocupado or elegida == null or ui.hay_cartel() or not est.puede_formar(elegida, cual):
+		return
+	if guia and not guia.deja_formar():
+		return
+	var u := elegida
+	var p := partida
+	_recordar(u)
+	est.formar(u, cual)
+	ocupado = true
+	esc.limpiar_marcas()
+	_ver_formas()
+	await regs[u.id].formar(cual)
+	if p != partida:
+		return
+	ocupado = false
+	_refrescar(u)
+	_marcar()
 
 
 func _sin_usar() -> Array[Reglas.Ficha]:
 	var r: Array[Reglas.Ficha] = []
 	for f in est.fichas:
-		if f.bando == 0 and f.movidos == 0 and not f.ataco:
+		if f.bando == 0 and f.movidos == 0 and not f.ataco and f.forma != "cuadro":
 			r.append(f)
 	return r
 
@@ -625,6 +676,8 @@ func _por_que_no(a: Reglas.Ficha, b: Reglas.Ficha) -> String:
 		return "Esa unidad ya atacó"
 	if a.movidos >= a.pasos or (a.tipo == "A" and a.movidos > 0):
 		return "Ya no le quedan acciones"
+	if a.forma == "cuadro" and (a.tiro == 0 or d == 1):
+		return "En cuadro no puede cargar"
 	if a.tipo == "A" and d == 1:
 		return "Los cañones no pueden cargar"
 	if a.tiro == 0 or d > Reglas.alcance_de(a, a.pos):
@@ -651,11 +704,13 @@ func _deshacer() -> void:
 		return
 	var d: Dictionary = deshacer.pop_back()
 	var f: Reglas.Ficha = d.ficha
-	f.pos = d.pos; f.mira = d.mira; f.movidos = d.movidos; f.frenada = d.frenada
+	f.pos = d.pos; f.mira = d.mira; f.movidos = d.movidos; f.frenada = d.frenada; f.forma = d.forma; f.cambios = d.cambios
 	var r: Regimiento = regs[f.id]
 	r.position = Escenario.centro(f.pos)
 	r.rotation.y = Regimiento.angulo(f.mira)
 	r.apoyar()
+	if r.formacion != f.forma:
+		r.formar(f.forma)
 	_refrescar(f)
 	_elegir(f)
 
@@ -717,13 +772,24 @@ func _turno_rival() -> void:
 	for u in Rival.orden(est, 1, q):
 		if not est.fichas.has(u):
 			continue
-		var j := Rival.decidir(est, u, d.plan, q)
+		var j := Rival.decidir(est, u, d.plan, q, true)
+		if j.antes != Rival.IGUAL:
+			est.formar(u, j.antes)
+			await _forma_rival(u)
+			if p != partida:
+				return
 		var camino := Reglas.camino(j.alcanza, j.hasta)
 		var desde := u.pos
 		est.mover(u, j.alcanza, j.hasta)
 		if camino:
 			await regs[u.id].marchar(camino, desde)
 			if p != partida or _terminada():
+				return
+		if j.despues != Rival.IGUAL:
+			est.formar(u, j.despues)
+		if regs[u.id].formacion != u.forma:
+			await _forma_rival(u)
+			if p != partida:
 				return
 		if j.blanco:
 			esc.marcar(u.pos, "elegida")
@@ -749,6 +815,12 @@ func _turno_rival() -> void:
 			if _terminada():
 				return
 	_turno_jugador()
+
+
+func _forma_rival(u: Reglas.Ficha) -> void:
+	if u.forma:
+		ui.anotar("%s %s %s." % [_mayus(_nombre(u)), "forman" if u.tipo == "F" else "forma", Reglas.FORMAS[u.forma].dicho])
+	await regs[u.id].formar(u.forma)
 
 
 # --- Ataques ---
@@ -782,11 +854,14 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	await ra.encarar(hacia)
 	if choque:
 		ra.pose("carga")
-		ra.ir(de.lerp(hacia, .42), .55)
+		ra.ir(de.lerp(hacia, .3 if b.forma == "cuadro" else .42), .55)
 		if r.respuesta:
 			await rb.encarar(de, .2)
 		await _espera(.56 if not r.respuesta else .36)
-		ra.pose("pelea")
+		if a.tipo == "C" and b.forma == "cuadro":
+			ra.pose("encabrita", .25)
+		else:
+			ra.pose("pelea")
 		if r.respuesta:
 			rb.pose("pelea")
 		son.tocar("choque")
@@ -802,6 +877,8 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if a.tipo == "A":
 			_humear(de + dir * .6 + alto, 26, Color("f2efe8"), .5)
 			_humear(hacia + Vector3(0, .1, 0), 14, Color("7b603c"), .4)
+		elif ra.formacion == "linea":
+			await _descarga(ra)
 		else:
 			for i in [-1, 0, 1]:
 				_humear(de + dir * .55 + dir.rotated(Vector3.UP, PI / 2) * i * .25 + alto, 9, Color("f2efe8"), .3)
@@ -834,8 +911,11 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 			rb.disparar()
 			son.tocar("fusiles")
 			var vuelta := (de - hacia).normalized()
-			for i in [-1, 0, 1]:
-				_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
+			if rb.formacion == "linea":
+				await _descarga(rb)
+			else:
+				for i in [-1, 0, 1]:
+					_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
 			await _espera(.45)
 		ra.quedan(a.hombres, campo)
 		_numero(ra.position, r.respuesta)
@@ -874,7 +954,20 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if moral.has(f) and f.moral != moral[f]:
 			_texto(regs[f.id].position - Vector3(0, .55, 0), "Moral ↑" if f.moral > moral[f] else "Moral ↓", Color("9be86a") if f.moral > moral[f] else Color("ff8a6d"))
 	_refrescar_todas()
+	# Cierran filas los que quedaron formados
+	for f: Reglas.Ficha in [a, b]:
+		if est.fichas.has(f) and (f.forma or regs[f.id].formacion):
+			regs[f.id].formar(f.forma)
 	await _espera(.35)
+
+
+## La línea tira de una punta a la otra, y el humo la sigue.
+func _descarga(r: Regimiento) -> void:
+	for i in 6:
+		_humear(r.position + Vector3(.44 - i * .175, .4, .55).rotated(Vector3.UP, r.rotation.y), 6, Color("f2efe8"), .26)
+		if i == 3:
+			son.tocar("fusiles")
+		await _espera(Regimiento.TIRA_LINEA / 6)
 
 
 ## Gasta el ataque de una unidad en voltear una barricada o una casa vacía.

@@ -111,6 +111,7 @@ func _lugares(cual: String, n: int) -> Array[Dictionary]:
 
 ## Cada soldado corre a su lugar de la formación nueva. También sirve para cerrar filas tras las bajas.
 func formar(cual: String) -> void:
+	var cambia := cual != formacion
 	formacion = cual
 	_anim = "quieto"
 	var libres := figuras.duplicate()
@@ -126,7 +127,9 @@ func formar(cual: String) -> void:
 		orden.append(va)
 		_correr(va, l)
 	figuras.assign(orden)
-	if cual == "cuadro":
+	if not cambia:
+		pass  # solo cierran filas
+	elif cual == "cuadro":
 		if not _asta:
 			_asta = _bandera(Vector2.ZERO)
 		_asta.visible = true
@@ -134,7 +137,9 @@ func formar(cual: String) -> void:
 		create_tween().tween_property(_asta, "scale", Vector3.ONE, .5).set_delay(FORMA * .7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	elif _asta:
 		_asta.visible = false
-	if cual == "columna":
+	if not cambia:
+		pass
+	elif cual == "columna":
 		if not _tambor:
 			_tambor = MeshInstance3D.new()
 			_tambor.scale = Vector3.ONE * ESCALA
@@ -155,7 +160,9 @@ func _correr(m: MeshInstance3D, l: Dictionary) -> void:
 	m.set_meta("r", l.r)
 	m.set_meta("corre", true)
 	var tarda := clampf(.35 + de.distance_to(l.p) * 1.6, .4, FORMA)
+	_frenar(m)
 	var t := m.create_tween()
+	m.set_meta("tween", t)
 	t.tween_interval(randf_range(0, .15))
 	if de.distance_to(l.p) > .05:
 		t.tween_property(m, "rotation:y", m.rotation.y + wrapf(atan2(l.p.x - de.x, l.p.y - de.y) - m.rotation.y, -PI, PI), .1)
@@ -164,6 +171,12 @@ func _correr(m: MeshInstance3D, l: Dictionary) -> void:
 	t.tween_callback(func():
 		m.set_meta("corre", false)
 		m.create_tween().tween_property(m, "rotation:y", m.rotation.y + wrapf(l.r - m.rotation.y, -PI, PI), .15))
+
+
+func _frenar(m: MeshInstance3D) -> void:
+	if m.has_meta("tween") and m.get_meta("tween"):
+		m.get_meta("tween").kill()
+	m.set_meta("corre", false)
 
 
 ## Lo que hace cada uno según la formación, cuando el regimiento hace "que".
@@ -268,7 +281,10 @@ func _pintar() -> void:
 			m.mesh = malla
 	if _tambor and _tambor.visible:
 		var anda: bool = _anim in ["marcha", "carga"] or _tambor.get_meta("corre", false)
-		_tambor.mesh = Figuras.soldado("T", bando, "marcha" if anda else "redobla", fposmod(_t * ANIM.marcha.vel * (1.0 if anda else .5), 1))
+		if _anim in ["huida", "festejo"]:
+			_tambor.mesh = Figuras.soldado("T", bando, _anim, fposmod(_t * ANIM[_anim].vel, 1))
+		else:
+			_tambor.mesh = Figuras.soldado("T", bando, "marcha" if anda else "redobla", fposmod(_t * ANIM.marcha.vel * (1.0 if anda else .5), 1))
 
 
 ## Cada figura pisa el terreno donde está parada.
@@ -379,6 +395,7 @@ func quedan(hombres: int, campo: Node3D) -> void:
 	while figuras.size() > n:
 		# El general es la figura 0 y cae último
 		var m: MeshInstance3D = figuras.pop_at(randi_range(1, figuras.size() - 1))
+		_frenar(m)
 		m.mesh = _malla(1, "quieto", 0)
 		m.reparent(campo)
 		var t := m.create_tween().set_parallel()
@@ -403,6 +420,8 @@ func huir(_campo: Node3D) -> void:
 	var lejos := position + Vector3(0, 0, 5 if bando == 0 else -5)
 	rotation.y = 0.0 if bando == 0 else PI
 	_flecha.visible = false
+	if _asta:
+		_asta.visible = false
 	marchando = true
 	pose("huida")
 	var t := create_tween().set_parallel()

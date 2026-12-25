@@ -20,6 +20,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 ## Ajustar
 
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo. `FRENTE` es cuántas veces los hombres de la otra unidad entran a pelear, y `RESPUESTA_SEGUIDA`, cuánto contesta una unidad por cada ataque que ya recibió en el turno: son los que equilibran grandes contra chicas.
+- `scripts/reglas.gd`, `FORMAS` y los `B_` que siguen: las formaciones (línea, columna y cuadro). `formas` dice cuáles tiene cada bando en una pelea. Cuándo las usa el rival está en `scripts/rival.gd` (`CAMBIAR`, `PREPARAR`, `FRENA`), y cómo se acomodan los hombres, en `_lugares` de `scripts/regimiento.gd`.
 - `scripts/campania.gd`: lugares, caminos, días, plata, grados, contratos, expediciones, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
 - `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
 - `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos de la campaña (8 x 7, cuatro por terreno) y los grandes (12 x 11, dos por terreno).
@@ -41,6 +42,8 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 godot --headless --import --path .
 godot --headless --path . --script res://pruebas/prueba_reglas.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
+godot --headless --path . --script res://pruebas/prueba_formaciones.gd -- 40
+godot --path . --script res://pruebas/prueba_formaciones.gd -- pantalla carpeta
 godot --headless --path . --script res://pruebas/prueba_asalto.gd
 godot --headless --path . --script res://pruebas/prueba_guerra.gd
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
@@ -59,6 +62,7 @@ godot --path . --script res://pruebas/prueba_personalizada.gd -- carpeta
 godot --path . --resolution 1280x720 --script res://herramientas/sacar_campos.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_paginas.gd
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
+godot --path . --fixed-fps 30 --write-movie cuadro.avi --script res://pruebas/filmar_formaciones.gd -- cuadro
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
