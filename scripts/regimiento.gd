@@ -1,0 +1,289 @@
+extends Node3D
+## Lo que se ve de una ficha: sus hombres en 3D. No decide nada, solo muestra.
+
+const Reglas := preload("res://scripts/reglas.gd")
+const Figuras := preload("res://scripts/figuras.gd")
+const Escenario := preload("res://scripts/escenario.gd")
+const ESCALA := 0.5
+const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
+
+## vel: ciclos por segundo (o duración, si es de una sola vez). suelto: cuánto va cada uno a su aire.
+const ANIM := {
+	"marcha": {vel = 2.1, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
+	"huida": {vel = 3.2, suelto = 1.0}, "festejo": {vel = 1.5, suelto = 1.0}, "recarga": {vel = 1.5, suelto = .6}, "dispara": {vel = .4, una_vez = true},
+}
+
+static var _apagado: StandardMaterial3D
+static var _llama: StandardMaterial3D
+
+var tipo := ""
+var bando := 0
+var inicial := 0
+var mostrados := 0
+var marchando := false
+var figuras: Array[MeshInstance3D] = []
+var _flecha: MeshInstance3D
+var _fijos: Array[MeshInstance3D] = []
+var _anim := "quieto"
+var _t := 0.0
+var _esparce := 0.0
+var _recarga := 0.0
+
+
+func armar(f: Reglas.Ficha) -> void:
+	tipo = f.tipo; bando = f.bando; inicial = f.inicial; mostrados = f.hombres
+	position = Escenario.centro(f.pos)
+	rotation.y = angulo(f.mira)
+	var lugares: Array[Vector2] = []
+	match tipo:
+		"C": lugares = [Vector2(0, .24), Vector2(-.3, .18), Vector2(.3, .2), Vector2(-.16, -.27), Vector2(.17, -.25)]
+		"A":
+			lugares = [Vector2(-.33, .08), Vector2(.33, .04), Vector2(-.27, -.32), Vector2(.28, -.34)]
+			_fijo(Figuras.canon(), Vector2(0, .06), .95)
+		"G":
+			lugares = [Vector2(.02, .3)]
+			for i in 7:
+				lugares.append(Vector2((i % 4 - 1.5) * .22, -.02 - (i / 4) * .24))
+			_bandera()
+		_:
+			var filas := 3
+			var por_fila := 5 if tipo == "I" else 4
+			for i in ceili(inicial / POR_FIGURA[tipo]):
+				lugares.append(Vector2((i % por_fila - (por_fila - 1) / 2.0) * .18, .24 - (i / por_fila) * .24))
+			assert(lugares.size() <= filas * por_fila)
+	for i in lugares.size():
+		var m := MeshInstance3D.new()
+		m.mesh = _malla(i, "quieto", 0)
+		m.scale = Vector3.ONE * (ESCALA * (1.2 if tipo == "G" and i == 0 else 1.0))
+		m.position = Vector3(lugares[i].x + randf_range(-.015, .015), 0, lugares[i].y + randf_range(-.015, .015))
+		m.rotation.y = randf_range(-.06, .06)
+		m.set_meta("d", randf())
+		add_child(m)
+		figuras.append(m)
+	# Flecha en el suelo: hacia dónde mira la ficha
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in [Vector3(0, 0, .13), Vector3(-.17, 0, 0), Vector3(.17, 0, 0)]:
+		st.add_vertex(v)
+	_flecha = MeshInstance3D.new()
+	_flecha.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color("9fd0ff") if bando == 0 else Color("ff9a86")
+	_flecha.material_override = mat
+	_flecha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flecha.position = Vector3(0, 0, .42)
+	add_child(_flecha)
+	apoyar()
+
+
+func _malla(i: int, que: String, k: float) -> ArrayMesh:
+	match tipo:
+		"C": return Figuras.montado(bando, (i + bando * 2) % 4, "marcha" if que == "carga" else que, k)
+		"A": return Figuras.soldado("S", bando, {"carga": "marcha", "apunta": "dispara", "recarga": "quieto"}.get(que, que), k)
+		"G": return Figuras.soldado("J" if i == 0 else "I", bando, que, k)
+	return Figuras.soldado(tipo, bando, que, k)
+
+
+func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = malla
+	m.position = Vector3(en.x, 0, en.y)
+	m.scale = Vector3.ONE * esc
+	add_child(m)
+	_fijos.append(m)
+
+
+func _bandera() -> void:
+	var p := Figuras.Pieza.new()
+	p.palo(Vector3.ZERO, Vector3(0, 1.05, 0), .012, .01, Figuras.MADERA, 5)
+	var franjas := [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")] if bando == 0 else [Color("f1ead6")]
+	for i in franjas.size():
+		var h := .3 / franjas.size()
+		p.caja(.44, h, .008, franjas[i], Vector3(.23, 1.0 - h * (i + .5), 0))
+	if bando == 1:
+		# Cruz de Borgoña
+		for s in [-1, 1]:
+			p.caja(.5, .035, .014, Color("b0241f"), Vector3(.23, .85, 0), Vector3(0, 0, s * .58))
+	_fijo(p.malla(), Vector2(-.36, .28), 1.0)
+	_fijos[-1].material_override = Figuras.material()
+
+
+static func angulo(mira: int) -> float:
+	var d: Vector2i = Reglas.DIR[mira]
+	return atan2(d.x, d.y)
+
+
+func _process(delta: float) -> void:
+	if marchando:
+		apoyar()
+	if tipo == "G" and _fijos:
+		_fijos[0].rotation.y = .18 * sin(Time.get_ticks_msec() * .0021 + bando)
+	if ANIM.has(_anim):
+		_t += delta
+		_pintar()
+	if _recarga > 0:
+		_recarga -= delta
+		if _recarga <= 0 and _anim == "recarga":
+			pose("quieto")
+
+
+## Pone a cada figura en el cuadro que le toca.
+func _pintar() -> void:
+	var a: Dictionary = ANIM.get(_anim, {})
+	for i in figuras.size():
+		var m := figuras[i]
+		var d: float = m.get_meta("d")
+		var que := _anim
+		var k := 0.0
+		if a.has("una_vez"):
+			k = (_t - d * _esparce) / a.vel
+			if k < 0:
+				que = "apunta"
+			elif tipo != "A" and not m.has_meta("tiro"):
+				m.set_meta("tiro", true)
+				_fogonazo(m, Vector3(-.02, .87, 1.0), .09)
+			k = clampf(k, 0, .999)
+		elif a:
+			k = fposmod(_t * a.vel + d * a.suelto, 1)
+		var malla := _malla(i, que, k)
+		if m.mesh != malla:
+			m.mesh = malla
+
+
+## Cada figura pisa el terreno donde está parada.
+func apoyar() -> void:
+	var b := Basis(Vector3.UP, rotation.y)
+	for m in figuras + _fijos + [_flecha]:
+		var g := position + b * Vector3(m.position.x, 0, m.position.z)
+		m.position.y = Escenario.altura(g.x, g.z) - position.y + (.045 if m == _flecha else 0.0)
+
+
+## quieto, marcha, carga, apunta, dispara, recarga, pelea, huida, festejo
+func pose(nombre: String, esparcir := 0.0) -> void:
+	_anim = nombre
+	_t = 0
+	_esparce = esparcir
+	for m in figuras:
+		m.remove_meta("tiro")
+	_pintar()
+
+
+## Descarga: los fusiles no salen todos juntos, y después recargan sin frenar el juego.
+func disparar() -> void:
+	if tipo == "A":
+		var c := _fijos[0]
+		var z := c.position.z
+		_fogonazo(c, Vector3(0, .42, .6), .24)
+		var t := c.create_tween()
+		t.tween_property(c, "position:z", z - .2, .07).set_ease(Tween.EASE_OUT)
+		t.tween_property(c, "position:z", z, .7).set_trans(Tween.TRANS_SINE).set_delay(.15)
+		await t.finished
+		if _anim == "apunta":
+			pose("quieto")
+		return
+	pose("dispara", .4)
+	await get_tree().create_timer(.9, false).timeout
+	if _anim == "dispara":
+		pose("recarga")
+		_recarga = 2.6
+
+
+func _fogonazo(de: Node3D, en: Vector3, radio: float) -> void:
+	if not _llama:
+		_llama = StandardMaterial3D.new()
+		_llama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_llama.albedo_color = Color("ffd873")
+	var e := SphereMesh.new()
+	e.radius = radio; e.height = radio * 2; e.radial_segments = 8; e.rings = 4
+	var m := MeshInstance3D.new()
+	m.mesh = e
+	m.material_override = _llama
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position = en
+	m.scale = Vector3(.8, .8, 1.8)
+	de.add_child(m)
+	var t := m.create_tween()
+	t.tween_property(m, "scale", Vector3.ONE * .1, .12)
+	t.tween_callback(m.queue_free)
+
+
+## Gira hacia un punto exacto, también en diagonal.
+func encarar(p: Vector3, tiempo := .18) -> void:
+	await _girar_a(atan2(p.x - position.x, p.z - position.z), tiempo)
+
+
+func girar(mira: int, tiempo := .18) -> void:
+	await _girar_a(angulo(mira), tiempo)
+
+
+func _girar_a(meta: float, tiempo: float) -> void:
+	var a := rotation.y + wrapf(meta - rotation.y, -PI, PI)
+	if absf(a - rotation.y) < .01:
+		return
+	var t := create_tween()
+	t.tween_property(self, "rotation:y", a, tiempo)
+	t.tween_callback(apoyar)
+	await t.finished
+
+
+func ir(p: Vector3, tiempo: float) -> void:
+	marchando = true
+	var t := create_tween()
+	t.tween_property(self, "position", p, tiempo)
+	await t.finished
+	marchando = false
+	apoyar()
+
+
+func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
+	var a := desde
+	if camino:
+		pose("marcha")
+	for c in camino:
+		await _girar_a(atan2(c.x - a.x, c.y - a.y), .1)
+		await ir(Escenario.centro(c), .6 if tipo == "C" else .9)
+		a = c
+	pose("quieto")
+
+
+## Caen figuras hasta representar la cantidad de hombres que queda.
+func quedan(hombres: int, campo: Node3D) -> void:
+	mostrados = hombres
+	var total := {"I": 15, "F": 12, "C": 5, "A": 4, "G": 8}[tipo] as int
+	var n := maxi(1, ceili(float(hombres) / inicial * total))
+	while figuras.size() > n:
+		# El general es la figura 0 y cae último
+		var m: MeshInstance3D = figuras.pop_at(randi_range(1, figuras.size() - 1))
+		m.mesh = _malla(1, "quieto", 0)
+		m.reparent(campo)
+		var t := m.create_tween().set_parallel()
+		# Quedan tendidos de costado y apagados, para que no parezcan tropa en pie
+		m.material_override = _caido()
+		m.rotation.y = randf_range(-.5, .5)
+		t.tween_property(m, "rotation:z", (PI / 2) * [-1, 1].pick_random(), randf_range(.35, .6)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		t.tween_property(m, "position:y", m.position.y + .05, .5)
+		if tipo == "C":
+			t.chain().tween_property(m, "scale", Vector3.ONE * .01, .6).set_delay(1.2)
+			t.chain().tween_callback(m.queue_free)
+
+
+static func _caido() -> StandardMaterial3D:
+	if not _apagado:
+		_apagado = Figuras.material().duplicate()
+		_apagado.albedo_color = Color(.5, .48, .45)
+	return _apagado
+
+
+func huir(_campo: Node3D) -> void:
+	var lejos := position + Vector3(0, 0, 5 if bando == 0 else -5)
+	rotation.y = 0.0 if bando == 0 else PI
+	_flecha.visible = false
+	marchando = true
+	pose("huida")
+	var t := create_tween().set_parallel()
+	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 2.0)
+	t.tween_property(self, "scale", Vector3.ONE * .05, .5).set_delay(1.5)
+	await t.finished
+	queue_free()

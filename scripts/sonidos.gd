@@ -1,0 +1,55 @@
+extends Node
+## Música y efectos, cada uno con su volumen. Los créditos están en sonidos/CREDITOS.txt.
+
+const EFECTOS := {
+	"fusiles": [preload("res://sonidos/fusiles1.ogg"), preload("res://sonidos/fusiles2.ogg"), preload("res://sonidos/fusiles3.ogg")],
+	"canon": [preload("res://sonidos/canon1.ogg"), preload("res://sonidos/canon2.ogg")],
+	"choque": [preload("res://sonidos/choque1.ogg"), preload("res://sonidos/choque2.ogg"), preload("res://sonidos/choque3.ogg")],
+	"clic": [preload("res://sonidos/clic.ogg")],
+	"paso": [preload("res://sonidos/paso.ogg")],
+}
+const TEMAS := [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")]
+
+var _voces: Array[AudioStreamPlayer] = []
+var _musica: AudioStreamPlayer
+var _tema := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for nombre in ["Musica", "Efectos"]:
+		if AudioServer.get_bus_index(nombre) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, nombre)
+	for i in 8:
+		var a := AudioStreamPlayer.new()
+		a.bus = "Efectos"
+		add_child(a)
+		_voces.append(a)
+	_musica = AudioStreamPlayer.new()
+	_musica.bus = "Musica"
+	add_child(_musica)
+	_musica.finished.connect(_siguiente)
+	_siguiente()
+
+
+func _siguiente() -> void:
+	_musica.stream = TEMAS[_tema]
+	_tema = (_tema + 1) % TEMAS.size()
+	_musica.play()
+
+
+## De 0 a 1.
+func volumen(bus: String, v: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, .0001)))
+	AudioServer.set_bus_mute(i, v <= .001)
+
+
+func tocar(cual: String) -> void:
+	for v in _voces:
+		if not v.playing:
+			v.stream = EFECTOS[cual].pick_random()
+			v.pitch_scale = randf_range(.94, 1.06)
+			v.play()
+			return
