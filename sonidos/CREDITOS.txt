@@ -10,6 +10,9 @@ victoria.ogg y derrota.ogg (final de la batalla): compuestas para el juego con h
 banco de instrumentos.
 
 EFECTOS
+tambores, multitud, campanas, fuego y galope (cinemáticas): hechos para el juego con herramientas/armar_ambiente.py; los
+tambores, con el mismo banco de instrumentos.
+
 Espadas (choque*.ogg): armadas a partir de sonidos de MegaGlest (megaglest.org), Copyright 2001-2008 The Glest Team y
 2008-2017 The MegaGlest Team, licencia Creative Commons Atribución-CompartirIgual 3.0:
 https://creativecommons.org/licenses/by-sa/3.0/ . Cambios: cortadas, filtradas y mezcladas. Esos archivos se comparten

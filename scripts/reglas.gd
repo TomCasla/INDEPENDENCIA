@@ -197,6 +197,8 @@ static var ALTO := 11
 static var TERRENO := "valle"  # solo cambia cómo se ve
 static var CASAS := false  # si hay casas, para no buscarlas cuando no
 static var RODEOS := false  # si hay que buscar el paso para llegar: el rival cuenta los pasos y no la distancia
+static var ESCENA := false  # es el campo liso de una cinemática
+static var PLAZA := false  # y entero de tierra pisada, como la plaza de una ciudad
 static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
 static var PLUS := 1  # puntos de defensa que da estar en la ciudad
 static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
@@ -236,10 +238,19 @@ static func campos(terreno_: String, medida_: String) -> Array:
 
 
 ## campo: uno de campos(), con espejo.
+## Con plaza, es el terreno liso para una cinemática: {plaza, terreno, largo}.
 ## Con ciudad, es un asalto: {ciudad, defiende, barricadas, plus, espejo}.
 static func usar_campo(c: Dictionary) -> void:
 	if c.has("valle"):
 		usar_valle()
+		return
+	if c.has("plaza"):
+		var m := []
+		m.resize(c.largo)
+		m.fill("..............")
+		_usar(m, c.terreno)
+		PLAZA = c.plaza
+		ESCENA = true
 		return
 	if c.has("guiada"):
 		_usar(GUIADA, "lomas")
@@ -279,6 +290,8 @@ static func _usar(m: Array, terreno_: String) -> void:
 	ALTO = m.size()
 	ANCHO = m[0].length()
 	DEFIENDE = -1
+	PLAZA = false
+	ESCENA = false
 	_golpes = {}
 	_recorridos = {}
 	CASAS = m.any(func(f: String): return "H" in f or "T" in f)
@@ -311,7 +324,7 @@ static func recorrido(a: Vector2i, b: Vector2i) -> int:
 # --- Ciudades ---
 
 static func en_ciudad(c: Vector2i) -> bool:
-	return DEFIENDE >= 0 and (c.y < FILAS_CIUDAD if DEFIENDE == 1 else c.y >= ALTO - FILAS_CIUDAD)
+	return PLAZA or DEFIENDE >= 0 and (c.y < FILAS_CIUDAD if DEFIENDE == 1 else c.y >= ALTO - FILAS_CIUDAD)
 
 
 static func es_casa(c: Vector2i) -> bool:

@@ -4,7 +4,7 @@ extends RefCounted
 const ARCHIVO := "user://opciones.cfg"
 const Sonidos := preload("res://scripts/sonidos.gd")
 
-static var valores := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true, detalle = true}
+static var valores := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true, detalle = true, escenas = true}
 
 
 static func leer() -> void:

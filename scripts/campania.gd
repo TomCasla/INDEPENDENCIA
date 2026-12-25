@@ -1284,7 +1284,7 @@ static func intimar() -> bool:
 	_tomar(l)
 	viaje = {desde = l, hasta = l, dias = 0, evento = {}}
 	llegar(l)
-	novedad = {titulo = "%s se rindió" % LUGARES[l].nombre, texto = t}
+	novedad = {titulo = "%s se rindió" % LUGARES[l].nombre, texto = t, como = "gana", ev = {clase = "asalto", hombres = 0}, ciudad = l}
 	return true
 
 
@@ -1569,7 +1569,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		t += "\n\nTu general gana [b]%d[/b] de experiencia." % aprende
 		if Habilidades.puede_alguna(e.habilidades, e.experiencia):
 			t += " Tiene [b]%d[/b]: le alcanza para una habilidad nueva." % e.experiencia
-	novedad = {titulo = _titulo(como, ev, aguanto), texto = t}
+	novedad = {titulo = _titulo(como, ev, aguanto), texto = t, como = como, ev = ev, ciudad = ciudad, peleada = true, jefe = "", canones = pelea.rivales.any(func(f): return f.tipo == "A")}
+	if como == "gana" and ev.get("jefe", ""):
+		# Cuántas veces venció a cada jefe del rey: la primera se le escapa
+		var veces: Dictionary = e.get_or_add("jefes", {})
+		veces[ev.jefe] = veces.get(ev.jefe, 0) + 1
+		novedad.merge({jefe = ev.jefe, veces = veces[ev.jefe]}, true)
 	pelea = {}
 	guardar()
 

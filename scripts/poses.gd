@@ -70,7 +70,15 @@ const CUADROS := {
 	quieto = 24, marcha = 20, carga = 18, pelea = 22, apunta = 1, dispara = 14, recarga = 20, huida = 18, festejo = 18, firme = 1, clava = 1,
 	rodilla = 1, rodilla_tira = 14, redobla = 12, encabrita = 24, muere0 = 22, muere1 = 26, muere2 = 22, muere3 = 22, muere4 = 22, muere5 = 24,
 	alza = 34,
+	desfila = 20, paso = 24, venia = 1, escucha = 24, habla = 40, mano = 1, entrega = 1, saluda = 20, aplaude = 14,
+	porta = 24, porta_anda = 20, inclina = 24, herido = 20, ayuda = 20,
 }
+## Las poses de las cinemáticas, y quiénes las tienen. La gente del pueblo (V) solo tiene lo de GENTE.
+const DE_ESCENA := {
+	"desfila": ["I", "J", "S", "T"], "paso": ["C"], "venia": ["J", "C"], "escucha": ["J", "V"], "habla": ["J", "V", "C"], "mano": ["J", "V"], "entrega": ["J"],
+	"saluda": ["V", "J", "C"], "aplaude": ["V"], "porta": ["V"], "porta_anda": ["V"], "inclina": ["V"], "herido": ["V"], "ayuda": ["V"],
+}
+const GENTE := ["quieto", "marcha", "carga", "festejo"]
 const UNA_VEZ := ["alza", "dispara", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
 const MUERTES := 6
 ## Lo que tarda en caer con cada muerte, en segundos. La 4 es la del cañonazo.
@@ -93,7 +101,7 @@ static func _golpe(k: float) -> float:
 	return 1 - smoothstep(.55, 1.0, k)
 
 
-## grupo: I infante con fusil, J general con sable, S artillero, T tambor, C jinete.
+## grupo: I infante con fusil, J general con sable, S artillero, T tambor, C jinete, V sin armas.
 static func armar(grupo: String, pose: String, k: float) -> Pose:
 	if pose.begins_with("muere"):
 		return _muere(grupo, int(pose.right(1)), k)
@@ -166,6 +174,36 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 			p.cab = Vector3(-.08, .42 - .1 * g, 0)
 			var va := Vector3(0, .05, .22) * g
 			p.a0 = Vector3(-.16, .53, -.16) + va; p.a1 = Vector3(-.03, .76, .62) + va
+		"desfila", "porta_anda":
+			# Paso de desfile: la rodilla alta, el cuerpo derecho y el brazo que acompaña
+			var a := _pisada(k, .17, .13)
+			var b := _pisada(k + .5, .17, .13)
+			p.pd = Vector3(-.055, a[0], a[1]); p.fd = a[2] * .7
+			p.pi = Vector3(.055, b[0], b[1]); p.fi = b[2] * .7
+			p.c.y = .458 + .009 * cos(k * TAU * 2 + .6)
+			p.gc.y = -.1 * cos(k * TAU)
+			p.t = Vector3(-.03, .14 * cos(k * TAU), 0)
+			p.cab = Vector3(.02, -.04 * cos(k * TAU), 0)
+			p.mi = Vector3(.2, .52, .02 + .16 * cos(k * TAU))
+		"herido", "ayuda":
+			# Uno renguea colgado del hombro del otro, que lo sostiene por la cintura
+			var a := _pisada(k, .08 if pose == "herido" else .1, .05)
+			var b := _pisada(k + .5, .1, .06)
+			p.pd = Vector3(-.06, a[0], a[1]); p.fd = a[2]
+			p.pi = Vector3(.06, b[0], b[1]); p.fi = b[2]
+			p.c.y = .445 + .012 * cos(k * TAU * 2)
+			if pose == "herido":
+				p.c.y -= .03 * maxf(0, cos(k * TAU))
+				p.gc.z = .12
+				p.t = Vector3(.28, .1, .1)
+				p.cab = Vector3(.35, -.2, .1)
+				p.md = Vector3(-.4, .8, -.02)
+				p.mi = Vector3(.1, .55, .12)
+			else:
+				p.gc.z = -.05
+				p.t = Vector3(.1, 0, -.06)
+				p.mi = Vector3(.3, .55, -.06)
+				p.md = Vector3(-.16, .62, .14 + .05 * cos(k * TAU))
 		"clava":
 			_hincar(p)
 			p.t.x = .2
@@ -182,7 +220,7 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 				p.a0 = Vector3(-.19, .9 + .04 * o, .09); p.a1 = Vector3(-.26 + .04 * o, 1.66 + .04 * o, .0)
 	# Las manos van al fusil
 	if grupo == "I":
-		if pose in ["quieto", "marcha"]:
+		if pose in ["quieto", "marcha", "desfila"]:
 			p.a0 = Vector3(-.17, .5, .09) + Vector3(0, p.c.y - .47, 0); p.a1 = Vector3(-.15, 1.24, -.17) + Vector3(p.t.y * .03, p.c.y - .47, 0)
 			p.md = p.a0 + Vector3(.01, .02, .03)
 		elif pose in ["carga", "huida"] and pose == "carga":
@@ -196,6 +234,13 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 		p.md = Vector3(-.2, .5, .08); p.a0 = p.md; p.a1 = p.md + Vector3(-.03, .9, -.22)
 		p.mi = Vector3(.16, .5, -.03) if pose == "quieto" else p.mi
 		match pose:
+			"desfila": p.md = Vector3(-.17, .58, .13); p.a0 = p.md; p.a1 = p.md + Vector3(.0, .9, -.16)
+			"venia": p.md = Vector3(-.06, .84, .2); p.a0 = p.md; p.a1 = p.md + Vector3(0, .9, .04); p.mi = Vector3(.19, .48, .0)
+			"entrega":
+				p.md = Vector3(-.13, .62, .24); p.mi = Vector3(.15, .62, .24)
+				p.a0 = Vector3(-.17, .63, .25); p.a1 = Vector3(.7, .64, .25)
+				p.t.x = .14; p.cab.x = .3
+			"escucha", "habla", "mano", "saluda": _conversa(p, pose, k)
 			"quieto": p.a1 = p.md + Vector3(.02 * o, .1, .9) - Vector3(0, .5, 0)
 			"carga", "huida": p.md = Vector3(-.2, 1.02, .12); p.a0 = p.md; p.a1 = p.md + Vector3(.04, .6, .7)
 			"festejo": p.md = Vector3(-.18, 1.08 + .04 * o, .06); p.a0 = p.md; p.a1 = p.md + Vector3(.2 * o, .9, .05)
@@ -220,6 +265,24 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 				p.a1 = p.md + Vector3(.1 + .1 * g, cos(a - .3), sin(a - .3))
 				p.mi = Vector3(.2, .6, -.02)
 		return p
+	if grupo == "V":
+		p.con_arma = 0
+		match pose:
+			"marcha", "carga": p.md = Vector3(-.2, .5 if pose == "marcha" else .62, .02 - .15 * cos(k * TAU)); p.mi = Vector3(.2, p.md.y, .02 + .15 * cos(k * TAU))
+			"escucha", "habla", "mano", "saluda": _conversa(p, pose, k)
+			"aplaude":
+				var abre := .5 + .5 * o
+				p.md = Vector3(-.02 - .12 * abre, .76, .22); p.mi = Vector3(.02 + .12 * abre, .78, .22)
+				p.t.x = .04; p.cab = Vector3(-.06, .1 * sin(k * TAU), 0)
+			"porta", "porta_anda":
+				# El asta parada, adelante
+				p.md = Vector3(-.05, .6, .17); p.mi = Vector3(-.03, .84, .18)
+			"inclina":
+				# El asta echada hacia adelante
+				p.md = Vector3(-.12, .56, .02); p.mi = Vector3(-.02, .68, .27)
+				p.pd = Vector3(-.07, .05, -.14); p.pi = Vector3(.06, .05, .12)
+				p.c.y = .44; p.t = Vector3(.12 + .01 * o, -.15, 0)
+		return p
 	if grupo == "T":
 		p.con_arma = 0
 		if not pose in ["huida", "festejo"]:
@@ -240,7 +303,7 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 			p.con_arma = 1
 			p.a0 = Vector3(-.2, .03, .1); p.a1 = Vector3(-.2, 1.2, .1 + .01 * o)
 			p.md = Vector3(-.195, .66, .1)
-		"marcha", "carga":
+		"marcha", "carga", "desfila":
 			p.md = Vector3(-.12, .6, .22); p.mi = Vector3(.12, .6, .22)
 			p.t.x = .2
 		"apunta": p.md = Vector3(-.17, .6, .1); p.mi = Vector3(.2, .47, .03); p.t = Vector3(.1, 0, 0)
@@ -255,6 +318,28 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 			p.md = Vector3(-.05, .78 + .16 * cos(a), .1 + .18 * sin(a)); p.mi = p.md + eje * .2 + Vector3(.04, 0, 0)
 			p.a0 = p.md - eje * .25; p.a1 = p.md + eje * .8
 	return p
+
+
+## De pie, sin nada en las manos: escucha, habla con las manos, saluda o da la mano.
+static func _conversa(p: Pose, pose: String, k: float) -> void:
+	var o := sin(k * TAU)
+	p.con_arma = 0
+	p.c += Vector3(.006 * o, -.003, 0)
+	p.t = Vector3(.01, .02 * o, .01 * o)
+	p.cab = Vector3(.03 * sin(k * TAU * 2), .06 * o, 0)
+	p.md = Vector3(-.18, .5, .04); p.mi = Vector3(.18, .5, .04)
+	match pose:
+		"habla":
+			# Dos gestos por vuelta: con una mano y después con las dos
+			var uno := maxf(0, sin(k * TAU)) * (1 + .15 * sin(k * TAU * 5))
+			var dos := maxf(0, -sin(k * TAU)) * (1 + .15 * sin(k * TAU * 4))
+			p.md = p.md.lerp(Vector3(-.2, .72, .26), minf(1, uno + dos * .7))
+			p.mi = p.mi.lerp(Vector3(.19, .7, .25), minf(1, dos))
+			p.cab = Vector3(-.05 + .07 * sin(k * TAU * 4), .12 * sin(k * TAU * 1), 0)
+		"mano":
+			p.md = Vector3(-.07, .67, .3); p.t.x = .08; p.cab.x = .1
+		"saluda":
+			p.md = Vector3(-.25 + .08 * sin(k * TAU * 2), 1.1, .08); p.t.z = .04 * o; p.cab.x = -.1
 
 
 static func _hincar(p: Pose) -> void:
@@ -298,6 +383,24 @@ static func _jinete(pose: String, k: float) -> Pose:
 			if pose == "huida":
 				p.t.x = .55
 				p.md = Vector3(-.12, .98, .24); p.con_arma = 0
+		"paso":
+			# Al paso: cuatro tiempos, siempre con tres cascos apoyados o por apoyar
+			for i in 4:
+				var q := _pisada(k + [.25, .75, 0.0, .5][i], .17, .1)
+				p.patas[i] += Vector3(0, q[0] - .05, q[1])
+			p.h.y = .008 * cos(k * TAU * 2)
+			p.cue = .06 + .05 * sin(k * TAU * 2)
+			p.cola = Vector3(.12, 0, .15 * o)
+			p.c.x += .008 * o
+			p.t = Vector3(-.02 + .02 * sin(k * TAU * 2), 0, .02 * o)
+		"venia":
+			p.md = Vector3(-.09, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.01, .9, .05)
+		"saluda", "habla":
+			p.cue = .04 * o
+			p.cola = Vector3(0, 0, .2 * sin(k * TAU))
+			p.con_arma = 0
+			p.md = Vector3(-.24 + .08 * sin(k * TAU * 2), 1.5, .08) if pose == "saluda" else Vector3(-.2, 1.02 + .12 * maxf(0, o), .22 + .1 * maxf(0, o))
+			p.cab.x = -.05 + .05 * sin(k * TAU * 3)
 		"pelea", "festejo", "firme", "clava":
 			p.gh.x = -.12 - .06 * o
 			p.h.y = .02

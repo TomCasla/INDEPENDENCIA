@@ -4,6 +4,7 @@ extends SceneTree
 const Campania := preload("res://scripts/campania.gd")
 const Escenario := preload("res://scripts/escenario.gd")
 const Figuras := preload("res://scripts/figuras.gd")
+const Utileria := preload("res://scripts/utileria.gd")
 const DESTINO := "res://imagenes/carteles"
 
 ## campo; de y a, la cámara; tropa: tipo, bando, x, y, hacia dónde mira (0 norte, 1 este, 2 sur, 3 oeste), hombres y pose;
@@ -168,10 +169,10 @@ func _cosa(b: Node, c: Array) -> void:
 			b.fx.nube(p + Vector3(0, .5, 0), 22, Color("eeebe4"), .45, 5.0, Vector3(.6, .3, 0), 80, .5)
 			return
 		"fuego":
-			_fuego(b, p)
+			Utileria.fuego(b.campo, b.fx, p)
 			return
-		"carpa": m.mesh = _carpa()
-		"carreta": m.mesh = _carreta()
+		"carpa": m.mesh = Utileria.carpa()
+		"carreta": m.mesh = Utileria.carreta()
 		"bandera", "bandera-caida": m.mesh = _bandera()
 	m.material_override = Figuras.material()
 	b.campo.add_child(m)
@@ -187,68 +188,3 @@ func _bandera() -> ArrayMesh:
 	for i in 3:
 		p.caja(.5, .11, .008, [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")][i], Vector3(.26, 1.08 - .11 * i, 0))
 	return p.malla()
-
-
-func _carpa() -> ArrayMesh:
-	var p := Figuras.Pieza.new()
-	var tela := Color("d9cbaa")
-	for s: float in [-1.0, 1.0]:
-		p.caja(.03, 1.0, 1.15, tela, Vector3(s * .29, .4, 0), Vector3(0, 0, s * .62))
-	for i in 7:  # el fondo, en escalones
-		var y := .05 + i * .115
-		p.caja((.8 - y) * 1.4, .12, .02, tela.darkened(.12), Vector3(0, y, -.5))
-	p.palo(Vector3(0, 0, .56), Vector3(0, .9, .56), .018, .015, Figuras.MADERA, 5)
-	p.palo(Vector3(0, .82, .56), Vector3(0, .82, -.56), .014, .014, Figuras.MADERA, 5)
-	return p.malla()
-
-
-func _carreta() -> ArrayMesh:
-	var p := Figuras.Pieza.new()
-	var m := Figuras.MADERA
-	p.caja(.95, .06, .5, m, Vector3(0, .36, 0))
-	for s: float in [-1.0, 1.0]:
-		p.caja(.95, .2, .03, m.lightened(.1), Vector3(0, .47, s * .25))
-		for k in 10:  # la rueda
-			var a := k * TAU / 10
-			var q := (k + 1) * TAU / 10
-			var c := Vector3(0, .3, s * .32)
-			p.palo(c + Vector3(cos(a), sin(a), 0) * .3, c + Vector3(cos(q), sin(q), 0) * .3, .022, .022, m.darkened(.3), 5)
-			p.palo(c, c + Vector3(cos(a), sin(a), 0) * .3, .012, .012, m, 4)
-	for i in 5:
-		p.bola(.15, Color("b79a68"), Vector3(-.34 + i * .17, .56 + (i % 2) * .05, (i % 3 - 1) * .09), Vector3(1, .8, 1))
-	p.palo(Vector3(.45, .36, 0), Vector3(1.05, .3, 0), .025, .02, m, 5)
-	return p.malla()
-
-
-func _fuego(b: Node, p: Vector3) -> void:
-	var l := Figuras.Pieza.new()
-	for k in 5:
-		var a := k * TAU / 5
-		l.palo(Vector3(cos(a), .02, sin(a)) * .17, Vector3(0, .16, 0), .025, .018, Figuras.MADERA.darkened(.4), 5)
-	var m := MeshInstance3D.new()
-	m.mesh = l.malla()
-	m.material_override = Figuras.material()
-	b.campo.add_child(m)
-	m.position = p
-	var llama := StandardMaterial3D.new()
-	llama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	llama.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	llama.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	for x: Array in [[.1, .36, Color(1, .45, .1, .55)], [.06, .25, Color(1, .8, .35, .8)]]:
-		var c := CylinderMesh.new()
-		c.bottom_radius = x[0]; c.top_radius = 0; c.height = x[1]
-		var f := MeshInstance3D.new()
-		f.mesh = c
-		var mat := llama.duplicate()
-		mat.albedo_color = x[2]
-		f.material_override = mat
-		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		b.campo.add_child(f)
-		f.position = p + Vector3(0, x[1] / 2 + .04, 0)
-	var luz := OmniLight3D.new()
-	luz.light_color = Color("ff9a45")
-	luz.light_energy = 2.5
-	luz.omni_range = 2.2
-	b.campo.add_child(luz)
-	luz.position = p + Vector3(0, .4, 0)
-	b.fx.nube(p + Vector3(0, .4, 0), 8, Color("8d867c"), .3, 4.0, Vector3(0, .8, 0), 14, .35)

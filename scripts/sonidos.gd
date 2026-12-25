@@ -9,6 +9,12 @@ const EFECTOS := {
 	"paso": [preload("res://sonidos/paso.ogg")],
 	"victoria": [preload("res://sonidos/victoria.ogg")],
 	"derrota": [preload("res://sonidos/derrota.ogg")],
+	# Los de las cinemáticas, que se repiten sin corte
+	"tambores": [preload("res://sonidos/tambores.ogg")],
+	"multitud": [preload("res://sonidos/multitud.ogg")],
+	"campanas": [preload("res://sonidos/campanas.ogg")],
+	"fuego": [preload("res://sonidos/fuego.ogg")],
+	"galope": [preload("res://sonidos/galope.ogg")],
 }
 const TEMAS := {
 	"menu": [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")],
@@ -56,6 +62,12 @@ func volumen(bus: String, v: float) -> void:
 	var i := AudioServer.get_bus_index(bus)
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, .0001)))
 	AudioServer.set_bus_mute(i, v <= .001)
+
+
+## Baja la música mientras dura una cinemática.
+func callar(si: bool) -> void:
+	if is_inside_tree():
+		create_tween().tween_property(_musica, "volume_db", -60.0 if si else 0.0, .8)
 
 
 ## Un toque entero, con la música más baja mientras suena.

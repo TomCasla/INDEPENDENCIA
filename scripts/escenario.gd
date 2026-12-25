@@ -706,6 +706,8 @@ func _vegetacion() -> void:
 			continue
 		if z > medio().y and lejos < 9 and absf(x) < medio().x + 3:
 			continue  # ahí taparía la vista
+		if Reglas.PLAZA and lejos < 6:
+			continue
 		if Reglas.DEFIENDE >= 0 and absf(x) < medio().x + 5 and casilla(Vector3(x, 0, z)).y in (range(-5, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO + 1)):
 			continue  # ahí hay casas
 		if _mojado(x, z):
@@ -716,7 +718,7 @@ func _vegetacion() -> void:
 			var k: int = especie.call(false)
 			plantar.call(3 if k < 4 and lejos > 26 else k, x, z, r.randf_range(1.0, 1.75) * (1 + lejos * .008))
 	# Un rancho al costado, en los terrenos donde vive gente
-	if Reglas.DEFIENDE < 0 and Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
+	if Reglas.DEFIENDE < 0 and not Reglas.ESCENA and Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
 		var casa := MeshInstance3D.new()
 		casa.mesh = Figuras.rancho()
 		var x := (medio().x + r.randf_range(2.2, 3.2)) * (-1 if r.randf() < .5 else 1)

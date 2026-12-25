@@ -14,6 +14,7 @@ const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
+const Momentos := preload("res://scripts/momentos.gd")
 const Maqueta := preload("res://scripts/maqueta.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const Adornos := preload("res://scripts/adornos.gd")
@@ -830,6 +831,7 @@ func _descansar() -> void:
 func _presentarse() -> void:
 	Campania.firmar()
 	actualizar()
+	await Momentos.presentarse(self, son, "primera")
 	var porque: String = {
 		"Güemes": "Güemes tampoco se entendió con Rondeau, y no olvida quién frenó a los realistas cuando la orden era irse.",
 		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarte antes que perderte.",
@@ -872,8 +874,11 @@ func _ofrecer() -> void:
 
 
 func _firmar() -> void:
+	var antes: String = Campania.e.jefe
 	Campania.firmar()
 	actualizar()
+	if Campania.e.jefe != antes:
+		await Momentos.presentarse(self, son, "cambia")
 	avisar("Contrato firmado con %s: tenés %d días" % [Campania.e.jefe, Campania.quedan()])
 
 
@@ -929,6 +934,7 @@ func _ver_capitulo() -> void:
 
 ## El final del capítulo 1; luego es lo que sigue en el mapa.
 func _cierre(luego := func(): pass) -> void:
+	await Momentos.cierre(self, son)
 	var x := {seguir = luego, menu = _al_menu}
 	x.nueva = func():
 		Capitulos.al_abrir = true
@@ -963,7 +969,15 @@ func _carta(luego := func(): pass) -> bool:
 		ui.con("despacho").cartel("Se venció el contrato", "[center]Pasaron los %d días y no llegaste a las %d victorias: no hay premio ni ascenso. Conservás el grado y la tropa.\n\n%s Esta vez, sin plata por adelantado.[/center]" % [Campania.CONTRATO.dias, Campania.CONTRATO.victorias, firma], [["Seguir", luego]], 760)
 	elif c == "cumplido":
 		ui.con("despacho").cartel("Contrato cumplido", "[center]%s\n\n%s[/center]" % [premio, firma], [["Seguir", luego]], 760)
-	elif e.grado == Campania.GRADOS.size() - 1:
+	else:
+		_ascender(luego, premio, firma)
+	return true
+
+
+func _ascender(luego: Callable, premio: String, firma: String) -> void:
+	var e := Campania.e
+	await Momentos.ascenso(self, son)
+	if e.grado == Campania.GRADOS.size() - 1:
 		son.tocar("fusiles")  # salva de honor
 		ui.con("ascenso").cartel("Coronel", "[center][i]Esta vez la carta de Buenos Aires trae otra cosa: te devuelven el grado que te quitaron por lo del valle. Los treinta que se quedaron con vos nunca dejaron de llamarte coronel.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
 	else:
@@ -971,7 +985,6 @@ func _carta(luego := func(): pass) -> bool:
 		ui.con("ascenso").cartel("Ascenso a %s" % Campania.GRADOS[e.grado].nombre.to_lower(), "[center][i]%s[/i]\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nTe %s para volver a ser coronel. %s[/center]" % [
 			"%s firma el ascenso: «Empieza a parecerse al coronel que fue»." % e.jefe if falta == 2 else "%s escribe a Buenos Aires: «El hombre del valle ha vuelto»." % e.jefe,
 			premio, Campania.tope(), "falta [b]un contrato[/b]" if falta == 1 else "faltan [b]%d contratos[/b]" % falta, firma], [["Seguir", luego]], 780)
-	return true
 
 
 # --- Viajar ---
@@ -1004,7 +1017,11 @@ func _viajar(camino: int) -> void:
 	viajando = true
 	actualizar()
 	var ev: Dictionary = Campania.viaje.evento
-	await _marchar(0, .5 if ev else 1.0)
+	var charla := Momentos.encuentro() if ev.is_empty() else {}
+	await _marchar(0, .5 if ev or charla else 1.0)
+	if charla:
+		await Momentos.en_el_camino(self, son, charla)
+		await _marchar(.5, 1)
 	if ev:
 		_evento(ev)
 	else:
@@ -1471,6 +1488,7 @@ func _novedad() -> void:
 	if n.has("inicio"):
 		Historia.castigo(ui, n.inicio, _la_vuelta)
 	elif n.has("texto"):
+		await Momentos.tras_la_pelea(self, son, n)
 		ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 	elif Campania.e.expedicion:
 		_preguntar()
