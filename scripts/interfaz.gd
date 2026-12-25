@@ -999,7 +999,7 @@ func cartel_cargar(campania: GDScript, al_cargar: Callable, volver: Callable, en
 					al_cargar.call()])
 	var t := "Se deja la partida actual. Si la querés conservar, guardala antes." if en_curso else "Elegí con cuál seguir."
 	l.append_array([[], ["Volver", volver]])
-	cartel("Cargar partida", "[center]%s[/center]" % t, l, 640, true)
+	con("despacho", 150).cartel("Cargar partida", "[center]%s[/center]" % t, l, 640, true)
 
 
 func al_cerrar(f: Callable) -> void:

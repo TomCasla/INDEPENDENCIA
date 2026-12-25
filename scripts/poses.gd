@@ -69,8 +69,9 @@ class Pose:
 const CUADROS := {
 	quieto = 24, marcha = 20, carga = 18, pelea = 22, apunta = 1, dispara = 14, recarga = 20, huida = 18, festejo = 18, firme = 1, clava = 1,
 	rodilla = 1, rodilla_tira = 14, redobla = 12, encabrita = 24, muere0 = 22, muere1 = 26, muere2 = 22, muere3 = 22, muere4 = 22, muere5 = 24,
+	alza = 34,
 }
-const UNA_VEZ := ["dispara", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
+const UNA_VEZ := ["alza", "dispara", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
 const MUERTES := 6
 ## Lo que tarda en caer con cada muerte, en segundos. La 4 es la del cañonazo.
 const TARDA := [.95, 1.7, 1.15, 1.25, 1.1, 1.35]
@@ -198,6 +199,20 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 			"quieto": p.a1 = p.md + Vector3(.02 * o, .1, .9) - Vector3(0, .5, 0)
 			"carga", "huida": p.md = Vector3(-.2, 1.02, .12); p.a0 = p.md; p.a1 = p.md + Vector3(.04, .6, .7)
 			"festejo": p.md = Vector3(-.18, 1.08 + .04 * o, .06); p.a0 = p.md; p.a1 = p.md + Vector3(.2 * o, .9, .05)
+			"alza":
+				# Baja la espada, toma impulso y la levanta de un golpe; queda apenas meciéndose
+				var baja := smoothstep(0, .3, k)
+				var sube := smoothstep(.34, .62, k)
+				var pasa := sin(clampf((k - .62) / .38, 0, 1) * PI) * .05
+				p.md = Vector3(-.2, .5, .08).lerp(Vector3(-.25, .56, -.02), baja).lerp(Vector3(-.19, 1.1, .06), sube)
+				var punta := Vector3(0, -.4, .9).lerp(Vector3(-.1, -.3, .75), baja).normalized().slerp(Vector3(-.13 + pasa, 1, .13).normalized(), sube)
+				p.a0 = p.md
+				p.a1 = p.md + punta * .92
+				p.t = Vector3(.1 * baja * (1 - sube) - .13 * sube, .18 * sube, 0)
+				p.cab = Vector3(-.2 * sube, -.1 * sube, 0)
+				p.c.y = .47 - .025 * baja * (1 - sube)
+				p.pi = Vector3(.07, .05, .12 * sube); p.pd = Vector3(-.07, .05, -.09 * sube)
+				p.mi = Vector3(.2, .5, .03).lerp(Vector3(.24, .56, .06), sube)
 			"pelea", "firme", "clava":
 				var a := lerpf(-.4, 1.9, (g + .4) / 1.4)
 				p.t.y = lerpf(-.35, .4, (g + .4) / 1.4)

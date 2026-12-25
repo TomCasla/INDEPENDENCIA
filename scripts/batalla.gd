@@ -17,6 +17,7 @@ const Guia := preload("res://scripts/guia.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Historia := preload("res://scripts/historia.gd")
+const Cierre := preload("res://scripts/cierre.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
@@ -74,6 +75,8 @@ var _uniendo := false  # falta elegir a cuál se une la elegida
 var salteando := false
 var _confirmar_fin := false
 var _menu_abierto := false
+var _cierre: Cierre  # mientras dura el final, la cámara es suya
+var _ultimo := Vector3.ZERO  # dónde se vio por última vez a una unidad propia
 var _contada := false  # si ya se leyó la historia de antes de la batalla
 var _por_armar: Array[Callable] = Figuras.pendientes()
 
@@ -124,6 +127,8 @@ func _ready() -> void:
 	fx = Efectos.new()
 	add_child(fx)
 	_nueva()
+	if not has_meta("sin_preparar"):  # solo prueba_tirones
+		fx.preparar(pivote - Vector3(0, 2, 0), regs.values()[0])
 
 
 # --- Preparación ---
@@ -173,7 +178,7 @@ func _nueva() -> void:
 	if escaramuza and pelea.get("emboscada", false):
 		nivel = pelea.nivel
 		fase = "ubicar"
-		ui.cartel("¡Emboscada!", "[center]Los realistas salen de los dos lados del camino. Juegan primero.[/center]", [["¡A las armas!", _turno_rival]], 560)
+		ui.con("emboscada").cartel("¡Emboscada!", "[center]Los realistas salen de los dos lados del camino. Juegan primero.[/center]", [["¡A las armas!", _turno_rival]], 560)
 	elif escaramuza:
 		if Reglas.DEFIENDE >= 0:
 			ui.anotar("Las entradas tienen un arco y una bandera.")
@@ -212,10 +217,10 @@ func _inicio() -> void:
 				_contada = true
 				_inicio())
 			return
-		ui.cartel("La decisión", "[center]%s[/center]" % Historia.DECISION, [["A la batalla", _ubicar.bind(pelea.nivel)],
+		ui.con("general", 190).cartel("La decisión", "[center]%s[/center]" % Historia.DECISION, [["A la batalla", _ubicar.bind(pelea.nivel)],
 			["Cómo se juega", _ayuda.bind(_inicio)], ["Saltear la batalla", _a_la_campania.bind("")]], 900, true, "Esc: opciones y créditos")
 		return
-	ui.cartel("La batalla del valle", "[center]%s\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % Historia.DECISION,
+	ui.con("ejercito", 150).cartel("La batalla del valle", "[center]%s\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % Historia.DECISION,
 		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")],
 		[], ["Cómo se juega", _ayuda.bind(_inicio)], ["Menú principal", _al_menu]], 900, true, "Esc: opciones y créditos")
 
@@ -223,7 +228,7 @@ func _inicio() -> void:
 ## El menú de Esc antes de empezar la batalla.
 func _menu() -> void:
 	_menu_abierto = true
-	ui.cartel("Menú", "", [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Menú principal", _al_menu]], 420, true)
+	ui.con("pausa", 150).cartel("Menú", "", [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Menú principal", _al_menu]], 420, true)
 
 
 func _ayuda(volver: Callable) -> void:
@@ -253,11 +258,11 @@ func _pausar() -> void:
 		l.insert(5, ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)])
 	elif escaramuza and not suelta:
 		l.remove_at(4)
-	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje" if escaramuza and not suelta else "")
+	ui.con("pausa", 150).cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje" if escaramuza and not suelta else "")
 
 
 func _ver_opciones(volver: Callable) -> void:
-	ui.cartel("Opciones", ui.cuerpo_opciones(opciones, _opcion), [["Volver", volver]])
+	ui.con("pausa", 150).cartel("Opciones", ui.cuerpo_opciones(opciones, _opcion), [["Volver", volver]])
 
 
 func _leer_opciones() -> void:
@@ -1143,6 +1148,8 @@ func _mayus(t: String) -> String:
 
 
 func _sacar(f: Reglas.Ficha) -> void:
+	if f.bando == 0:
+		_ultimo = regs[f.id].position
 	regs[f.id].huir(campo)
 	regs.erase(f.id)
 	etqs[f.id].queue_free()
@@ -1196,7 +1203,14 @@ func _final(como: String) -> void:
 		else:
 			_sacar(f)
 	var p := partida
-	await _espera(2.6)
+	_cierre = Cierre.new()
+	add_child(_cierre)
+	_cierre.armar(self, como, "%s · %d %s" % [ui.titulo.text, _ronda(), "ronda" if _ronda() == 1 else "rondas"], _ultimo)
+	ui.raiz.visible = false
+	await _cierre.termino
+	_cierre.queue_free()
+	_cierre = null
+	ui.raiz.visible = true
 	if p != partida:
 		return
 	# Las que se unieron en la batalla vuelven a ser las de antes, cada una con sus bajas
@@ -1220,20 +1234,20 @@ func _final(como: String) -> void:
 		_final_guia(como)
 		return
 	if escaramuza:
-		ui.cartel("La ciudad resistió" if Reglas.DEFIENDE == 1 and como == "retirada" else FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
+		ui.con("victoria" if como == "gana" else "derrota", 140).cartel("La ciudad resistió" if Reglas.DEFIENDE == 1 and como == "retirada" else FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
 			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas),
 			[["Jugar de nuevo", _otra_vez], ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)], ["Menú principal", _al_menu]] if suelta else [["Seguir", _cerrar_escaramuza.bind(como)]])
 		return
 	var botones := [["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]]
 	if pelea.has("prologo"):
 		botones = [["Seguir la historia", _a_la_campania.bind(como)], ["Jugar de nuevo", _nueva]]
-	ui.cartel(Historia.FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [Historia.FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
+	ui.con("victoria" if como == "gana" else "derrota", 140).cartel(Historia.FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [Historia.FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
 		botones)
 
 
 func _final_guia(como: String) -> void:
 	var t := "Moviste, disparaste, cargaste y usaste a tu general: con eso ya podés dar cualquier batalla." if como == "gana" else "Esta no salió, pero acá no se pierde nada. Probá de nuevo: conviene tirar primero y cargar con varias al mismo enemigo."
-	ui.cartel("Ya sabés pelear" if como == "gana" else FINALES_ESCARAMUZA[como], "[center]%s\n\n%d rondas · Te quedan [b]%d[/b] de %d hombres[/center]" % [t, _ronda(), est.hombres_de(0), est.iniciales_de(0)],
+	ui.con("victoria" if como == "gana" else "derrota", 170).cartel("Ya sabés pelear" if como == "gana" else FINALES_ESCARAMUZA[como], "[center]%s\n\n%d rondas · Te quedan [b]%d[/b] de %d hombres[/center]" % [t, _ronda(), est.hombres_de(0), est.iniciales_de(0)],
 		[["Cómo es la campaña", Paginas.mostrar.bind(ui, _final_guia.bind(como))], ["Jugar de nuevo", _otra_vez], ["Menú principal", _al_menu]], 760, true)
 
 
@@ -1314,6 +1328,9 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
 		pivote += v.rotated(Vector3.UP, giro) * delta * 7
 		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
+	if _cierre:
+		esc.ralear([], Vector2i.ZERO, delta / Engine.time_scale)
+		return
 	if (distancia < 9.5) != _de_cerca:
 		_de_cerca = distancia < 9.5
 		_detallar(get_tree().get_nodes_in_group("cuerpos"))

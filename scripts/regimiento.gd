@@ -13,7 +13,7 @@ const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
 const ANIM := {
 	"quieto": {vel = .13, suelto = 1.0}, "marcha": {vel = 2.1, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
 	"huida": {vel = 3.2, suelto = 1.0}, "festejo": {vel = 1.5, suelto = 1.0}, "recarga": {vel = 1.5, suelto = .6}, "dispara": {vel = .4, una_vez = true},
-	"encabrita": {vel = 1.0, una_vez = true},
+	"encabrita": {vel = 1.0, una_vez = true}, "alza": {vel = 1.1, una_vez = true},
 }
 ## Formaciones: "" es la normal, de tres filas. La línea tira de una punta a la otra en TIRA_LINEA segundos.
 const FORMA := 1.1  # lo que tardan en cambiar
@@ -44,6 +44,7 @@ var _formando := 0.0
 var _enfrente := 0.0  # en el cuadro, de qué lado viene el que ataca (ángulo propio)
 var _asta: MeshInstance3D
 var _viento := 0.0
+var _alza := -1.0  # desde cuándo levanta la espada el general
 var _tambor: MeshInstance3D
 
 
@@ -246,17 +247,7 @@ func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
 
 
 func _bandera(en := Vector2(-.36, .28)) -> MeshInstance3D:
-	var p := Figuras.Pieza.new()
-	p.palo(Vector3.ZERO, Vector3(0, 1.05, 0), .012, .01, Figuras.MADERA, 5)
-	var franjas := [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")] if bando == 0 else [Color("f1ead6")]
-	for i in franjas.size():
-		var h := .3 / franjas.size()
-		p.caja(.44, h, .008, franjas[i], Vector3(.23, 1.0 - h * (i + .5), 0))
-	if bando == 1:
-		# Cruz de Borgoña
-		for s in [-1, 1]:
-			p.caja(.5, .035, .014, Color("b0241f"), Vector3(.23, .85, 0), Vector3(0, 0, s * .58))
-	_fijo(p.malla(), en, 1.0)
+	_fijo(Figuras.bandera(bando), en, 1.0)
 	_fijos[-1].material_override = Figuras.material()
 	return _fijos[-1]
 
@@ -316,6 +307,9 @@ func _pintar(delta := 0.0) -> void:
 			que = "quieto"
 		if formacion:
 			que = _segun_formacion(m, que)
+		if _alza >= 0 and i == 0:
+			que = "alza"
+			k = clampf((_t - _alza) / ANIM.alza.vel, 0, .999)
 		if m.get_meta("corre", false):
 			que = "carga"
 			k = fposmod(_t * ANIM.carga.vel + d, 1)
@@ -420,6 +414,11 @@ func _fogonazo(de: Node3D, en: Vector3, radio: float) -> void:
 	t.tween_callback(m.queue_free)
 
 
+## Una llamarada donde no se ve; la usa Efectos.preparar.
+func probar_fogonazo(en: Vector3) -> void:
+	_fogonazo(self, to_local(en), .1)
+
+
 ## Gira hacia un punto exacto, también en diagonal.
 func encarar(p: Vector3, tiempo := .18) -> void:
 	if formacion == "cuadro":
@@ -427,6 +426,25 @@ func encarar(p: Vector3, tiempo := .18) -> void:
 		_enfrente = atan2(p.x - position.x, p.z - position.z) - rotation.y
 		return
 	await _girar_a(atan2(p.x - position.x, p.z - position.z), tiempo)
+
+
+## El general levanta la espada mientras los suyos festejan.
+func alzar() -> void:
+	_alza = _t
+
+
+## Corre la bandera al otro lado, para que no tape la espada.
+func despejar() -> void:
+	_fijos[0].position = Vector3(.3, _fijos[0].position.y, -.12)
+
+
+## La punta de la espada levantada, en el mundo.
+func punta() -> Vector3:
+	return figuras[0].to_global(Vector3(-.23, 1.58, .12))
+
+
+func girar_hacia(angulo_: float, tiempo := .7) -> void:
+	await _girar_a(angulo_, tiempo)
 
 
 func girar(mira: int, tiempo := .18) -> void:

@@ -277,6 +277,8 @@ static func _textura() -> ImageTexture:
 	var fila := 0
 	for g: String in ["I", "J", "S", "T", "C"]:
 		for pose: String in Poses.CUADROS:
+			if pose == "alza" and g != "J":
+				continue
 			if (pose == "encabrita") != (g == "C") and pose == "encabrita" or (pose == "redobla" and g != "T") or (g == "C" and pose in ["muere2", "muere3", "muere4", "muere5", "recarga", "rodilla", "rodilla_tira"]):
 				continue
 			var cuadros: int = Poses.CUADROS[pose]

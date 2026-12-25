@@ -94,6 +94,7 @@ class Foto extends Control:
 	var textura: Texture2D
 	var alto := 0.0  # 0 es todo el control
 	var desde := .45  # a qué altura empieza a fundirse
+	var hasta := 1.0  # a qué altura ya casi no se ve, para que se lea lo que va encima
 	var fondo := CUERO
 
 	func _init(t: Texture2D, alto_ := 0.0) -> void:
@@ -110,8 +111,11 @@ class Foto extends Control:
 		var ve := r.size / k
 		draw_texture_rect_region(textura, r, Rect2((t - ve) / 2, ve))
 		var y := r.size.y * desde
-		var n := Color(fondo, 0)
-		draw_polygon([Vector2(0, y), Vector2(r.size.x, y), Vector2(r.size.x, r.size.y + 1), Vector2(0, r.size.y + 1)], [n, n, fondo, fondo])
+		var fin := r.size.y + 1
+		var m := r.size.y * hasta
+		var tapa := Color(fondo, 1.0 if hasta == 1.0 else .74)
+		for x: Array in [[y, m, Color(fondo, 0), tapa], [m, fin, tapa, fondo]]:
+			draw_polygon([Vector2(0, x[0]), Vector2(r.size.x, x[0]), Vector2(r.size.x, x[1]), Vector2(0, x[1])], [x[2], x[2], x[3], x[3]])
 
 
 class Fuerzas extends Control:

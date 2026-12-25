@@ -41,6 +41,8 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
+- `scripts/adornos.gd`: marcos, cintas, la barra de fuerzas y las fotos de los carteles. Las imágenes de `imagenes/carteles/` se rehacen con `herramientas/sacar_carteles.gd`; para ponerle una a un cartel: `ui.con("nombre").cartel(...)`.
+- `scripts/cierre.gd`: el final de la batalla (cámara, general, cartel de victoria o derrota). Sus toques de clarín se rehacen con `herramientas/armar_toques.py`.
 - `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
 - `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`).
 - `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
@@ -71,12 +73,15 @@ godot --path . --script res://pruebas/prueba_campos.gd -- carpeta
 godot --headless --path . --script res://pruebas/prueba_escenarios.gd -- 10 mediano
 godot --path . --script res://pruebas/prueba_escenarios.gd -- jugar carpeta puente
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
+godot --path . --script res://pruebas/prueba_cierre.gd -- carpeta gana
+godot --path . --windowed --resolution 480x270 --script res://pruebas/prueba_tirones.gd
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta
 godot --path . --script res://pruebas/prueba_guia.gd -- carpeta
 godot --headless --path . --script res://pruebas/prueba_personalizada.gd
 godot --path . --script res://pruebas/prueba_personalizada.gd -- carpeta
 godot --path . --resolution 1280x720 --script res://herramientas/sacar_campos.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_paginas.gd
+godot --path . --resolution 1600x900 --script res://herramientas/sacar_carteles.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_historia.gd
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --path . --fixed-fps 30 --write-movie cuadro.avi --script res://pruebas/filmar_formaciones.gd -- cuadro
