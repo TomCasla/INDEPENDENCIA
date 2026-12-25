@@ -23,6 +23,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Peligro:[/b] al apuntar a una casilla verde, un signo de exclamación marca a los enemigos que te podrían atacar ahí.
 [b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno). Además hay azar: entre parejos puede ganar cualquiera.
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
+[b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
 const MENU := "res://escenas/menu.tscn"
@@ -156,6 +157,8 @@ func _nueva() -> void:
 		fase = "ubicar"
 		ui.cartel("¡Emboscada!", "[center]Los realistas salen de los dos lados del camino. Juegan primero.[/center]", [["¡A las armas!", _turno_rival]], 560)
 	elif escaramuza:
+		if Reglas.DEFIENDE >= 0:
+			ui.anotar("Las entradas tienen un arco y una bandera.")
 		_ubicar(pelea.nivel)
 	else:
 		_inicio()
@@ -270,7 +273,12 @@ func _ubicar(n: String) -> void:
 	nivel = n
 	fase = "ubicar"
 	ui.modo("ubicar")
-	ui.avisar("Ellos atacan primero: ganás si resistís %d rondas" % est.aguante if est.aguante else "Ubicá tus unidades en las dos primeras filas")
+	if Reglas.DEFIENDE == 0:
+		ui.avisar("Defendé las entradas durante %d rondas" % est.aguante)
+	elif Reglas.DEFIENDE == 1:
+		ui.avisar("Vencelos o pisá una entrada antes de %d rondas" % Reglas.ASALTO)
+	else:
+		ui.avisar("Ellos atacan primero: ganás si resistís %d rondas" % est.aguante if est.aguante else "Ubicá tus unidades en las dos primeras filas")
 	ui.estado.text = "Clic en una unidad y en una casilla celeste"
 	_marcar()
 
@@ -284,8 +292,12 @@ func _empezar_batalla() -> void:
 		_turno_jugador()
 
 
-## Dónde se puede ubicar la tropa: dos filas, o tres si se espera al enemigo en posición.
-func _se_ubica(c: Vector2i) -> bool:
+## Dónde se puede ubicar la tropa: dos filas, tres si se espera al enemigo en posición, o la ciudad si se la defiende.
+func _se_ubica(c: Vector2i, quien: Reglas.Ficha = null) -> bool:
+	if quien and Reglas.adentro(c) and not Reglas.puede_pisar(quien.tipo, c):
+		return false
+	if Reglas.DEFIENDE == 0:
+		return Reglas.adentro(c) and Reglas.en_ciudad(c) and not Reglas.terreno(c) in ["R", "X"]
 	return Reglas.adentro(c) and c.y >= Reglas.ALTO - (3 if est.aguante else 2) and Reglas.terreno(c) != "R"
 
 
@@ -296,6 +308,10 @@ func _ronda() -> int:
 
 
 func _turno_jugador() -> void:
+	if est.no_entro():
+		ui.anotar("Se acabó el tiempo: la ciudad resistió.")
+		_final("retirada")
+		return
 	var animadas := est.empezar_turno(0)
 	fase = "jugador"
 	ocupado = false
@@ -314,7 +330,8 @@ func _turno_jugador() -> void:
 
 
 func _mostrar_ronda() -> void:
-	ui.ronda.text = "Ronda %d" % _ronda() + (" de %d" % est.aguante if est.aguante else "")
+	var tope: int = Reglas.ASALTO if Reglas.DEFIENDE == 1 else est.aguante
+	ui.ronda.text = "Ronda %d" % _ronda() + (" de %d" % tope if tope else "")
 
 
 func _elegir(f: Reglas.Ficha) -> void:
@@ -334,6 +351,7 @@ func _marcar() -> void:
 		t.elegida = elegida != null and t.name == "T%d" % elegida.id
 		t.queue_redraw()
 	var sobre := est.en(_apuntada)
+	_explicar_casilla()
 	ui.mostrar_ataque(null, null, {}, "", false)
 	ui.b_girar.disabled = elegida == null or elegida.ataco
 	ui.b_deshacer.disabled = deshacer.is_empty()
@@ -344,7 +362,7 @@ func _marcar() -> void:
 	if fase == "ubicar":
 		for y in Reglas.ALTO:
 			for x in Reglas.ANCHO:
-				if _se_ubica(Vector2i(x, y)):
+				if _se_ubica(Vector2i(x, y), elegida):
 					esc.marcar(Vector2i(x, y), "ubicar")
 		if elegida:
 			esc.marcar(elegida.pos, "elegida")
@@ -364,6 +382,8 @@ func _marcar() -> void:
 		for e in est.fichas:
 			if e.bando == 1 and not est.mejor_ataque(elegida, e, alcanza).is_empty():
 				esc.marcar(e.pos, "atacar")
+		for c in _rompibles(elegida):
+			esc.marcar(c, "romper")
 		if sobre and sobre.bando == 1:
 			var op := est.mejor_ataque(elegida, sobre, alcanza)
 			if not op.is_empty():
@@ -382,6 +402,32 @@ func _marcar() -> void:
 			esc.marcar(c, "amenaza")
 
 
+## Barricadas y casas vacías que la unidad puede romper en este turno.
+func _rompibles(f: Reglas.Ficha) -> Array[Vector2i]:
+	var r: Array[Vector2i] = []
+	if Reglas.DEFIENDE != 1 or not f.tipo in ["I", "A"]:
+		return r
+	for y in Reglas.ALTO:
+		for x in Reglas.ANCHO:
+			var c := Vector2i(x, y)
+			if Reglas.terreno(c) in ["X", "H", "T"] and not alcanza.has(c) and est.mejor_romper(f, c, alcanza).x >= 0:
+				r.append(c)
+	return r
+
+
+## En las ciudades, dice qué es la casilla que se está apuntando.
+func _explicar_casilla() -> void:
+	if Reglas.DEFIENDE < 0 or not fase in ["ubicar", "jugador"]:
+		return
+	var t := "Clic en una unidad y en una casilla celeste" if fase == "ubicar" else "Juegan los patriotas"
+	if Reglas.adentro(_apuntada):
+		t = {
+			"H": "Casa: a cubierto, sin costado ni espalda", "T": "Iglesia: a cubierto, ve todo y tira más lejos",
+			"X": "Barricada: la rompe un cañón o la infantería", "E": "Entrada: si la pisa el atacante, cae la ciudad", "S": "Escombros: cubren como el bosque",
+		}.get(Reglas.terreno(_apuntada), t)
+	ui.estado.text = t
+
+
 ## Bonificadores que tendría la unidad parada en c, para el panel.
 func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 	var r := []
@@ -398,6 +444,13 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 			if f.tipo == "C":
 				r.append(["en bosque", Reglas.B_BOSQUE_CABALLERIA])
 			r.append(["contra disparos", Reglas.B_BOSQUE_TIRO])
+		"S":
+			if f.tipo == "C":
+				r.append(["en escombros", Reglas.B_BOSQUE_CABALLERIA])
+			r.append(["contra disparos", Reglas.B_BOSQUE_TIRO])
+		"H", "T": r.append(["contra disparos", Reglas.B_CASA_TIRO])
+	if f.bando == Reglas.DEFIENDE and Reglas.en_ciudad(c):
+		r.append(["defiende la ciudad", Reglas.PLUS])
 	if movidos == 0:
 		r.append(["mantiene posición", Reglas.B_FIRME])
 	return r
@@ -413,9 +466,9 @@ func _amenaza(f: Reglas.Ficha) -> Dictionary:
 			for x in Reglas.ANCHO:
 				var q := Vector2i(x, y)
 				var d := Reglas.distancia(c, q)
-				if Reglas.MAPA[y][x] == "R" or d == 0:
+				if Reglas.MAPA[y][x] in ["R", "X"] or d == 0:
 					continue
-				if (d == 1 and f.tipo != "A") or (d > 1 and d <= f.alcance and Reglas.ve(c, q)):
+				if (d == 1 and f.tipo != "A") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
 					r[q] = true
 	return r
 
@@ -431,7 +484,10 @@ func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
 func _clic(c: Vector2i) -> void:
 	var f := est.en(c)
 	if fase == "ubicar":
-		if elegida and _se_ubica(c):
+		if elegida and _se_ubica(c, elegida):
+			if f and f.bando == 0 and f != elegida and not _se_ubica(elegida.pos, f):
+				ui.avisar("Esa unidad no puede subir a la azotea", 1.6)
+				return
 			if f and f != elegida:
 				f.pos = elegida.pos
 				regs[f.id].position = Escenario.centro(f.pos)
@@ -458,8 +514,27 @@ func _clic(c: Vector2i) -> void:
 		ocupado = true
 		if op.desde != a.pos and not await _mover(a, op.desde):
 			return
+		if _terminada():  # pisó una entrada
+			return
 		deshacer.clear()
 		await _atacar(a, f, op.modo == "choque")
+		if p != partida:
+			return
+		ocupado = false
+		elegida = null
+		if not _terminada():
+			_marcar()
+	elif elegida and not alcanza.has(c) and est.mejor_romper(elegida, c, alcanza).x >= 0 and Reglas.DEFIENDE == 1:
+		var u := elegida
+		var desde := est.mejor_romper(u, c, alcanza)
+		var p := partida
+		ocupado = true
+		if desde != u.pos and not await _mover(u, desde):
+			return
+		if _terminada():
+			return
+		deshacer.clear()
+		await _romper(u, c)
 		if p != partida:
 			return
 		ocupado = false
@@ -478,7 +553,8 @@ func _clic(c: Vector2i) -> void:
 			return
 		ocupado = false
 		_refrescar(u)
-		_marcar()
+		if not _terminada():
+			_marcar()
 	else:
 		_elegir(null)
 
@@ -526,7 +602,7 @@ func _por_que_no(a: Reglas.Ficha, b: Reglas.Ficha) -> String:
 		return "Ya no le quedan acciones"
 	if a.tipo == "A" and d == 1:
 		return "Los cañones no pueden cargar"
-	if a.tiro == 0 or d > a.alcance:
+	if a.tiro == 0 or d > Reglas.alcance_de(a, a.pos):
 		return "Está demasiado lejos"
 	if not Reglas.ve(a.pos, b.pos):
 		return "El terreno tapa la vista"
@@ -559,7 +635,7 @@ func _deshacer() -> void:
 
 func _pedir_retirada() -> void:
 	if fase == "jugador" and not ocupado:
-		ui.cartel("¿Ordenar la retirada?", "[center]Cuenta como derrota, pero salvás a los %d hombres que te quedan.[/center]" % est.hombres_de(0),
+		ui.cartel("¿Ordenar la retirada?", "[center]%s salvás a los %d hombres que te quedan.[/center]" % ["Los realistas se quedan con la ciudad, pero" if Reglas.DEFIENDE == 0 else "Cuenta como derrota, pero", est.hombres_de(0)],
 			[["Seguir peleando", func(): pass], ["Retirarse", _final.bind("retirada")]], 620)
 
 
@@ -618,7 +694,7 @@ func _turno_rival() -> void:
 		est.mover(u, j.alcanza, j.hasta)
 		if camino:
 			await regs[u.id].marchar(camino, desde)
-			if p != partida:
+			if p != partida or _terminada():
 				return
 		if j.blanco:
 			esc.marcar(u.pos, "elegida")
@@ -632,10 +708,16 @@ func _turno_rival() -> void:
 			esc.limpiar_marcas()
 			if _terminada():
 				return
+		elif j.romper.x >= 0:
+			await _romper(u, j.romper)
+			if p != partida:
+				return
 		else:
 			Rival.mirar_al_mas_cercano(est, u)
 			await regs[u.id].girar(u.mira)
 			if p != partida:
+				return
+			if _terminada():
 				return
 	_turno_jugador()
 
@@ -655,6 +737,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	var rb: Regimiento = regs[b.id]
 	var de := Escenario.centro(a.pos)
 	var hacia := Escenario.centro(b.pos)
+	var donde := b.pos
 	var moral := {}
 	for f in est.fichas:
 		moral[f] = f.moral
@@ -694,6 +777,9 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 			for i in [-1, 0, 1]:
 				_humear(de + dir * .55 + dir.rotated(Vector3.UP, PI / 2) * i * .25 + alto, 9, Color("f2efe8"), .3)
 		await _espera(.45)
+	if r.rompio:
+		ui.anotar("La casa se viene abajo.")
+		_derrumbe(donde, r.rompio)
 	rb.quedan(b.hombres, campo)
 	_numero(rb.position, r.caidos)
 	_refrescar(b)
@@ -760,6 +846,47 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 			_texto(regs[f.id].position - Vector3(0, .55, 0), "Moral ↑" if f.moral > moral[f] else "Moral ↓", Color("9be86a") if f.moral > moral[f] else Color("ff8a6d"))
 	_refrescar_todas()
 	await _espera(.35)
+
+
+## Gasta el ataque de una unidad en voltear una barricada o una casa vacía.
+func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
+	var ra: Regimiento = regs[a.id]
+	var de := Escenario.centro(a.pos)
+	var hacia := Escenario.centro(c)
+	var que := "la barricada" if Reglas.terreno(c) == "X" else ("la iglesia" if Reglas.terreno(c) == "T" else "la casa")
+	esc.limpiar_marcas()
+	await ra.encarar(hacia)
+	if a.tipo == "A":
+		ra.pose("apunta")
+		await _espera(.6)
+		ra.disparar()
+		son.tocar("canon")
+		_humear(de + (hacia - de).normalized() * .6 + Vector3(0, .42, 0), 26, Color("f2efe8"), .5)
+		await _espera(.35)
+	else:
+		ra.pose("pelea")
+		son.tocar("choque")
+		await _espera(1.0)
+	var r := est.romper(a, c)
+	_derrumbe(c, r)
+	ui.anotar("%s %s %s." % [_mayus(_nombre(a)), ("desarman" if a.tipo == "F" else "desarma") if a.tipo != "A" else ("voltean" if r else "agujerean"), que])
+	await _espera(.6)
+	ra.pose("quieto")
+	ra.girar(a.mira)
+	_refrescar(a)
+
+
+## Polvo donde pegó y, si se vino abajo, los escombros. El que estaba arriba queda en el suelo.
+func _derrumbe(c: Vector2i, que: String) -> void:
+	var p := Escenario.centro(c)
+	_humear(p + Vector3(0, .25, 0), 24 if que else 12, Color("b89a70"), .5)
+	if que == "":
+		return
+	esc.edificar(c)
+	var f := est.en(c)
+	if f and regs.has(f.id):
+		regs[f.id].position = Escenario.centro(c)
+		regs[f.id].apoyar()
 
 
 func _verbo(a: Reglas.Ficha, choque: bool) -> String:
@@ -877,7 +1004,7 @@ func _final(como: String) -> void:
 			if puntos == mejor:
 				mejor = -1
 	if escaramuza:
-		ui.cartel(FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
+		ui.cartel("La ciudad resistió" if Reglas.DEFIENDE == 1 and como == "retirada" else FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
 			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas), [["Seguir", _cerrar_escaramuza.bind(como)]])
 		return
 	var botones := [["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]]
@@ -895,7 +1022,12 @@ func _cerrar_escaramuza(como: String) -> void:
 		var queda: int = c.inicial - c.sufrio
 		var vive := est.fichas.any(func(f): return f.id == id)
 		filas.append({pie = queda if vive else 0, huidos = 0 if vive else queda, caidos = c.sufrio})
-	Campania.cerrar_pelea(como, filas, como == "gana" and est.aguanto() and not est.rival_perdido() and est.cantidad(1) > 0)
+	# Con cuántos siguen los realistas: los que quedaron en pie, los que huyeron y una parte de los heridos
+	var quedan := 0.0
+	for c: Dictionary in cuentas.values():
+		if c.bando == 1:
+			quedan += c.inicial - c.sufrio + c.sufrio * (.25 if como == "gana" else .5)
+	Campania.cerrar_pelea(como, filas, como == "gana" and est.aguanto() and not est.rival_perdido() and est.cantidad(1) > 0, int(quedan))
 	_ir_a(MAPA)
 
 
@@ -994,7 +1126,7 @@ func _buscar(con_tropas: bool) -> Vector2i:
 		var p := o + d * t
 		var c := Escenario.casilla(p)
 		if Reglas.adentro(c):
-			var h := Escenario.altura(p.x, p.z)
+			var h := Escenario.piso(p.x, p.z)
 			if con_tropas and est.en(c):
 				var q := Escenario.centro(c)
 				if absf(p.x - q.x) < .4 and absf(p.z - q.z) < .3:

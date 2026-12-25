@@ -103,6 +103,7 @@ func _init() -> void:
 	await escena("Campania")
 	root.msaa_3d = Viewport.MSAA_DISABLED
 	await boton("Presentarte")
+	Campania.e.ataque = 99999  # los sitios tienen su propia prueba
 	await foto("k-1-capitan")
 	await boton("Seguir")
 	await foto("k-2-panel")

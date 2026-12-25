@@ -16,7 +16,7 @@ func ok(cond: bool, que: String) -> void:
 
 func _init() -> void:
 	Campania.dado.seed = 5
-	Campania.ARCHIVO = "user://prueba.sav"
+	Campania.ARCHIVO = "user://prueba-%d.sav" % OS.get_process_id()
 	for t: String in Reglas.ESCARAMUZAS:
 		for c in Reglas.ESCARAMUZAS[t].size():
 			revisar_campo({terreno = t, cual = c, grande = false})
@@ -37,7 +37,7 @@ func _init() -> void:
 			if not vistos.has(s[1]):
 				vistos[s[1]] = true
 				cola.append(s[1])
-	ok(vistos.size() == Campania.LUGARES.size(), "todos los lugares están conectados")
+	ok(vistos.size() == 8 and Campania.LUGARES.size() == 11, "todos los lugares patriotas están conectados")
 	# Reclutar
 	Campania.reclutar(1, 5)
 	ok(Campania.hombres() == 30, "sin plata no se recluta")
@@ -136,7 +136,7 @@ func revisar_campo(campo: Dictionary) -> void:
 func capitan(lugar := "humahuaca") -> Dictionary:
 	Campania.nueva("normal")
 	var e := Campania.e
-	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar
+	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar; e.ataque = 99999
 	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40}, {tipo = "F", hombres = 25}, {tipo = "C", hombres = 25}, {tipo = "A", hombres = 10}]
 	return e
 
@@ -268,6 +268,7 @@ func pelear(semilla: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = semilla
 	while est.ganador() < 0 and est.medio_turno < 120:
+		if est.no_entro(): break
 		for bando in [1, 0] if p.emboscada or p.aguante else [0, 1]:
 			if bando == 1 and (est.rival_perdido() or est.aguanto()):
 				return ["gana", filas(est, todas, p), not est.rival_perdido(), est.medio_turno / 2]
@@ -333,7 +334,7 @@ func medir_expedicion(n: int) -> void:
 			Campania.salir_expedicion("territorio")
 			var ev := Campania._sortear_evento({x[0]: 1.0})
 			ev.descubierta = false
-			Campania.viaje = {desde = e.lugar, hasta = e.lugar, dias = 2, terreno = Campania.TERRITORIO[e.lugar], evento = ev}
+			Campania.viaje = {desde = e.lugar, hasta = e.lugar, dias = 2, terreno = Campania.terreno_realista(e.lugar), evento = ev}
 			Campania.preparar_pelea(x[1])
 			var r := pelear(s)
 			ganadas += int(r[0] == "gana"); rondas += r[3]
@@ -425,6 +426,9 @@ func contratos() -> void:
 func ir(hasta: String, semilla: Array) -> void:
 	var e := Campania.e
 	while e.lugar != hasta:
+		atender()
+		if not Campania.propia(hasta): hasta = Campania.refugio(hasta)
+		if e.lugar == hasta: return
 		var de := {hasta: ""}
 		var cola := [hasta]
 		while cola:
@@ -433,17 +437,81 @@ func ir(hasta: String, semilla: Array) -> void:
 				if not de.has(s[1]):
 					de[s[1]] = l
 					cola.append(s[1])
+		if not de.has(e.lugar):
+			Campania.descansar()  # quedó aislada: espera
+			atender()
+			return
 		var sigue: String = de[e.lugar]
 		Campania.salir(Campania.salidas(e.lugar).filter(func(s): return s[1] == sigue)[0][0])
 		var ev: Dictionary = Campania.viaje.evento
 		if ev.has("hombres"):
 			Campania.preparar_pelea(ev.get("avistado", false))
 			semilla[0] += 1
-			var r := pelear(semilla[0])
-			Campania.cerrar_pelea(r[0], r[1], r[2])
+			resolver(semilla[0])
 		else:
 			if ev.get("clase") == "voluntarios": Campania.sumar_gente(5)
+			if Campania.sitio_en(Campania.viaje.hasta):
+				Campania.acercarse()
+				if Campania.sitio_en(Campania.viaje.hasta) and Campania.en_pie() > e.sitio.hombres * .8:
+					Campania.enfrentar_sitio("sitio")
+					Campania.preparar_pelea()
+					cuenta.sitio = cuenta.get("sitio", 0) + 1
+					resolver(e.dia)
+					continue
+				elif Campania.sitio_en(Campania.viaje.hasta):
+					Campania.viaje.dias = Campania.viaje.vuelta
+					Campania.llegar(Campania.viaje.desde)
+					Campania.descansar()
+					return
 			Campania.llegar()
+		atender()
+
+
+var cuenta := {}
+
+
+func resolver(semilla: int) -> void:
+	var clase: String = Campania.pelea.clase
+	var r := pelear(semilla)
+	Campania.cerrar_pelea(r[0], r[1], r[2])
+	if clase in ["sitio", "defensa", "asalto"]: cuenta[clase + " " + r[0]] = cuenta.get(clase + " " + r[0], 0) + 1
+
+
+## Pelea el asalto si la tropa está adentro de una ciudad sitiada.
+func atender() -> void:
+	var e := Campania.e
+	if Campania.sitio_en(e.lugar) and Campania.adentro(e.lugar):
+		while Campania.traba_defensa("barricada") == "": Campania.defender("barricada")
+		Campania.esperar_asalto()
+	if Campania.asalto_hoy():
+		Campania.enfrentar_sitio("defensa")
+		Campania.preparar_pelea()
+		resolver(e.dia)
+
+
+## Marcha sobre la primera ciudad realista vecina, la sitia si puede pagar y la asalta.
+func conquistar() -> void:
+	var e := Campania.e
+	Campania.salir_conquista(Campania.frentes(e.lugar)[0][0])
+	var ev: Dictionary = Campania.viaje.evento
+	if ev.has("hombres"):
+		Campania.preparar_pelea(ev.get("avistado", false))
+		resolver(e.dia)
+		if e.expedicion.is_empty(): return
+	Campania.plantarse()
+	while e.expedicion.sitiando < 10 and e.plata > Campania.costo_tanda() * 2:
+		Campania.sitiar()
+		if Campania.viaje.evento:
+			Campania.preparar_pelea(true)
+			resolver(e.dia)
+			if e.expedicion.is_empty(): return
+			Campania._frente_a_la_ciudad()
+	if Campania.en_pie() < e.ciudades[e.expedicion.objetivo].guarnicion:
+		Campania.volver()
+		return
+	Campania.asaltar()
+	Campania.preparar_pelea()
+	resolver(e.dia)
 
 
 func comprar() -> void:
@@ -470,8 +538,10 @@ func medir_contratos(de: int, a: int) -> void:
 		var semilla := [s * 1000]
 		var t := "Semilla %d:" % s
 		var vencidos := 0
-		while e.grado < 4 and e.dia < 600:
-			ir("salta", semilla)
+		cuenta = {}
+		while e.grado < 4 and e.dia < 500 and not e.perdida:
+			Campania.pasar(1)
+			ir(Campania.base() if e.jefe else "salta", semilla)
 			var g: int = e.grado
 			if Campania.puede_firmar():
 				if e.vencido: vencidos += 1
@@ -479,13 +549,17 @@ func medir_contratos(de: int, a: int) -> void:
 				t += " | %s día %d, %d hombres, %d pesos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata]
 				g = e.grado
 			comprar()
-			Campania.descansar()
+			Campania.descansar(); atender()
 			ir("jujuy", semilla); comprar()
-			ir("humahuaca", semilla)
-			while e.lugar == "humahuaca" and e.contrato and Campania.hombres() > Campania.tope() * .45:
-				Campania.descansar()
+			var norte := Campania.refugio("humahuaca", func(k): return Campania.zona(k) == "frontera")
+			ir(norte, semilla)
+			if e.lugar == norte and e.contrato and Campania.frentes(norte) and Campania.en_pie() > 150 and e.plata > 300: conquistar()
+			while e.lugar == norte and Campania.zona(norte) == "frontera" and e.contrato and Campania.hombres() > Campania.tope() * .45:
+				Campania.descansar(); atender()
+				if e.lugar != norte or not e.contrato: break
 				Campania.salir_expedicion("territorio")
 				while e.expedicion and e.contrato and Campania.en_pie() > Campania.tope() * .4 and Campania.cansancio() == 0:
+					e.noticias = []  # sin leerlas, la expedición se frena todos los días
 					Campania.avanzar()
 					if not Campania.viaje: continue
 					var ev: Dictionary = Campania.viaje.evento
@@ -494,4 +568,4 @@ func medir_contratos(de: int, a: int) -> void:
 					var r := pelear(semilla[0])
 					Campania.cerrar_pelea(r[0], r[1], r[2])
 				if e.expedicion: Campania.volver()
-		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d vencidos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, vencidos])
+		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d vencidos; ciudades %s, patriotas %d" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, vencidos, cuenta, Campania.LUGARES.keys().filter(func(k): return Campania.propia(k)).size()])

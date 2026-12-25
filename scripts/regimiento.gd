@@ -158,7 +158,7 @@ func apoyar() -> void:
 	var b := Basis(Vector3.UP, rotation.y)
 	for m in figuras + _fijos + [_flecha]:
 		var g := position + b * Vector3(m.position.x, 0, m.position.z)
-		m.position.y = Escenario.altura(g.x, g.z) - position.y + (.045 if m == _flecha else 0.0)
+		m.position.y = Escenario.piso(g.x, g.z) - position.y + (.045 if m == _flecha else 0.0)
 
 
 ## quieto, marcha, carga, apunta, dispara, recarga, pelea, huida, festejo
