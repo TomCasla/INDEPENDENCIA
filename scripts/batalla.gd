@@ -13,14 +13,9 @@ const Creditos := preload("res://scripts/creditos.gd")
 const Campania := preload("res://scripts/campania.gd")
 const Guia := preload("res://scripts/guia.gd")
 const Paginas := preload("res://scripts/paginas.gd")
+const Historia := preload("res://scripts/historia.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
-const INTRO := "Enero de 1816. El ejército se retira hacia el sur y la orden es no detenerse. Pero una columna realista baja por el valle, y detrás de usted está Salta. Coronel, sus hombres esperan."
-const FINALES := {
-	"gana": ["Victoria", "La columna realista se desbandó. Salta festeja, pero el mando no perdona: usted desobedeció una orden. Le quitan el grado y el regimiento."],
-	"pierde": ["Derrota", "El regimiento quedó deshecho en el valle. El mando busca un culpable, y usted había desobedecido la orden. Le quitan el grado."],
-	"retirada": ["Retirada", "Salvó a sus hombres, pero ya era tarde para explicaciones. Había desobedecido la orden. Le quitan el grado y el regimiento."],
-}
 const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
 [b]Peligro:[/b] al apuntar a una casilla verde, un signo de exclamación marca a los enemigos que te podrían atacar ahí.
 [b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno). Además hay azar: entre parejos puede ganar cualquiera.
@@ -68,6 +63,7 @@ var cuentas := {}
 var salteando := false
 var _confirmar_fin := false
 var _menu_abierto := false
+var _contada := false  # si ya se leyó la historia de antes de la batalla
 var _por_armar: Array[Callable] = Figuras.pendientes()
 
 
@@ -180,10 +176,11 @@ func _nueva() -> void:
 		_inicio()
 
 
-func _a_la_campania() -> void:
+## como: cómo terminó la batalla, o "" si se la salteó.
+func _a_la_campania(como: String) -> void:
 	Campania.nueva(pelea.nivel)
 	Campania.guardar()
-	Campania.novedad = {inicio = true}
+	Campania.novedad = {inicio = como}
 	_ir_a(MAPA)
 
 
@@ -196,10 +193,15 @@ func _ir_a(escena: String) -> void:
 func _inicio() -> void:
 	_menu_abierto = false
 	if pelea.has("prologo"):
-		ui.cartel("La batalla del valle", "[center][i]%s[/i][/center]" % INTRO, [["A la batalla", _ubicar.bind(pelea.nivel)],
-			["Cómo se juega", _ayuda.bind(_inicio)], ["Saltear la batalla", _a_la_campania]], 900, true, "Esc: opciones y créditos")
+		if not _contada:
+			Historia.prologo(ui, func():
+				_contada = true
+				_inicio())
+			return
+		ui.cartel("La decisión", "[center]%s[/center]" % Historia.DECISION, [["A la batalla", _ubicar.bind(pelea.nivel)],
+			["Cómo se juega", _ayuda.bind(_inicio)], ["Saltear la batalla", _a_la_campania.bind("")]], 900, true, "Esc: opciones y créditos")
 		return
-	ui.cartel("La batalla del valle", "[center][i]%s[/i]\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % INTRO,
+	ui.cartel("La batalla del valle", "[center]%s\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % Historia.DECISION,
 		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")],
 		[], ["Cómo se juega", _ayuda.bind(_inicio)], ["Menú principal", _al_menu]], 900, true, "Esc: opciones y créditos")
 
@@ -1042,8 +1044,8 @@ func _final(como: String) -> void:
 		return
 	var botones := [["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]]
 	if pelea.has("prologo"):
-		botones = [["Seguir la historia", _a_la_campania], ["Jugar de nuevo", _nueva]]
-	ui.cartel(FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
+		botones = [["Seguir la historia", _a_la_campania.bind(como)], ["Jugar de nuevo", _nueva]]
+	ui.cartel(Historia.FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [Historia.FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
 		botones)
 
 

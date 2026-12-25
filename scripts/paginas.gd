@@ -17,23 +17,32 @@ const PAGINAS := [
 ## volver se llama al cerrar la última o al salir antes.
 static func mostrar(ui: Interfaz, volver: Callable, cual := 0) -> void:
 	var p: Array = PAGINAS[cual]
-	var v := ui._columna(14)
-	var foto := TextureRect.new()
-	foto.texture = load(FOTOS % p[0])
-	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	foto.custom_minimum_size = Vector2(960, 440)
-	v.add_child(foto)
-	var t := ui._rico(960)
-	t.add_theme_font_size_override("normal_font_size", 23)
-	t.add_theme_font_size_override("bold_font_size", 23)
-	t.custom_minimum_size.y = 125  # para que los botones no salten de una página a otra
-	t.text = p[2]
-	v.add_child(t)
 	var botones := []
 	if cual > 0:
 		botones.append(["Anterior", mostrar.bind(ui, volver, cual - 1)])
 	if cual < PAGINAS.size() - 1:
 		botones.append(["Siguiente", mostrar.bind(ui, volver, cual + 1)])
 	botones.append(["Volver" if cual < PAGINAS.size() - 1 else "Listo", volver])
-	ui.cartel(p[1], v, botones, 960, false, "%d de %d" % [cual + 1, PAGINAS.size()])
+	ui.cartel(p[1], cuerpo(ui, load(FOTOS % p[0]), p[2]), botones, 960, false, "%d de %d" % [cual + 1, PAGINAS.size()])
+
+
+## Una imagen con su texto: abajo si es apaisada, al costado si es alta.
+static func cuerpo(ui: Interfaz, imagen: Texture2D, texto: String) -> Control:
+	var alta := imagen.get_height() > imagen.get_width()
+	var v: BoxContainer = HBoxContainer.new() if alta else VBoxContainer.new()
+	v.add_theme_constant_override("separation", 34 if alta else 14)
+	var foto := TextureRect.new()
+	foto.texture = imagen
+	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	foto.custom_minimum_size = Vector2(410, 605) if alta else Vector2(960, 440)
+	v.add_child(foto)
+	var t := ui._rico(516 if alta else 960)
+	for k in ["normal", "bold", "italics"]:
+		t.add_theme_font_size_override(k + "_font_size", 25 if alta else 23)
+	t.custom_minimum_size.y = 125  # para que los botones no salten de una página a otra
+	if alta:
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.text = texto
+	v.add_child(t)
+	return v
