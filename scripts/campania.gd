@@ -157,6 +157,12 @@ const SE_RINDEN := .6
 const ESPIAS := 60
 const ERROR_ESPIAS := .25
 
+## Probabilidad de lluvia y de nieve según la zona: [en la época, el resto del año]. Llueve sobre todo de noviembre a
+## marzo y nieva de junio a septiembre, y solo en las alturas. El clima no cambia las reglas.
+const CLIMAS := {
+	"quebrada": {lluvia = [.15, .05], nieve = [.4, .1]}, "monte": {lluvia = [.5, .2]},
+	"lomas": {lluvia = [.4, .12]}, "llano": {lluvia = [.35, .1]},
+}
 const MESES := ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 static var ARCHIVO := "user://campania.sav"  # el guardado automático; las pruebas usan otro
@@ -300,9 +306,12 @@ static func cuantas(tipo: String) -> int:
 	return e.ejercito.filter(func(f): return f.tipo == tipo).size()
 
 
+static func _unix(dia: int) -> int:
+	return Time.get_unix_time_from_datetime_dict({year = 1816, month = 9, day = 1, hour = 12, minute = 0, second = 0}) + dia * 86400
+
+
 static func fecha(dia: int = e.dia) -> String:
-	var t := Time.get_unix_time_from_datetime_dict({year = 1816, month = 9, day = 1, hour = 12, minute = 0, second = 0})
-	var d := Time.get_date_dict_from_unix_time(t + dia * 86400)
+	var d := Time.get_date_dict_from_unix_time(_unix(dia))
 	return "%d de %s de %d" % [d.day, MESES[d.month - 1], d.year]
 
 
@@ -1204,9 +1213,20 @@ static func _guarnicion_en_fichas(l: String) -> Array:
 	return r
 
 
+## El clima de hoy en un terreno, al azar según la zona y el mes. No usa el dado de la campaña, así no cambia lo demás.
+static func clima(terreno: String, azar := randf()) -> String:
+	var mes: int = Time.get_date_dict_from_unix_time(_unix(e.dia)).month
+	var c: Dictionary = CLIMAS[terreno]
+	var nieva: float = c.get("nieve", [0.0, 0.0])[0 if mes >= 6 and mes <= 9 else 1]
+	if azar < nieva:
+		return "nieve"
+	return "lluvia" if azar < nieva + c.lluvia[0 if mes >= 11 or mes <= 3 else 1] else "sol"
+
+
 static func _campo_ciudad(l: String) -> Dictionary:
 	return {ciudad = LUGARES[l].tablero, defiende = e.ciudades[l].bando, barricadas = e.ciudades[l].barricada, plus = 2 if LUGARES[l].has("capital") else 1,
-		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]}
+		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3],
+		clima = clima({"quebrada": "quebrada", "capital": "quebrada", "monte": "monte"}.get(LUGARES[l].tablero, "lomas"))}
 
 
 ## Un campo distinto de los dos últimos de ese terreno, a veces en espejo y a cualquier hora del día.
@@ -1227,6 +1247,7 @@ static func _sortear_campo(terreno: String, medida := "chico", seco := false) ->
 	e.campos[terreno] = (usados + [nombre.call(campo)]).slice(-2)
 	campo.espejo = dado.randf() < .5
 	campo.hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]
+	campo.clima = clima(terreno)
 	return campo
 
 

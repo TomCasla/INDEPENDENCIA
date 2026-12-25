@@ -18,6 +18,21 @@ window/size/mode=2
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[shader_globals]
+
+mojado={
+"type": "float",
+"value": 0.0
+}
+nieve={
+"type": "float",
+"value": 0.0
+}
+reloj={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

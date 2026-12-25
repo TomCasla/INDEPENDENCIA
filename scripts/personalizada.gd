@@ -39,6 +39,7 @@ const DE_ENTRADA := ["I", "F", "F", "I", "C", "A", "G"]  # la de la batalla del 
 const MEDIDAS := [["chico", "Chico"], ["mediano", "Mediano"], ["grande", "Grande"], ["enorme", "Enorme"], ["ciudad", "Ciudad"]]
 const TERRENOS := [["lomas", "Lomas"], ["quebrada", "Quebrada"], ["monte", "Monte"], ["llano", "Llano"]]
 const HORAS := [["mañana", "Mañana"], ["mediodía", "Mediodía"], ["tarde", "Tarde"]]
+const CLIMAS := [["sol", "Soleado"], ["lluvia", "Lluvia"], ["nieve", "Nieve"]]
 const NIVELES := [["facil", "Rival fácil"], ["normal", "Normal"], ["dificil", "Difícil"]]
 
 static var ARCHIVO := "user://personalizada.sav"  # las pruebas usan otro
@@ -76,7 +77,7 @@ func _ready() -> void:
 # --- Lo elegido ---
 
 static func _de_entrada() -> Dictionary:
-	var a := {ejercitos = [[], []], medida = "enorme", terreno = "lomas", cual = 0, hora = "mañana", nivel = "normal", ataca = true, barricadas = 2}
+	var a := {ejercitos = [[], []], medida = "enorme", terreno = "lomas", cual = 0, hora = "mañana", clima = "sol", nivel = "normal", ataca = true, barricadas = 2}
 	for bando in 2:
 		for t: String in DE_ENTRADA:
 			agregar(a.ejercitos[bando], bando, t)
@@ -90,7 +91,7 @@ static func leer() -> Dictionary:
 	var g: Variant = f.get_var() if f and f.get_length() >= 8 else null
 	if not g is Dictionary:
 		return a
-	for x: Array in [["medida", MEDIDAS], ["terreno", TERRENOS], ["hora", HORAS], ["nivel", NIVELES]]:
+	for x: Array in [["medida", MEDIDAS], ["terreno", TERRENOS], ["hora", HORAS], ["clima", CLIMAS], ["nivel", NIVELES]]:
 		if x[1].any(func(o): return str(g.get(x[0])) == o[0]):
 			a[x[0]] = str(g[x[0]])
 	if g.get("ataca") is bool:
@@ -197,6 +198,7 @@ static func preparar(a: Dictionary) -> Dictionary:
 	var campo: Dictionary = lugar.campo.duplicate()
 	campo.espejo = false
 	campo.hora = a.hora
+	campo.clima = a.get("clima", "sol")
 	# El general al medio y los cañones y la caballería en las puntas
 	var filas: Array = a.ejercitos.map(func(l: Array):
 		var r := []
@@ -465,6 +467,7 @@ func _mostrar_campo() -> void:
 	else:
 		_medio.add_child(_elegir("terreno", TERRENOS))
 	_medio.add_child(_elegir("hora", HORAS))
+	_medio.add_child(_elegir("clima", CLIMAS))
 	_medio.add_child(_elegir("nivel", NIVELES))
 	_sugerir()
 

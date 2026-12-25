@@ -1,6 +1,6 @@
 extends SceneTree
 ## Saca una foto de cada ciudad, atacando y defendiendo.
-## godot --path . --script res://pruebas/prueba_ciudades.gd -- <carpeta> [ciudad]
+## godot --path . --script res://pruebas/prueba_ciudades.gd -- <carpeta> [ciudad] [clima]
 const Campania := preload("res://scripts/campania.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 
@@ -15,7 +15,7 @@ func _init() -> void:
 			if d == 0: propias.append_array([{tipo = "I", hombres = 40}, {tipo = "F", hombres = 40}, {tipo = "I", hombres = 40}, {tipo = "A", hombres = 10}])
 			Campania.pelea = {
 				clase = "asalto" if d else "defensa", titulo = ("Asalto: " if d else "Defensa: ") + c, nivel = "normal", cansados = false, aguante = 0 if d else 15,
-				campo = {ciudad = c, defiende = d, barricadas = 3 - d, plus = 1, espejo = false, hora = horas[n % 3]},
+				campo = {ciudad = c, defiende = d, barricadas = 3 - d, plus = 1, espejo = false, hora = horas[n % 3], clima = args[2] if args.size() > 2 else "sol"},
 				propias = propias, indices = range(6), rivales = Campania.fichas_rivales("ejercito", 170),
 			}
 			n += 1

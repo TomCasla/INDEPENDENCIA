@@ -6,7 +6,7 @@ Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del 
 
 Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso con una flecha, y siete páginas con imágenes que explican la campaña.
 
-En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
+En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora, el clima (soleado, lluvia o nieve) y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
 
 La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 8 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí.
 
@@ -28,6 +28,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos de la campaña (8 x 7, cuatro por terreno) y los grandes (12 x 11, dos por terreno).
 - `scripts/reglas.gd`, `ESCENARIOS`: los diez escenarios con nombre, medianos (10 x 9) y enormes (14 x 13), con ríos, vados, puente, pircas y casas. `DESDE_UNIDADES` y `DESDE_HOMBRES` dicen qué medida toca según la tropa. `Reglas.campos(terreno, medida)` da la lista para elegir.
 - Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
+- `scripts/clima.gd`, `CLIMAS`: cómo se ven la lluvia y la nieve (gotas, copos, luz, nubes y bruma). No cambian las reglas. Cuánto llueve o nieva en la campaña según la zona y el mes está en `CLIMAS` de `scripts/campania.gd`: solo nieva en la quebrada y en Potosí.
 - `scripts/reglas.gd`, `CIUDADES`: los tableros de las ciudades, con casas, barricadas y entradas.
 - `scripts/campania.gd`, desde `PRIMER_SITIO`: cada cuánto hay sitios, tamaño de las columnas, si cae la ciudad, precio de las defensas y premios por conquistar.
 - `scripts/habilidades.gd`: el árbol del general: costos, experiencia por combate y textos. Los puntos que da cada orden están en `scripts/reglas.gd` (`B_ORDEN`).
@@ -77,7 +78,7 @@ godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --path . --fixed-fps 30 --write-movie cuadro.avi --script res://pruebas/filmar_formaciones.gd -- cuadro
 godot --path . --script res://pruebas/muestrario.gd -- foto.png muertes
 godot --path . --script res://pruebas/prueba_muertes.gd -- foto.png lomas lomadas
-godot --path . --script res://pruebas/prueba_vistas.gd -- carpeta monte vado tarde
+godot --path . --script res://pruebas/prueba_vistas.gd -- carpeta monte vado tarde lluvia
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 

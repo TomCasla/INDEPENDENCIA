@@ -4,10 +4,12 @@ extends Node3D
 const Escenario := preload("res://scripts/escenario.gd")
 const HUMO := preload("res://imagenes/terreno/humo.webp")
 const VIENTO := Vector3(.16, .05, .05)
-const POLVO := Color("b39a74")
+## Lo que levantan los pasos: tierra seca, barro o nieve.
+const POLVO := {"sol": Color("b39a74"), "lluvia": Color("7d7263"), "nieve": Color("eef1f5")}
 
 static var _mallas := {}
 var _luz := Color.WHITE  # el humo toma algo del color de la hora
+var polvo: Color = POLVO[Escenario.clima]
 var _pozo: StandardMaterial3D
 
 
@@ -86,7 +88,7 @@ func fusil(en: Vector3, hacia: Vector3) -> void:
 func canon(en: Vector3, hacia: Vector3) -> void:
 	nube(en, 26, Color("eeebe4"), .55, 5.0, hacia * 2.2 + Vector3(0, .2, 0), 22, .62)
 	nube(en - hacia * .5, 8, Color("ddd8cf"), .4, 3.5, Vector3(0, .5, 0), 80, .4)
-	nube(Vector3(en.x, Escenario.piso(en.x, en.z) + .05, en.z), 9, POLVO, .4, 2.4, hacia * .8, 80, .4)
+	nube(Vector3(en.x, Escenario.piso(en.x, en.z) + .05, en.z), 9, polvo, .4, 2.4, hacia * .8, 80, .4)
 	var l := OmniLight3D.new()
 	l.light_color = Color("ffb45e")
 	l.light_energy = 5
