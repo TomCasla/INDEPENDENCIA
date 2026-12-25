@@ -8,6 +8,8 @@ const Escenario := preload("res://scripts/escenario.gd")
 const Regimiento := preload("res://scripts/regimiento.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
+const Opciones := preload("res://scripts/opciones.gd")
+const Creditos := preload("res://scripts/creditos.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const INTRO := "Enero de 1816. El ejército se retira hacia el sur y la orden es no detenerse. Pero una columna realista baja por el valle, y detrás de usted está Salta. Coronel, sus hombres esperan."
@@ -22,18 +24,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
-const CREDITOS := "[center]Música: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
-Licencia Creative Commons Atribución 4.0 (creativecommons.org/licenses/by/4.0). Se les emparejó el volumen.
-
-Espadas: armadas con sonidos de The Glest Team y The MegaGlest Team (megaglest.org).
-Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/licenses/by-sa/3.0). Se cortaron y mezclaron.
-
-Disparos y cañones: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
-Copyright 2001-2024 Contributors to the Freedoom project.
-
-Tipografías: IM Fell English SC y Alegreya, licencia SIL OFL.
-Hecho con Godot Engine (godotengine.org/license).[/center]"
-const OPCIONES := "user://opciones.cfg"
+const MENU := "res://escenas/menu.tscn"
 
 var est: Reglas
 var fase := "menu"  # menu, ubicar, jugador, rival, fin
@@ -59,7 +50,7 @@ var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
 var _humo: Texture2D
 var _humos := {}
-var opciones := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true}
+var opciones := Opciones.valores
 var cuentas := {}
 var salteando := false
 var _confirmar_fin := false
@@ -139,13 +130,13 @@ func _inicio() -> void:
 	_menu_abierto = false
 	ui.cartel("La batalla del valle", "[center][i]%s[/i]\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % INTRO,
 		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")],
-		[], ["Cómo se juega", _ayuda.bind(_inicio)]], 900, true, "Beta 1  ·  Esc: opciones y créditos")
+		[], ["Cómo se juega", _ayuda.bind(_inicio)], ["Menú principal", _al_menu]], 900, true, "Esc: opciones y créditos")
 
 
 ## El menú de Esc antes de empezar la batalla.
 func _menu() -> void:
 	_menu_abierto = true
-	ui.cartel("Menú", "", [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Salir", get_tree().quit]], 420, true)
+	ui.cartel("Menú", "", [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Menú principal", _al_menu]], 420, true)
 
 
 func _ayuda(volver: Callable) -> void:
@@ -153,7 +144,7 @@ func _ayuda(volver: Callable) -> void:
 
 
 func _creditos(volver: Callable) -> void:
-	ui.cartel("Créditos", CREDITOS, [["Volver", volver]], 900)
+	ui.cartel("Créditos", Creditos.TEXTO, [["Volver", volver]], 900)
 
 
 # --- Pausa y opciones ---
@@ -170,7 +161,7 @@ func _pausar() -> void:
 	get_tree().paused = true
 	ui.al_cerrar(func(): get_tree().paused = false)
 	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
-		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Salir", get_tree().quit]], 420, true)
+		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]], 420, true)
 
 
 func _ver_opciones(volver: Callable) -> void:
@@ -178,32 +169,25 @@ func _ver_opciones(volver: Callable) -> void:
 
 
 func _leer_opciones() -> void:
-	var c := ConfigFile.new()
-	if c.load(OPCIONES) == OK:
-		for k: String in opciones:
-			opciones[k] = c.get_value("juego", k, opciones[k])
+	Opciones.leer()
 	for k: String in opciones:
 		_aplicar(k)
 
 
 func _opcion(k: String, v: Variant) -> void:
-	opciones[k] = v
+	Opciones.cambiar(k, v)
 	_aplicar(k)
-	var c := ConfigFile.new()
-	for x: String in opciones:
-		c.set_value("juego", x, opciones[x])
-	c.save(OPCIONES)
 
 
 func _aplicar(k: String) -> void:
-	match k:
-		"musica": son.volumen("Musica", opciones.musica)
-		"efectos": son.volumen("Efectos", opciones.efectos)
-		"rapido": ui.b_rapido.set_pressed_no_signal(opciones.rapido)
-		"completa":
-			var m := Window.MODE_FULLSCREEN if opciones.completa else Window.MODE_WINDOWED
-			if get_window().mode != m and not OS.has_feature("editor") and not "--windowed" in OS.get_cmdline_args():
-				get_window().mode = m
+	Opciones.aplicar(k, son, get_window())
+	if k == "rapido":
+		ui.b_rapido.set_pressed_no_signal(opciones.rapido)
+
+
+func _al_menu() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file.call_deferred(MENU)  # recién cuando el botón terminó lo suyo
 
 
 func _poner(x: Array, bando: int) -> void:
@@ -816,7 +800,7 @@ func _final(como: String) -> void:
 			if puntos == mejor:
 				mejor = -1
 	ui.cartel(FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
-		[["Jugar de nuevo", _nueva], ["Salir", get_tree().quit]])
+		[["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]])
 
 
 # --- Pantalla, cámara y teclas ---

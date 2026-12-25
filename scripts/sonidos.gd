@@ -12,7 +12,8 @@ const TEMAS := [preload("res://sonidos/musica-royal-troops.ogg"), preload("res:/
 
 var _voces: Array[AudioStreamPlayer] = []
 var _musica: AudioStreamPlayer
-var _tema := 0
+static var _tema := 0
+static var _desde := 0.0  # para que la música siga al cambiar de pantalla
 
 
 func _ready() -> void:
@@ -30,12 +31,17 @@ func _ready() -> void:
 	_musica.bus = "Musica"
 	add_child(_musica)
 	_musica.finished.connect(_siguiente)
-	_siguiente()
+	_musica.stream = TEMAS[_tema]
+	_musica.play(_desde)
+
+
+func _exit_tree() -> void:
+	_desde = _musica.get_playback_position()
 
 
 func _siguiente() -> void:
-	_musica.stream = TEMAS[_tema]
 	_tema = (_tema + 1) % TEMAS.size()
+	_musica.stream = TEMAS[_tema]
 	_musica.play()
 
 
