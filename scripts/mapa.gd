@@ -726,6 +726,10 @@ func _armar_lugar() -> void:
 	if sitio:
 		r.text = Interfaz._pintar("[b]Sitiada[/b] por unos %d realistas. El asalto es en %s." % [_redondo(sitio.hombres), _dias(Campania.faltan())], Interfaz.NARANJA) + "\nLa defienden %d vecinos y vos, con %d hombres." % [e.ciudades[e.lugar].guarnicion, Campania.en_pie()]
 	r.add_theme_font_size_override("normal_font_size", 19)
+	r.name = "Texto"
+	# Con la foto achicada, el texto queda sobre el cielo claro
+	r.add_theme_color_override("font_outline_color", Color("1a1412"))
+	r.add_theme_constant_override("outline_size", 7)
 	v.add_child(r)
 	_boton(v, "Tu tropa y reclutar", _ver_tropa, "", "hombres")
 	var alcanza := Habilidades.puede_alguna(e.habilidades, e.experiencia)
@@ -776,6 +780,7 @@ func _armar_lugar() -> void:
 
 
 ## Achica el hueco de la foto lo que haga falta para que el panel no se salga de la pantalla.
+## Si no alcanza (Jujuy, con muchos vecinos y avisos), junta los renglones y saca la descripción.
 func _que_entre_lugar(cielo: Variant) -> void:
 	if not is_instance_valid(cielo) or not cielo.is_inside_tree():
 		return
@@ -784,7 +789,17 @@ func _que_entre_lugar(cielo: Variant) -> void:
 		return
 	var sobra := _panel.get_combined_minimum_size().y + 44 - ui.raiz.size.y
 	if sobra > 0:
-		cielo.custom_minimum_size.y = maxf(0, cielo.custom_minimum_size.y - sobra)
+		var hueco: float = cielo.custom_minimum_size.y
+		cielo.custom_minimum_size.y = maxf(0, hueco - sobra)
+		sobra -= hueco
+	if sobra > 0:
+		var v: VBoxContainer = cielo.get_parent()
+		v.add_theme_constant_override("separation", 4)
+		sobra -= 4 * (v.get_child_count() - 1)
+		if sobra > 0 and v.has_node("Texto"):
+			var r: RichTextLabel = v.get_node("Texto")
+			r.text = r.text.get_slice("\n", 0)
+			await get_tree().process_frame
 	_panel.reset_size.call_deferred()
 
 
