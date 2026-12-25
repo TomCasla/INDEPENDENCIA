@@ -793,7 +793,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	elif f.bando == 1 or not jugando:
 		t = _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * f.huye) - 1), APAGADO)
 	elif f.ataco:
-		t = _pintar("Ya se unió a otra" if f.partes else "Ya atacó", APAGADO)
+		t = _pintar("Ya actuó" if f.partes else "Ya atacó", APAGADO)
 	elif q <= 0:
 		t = _pintar("Ya no puede moverse ni atacar", APAGADO)
 	elif f.forma == "cuadro":

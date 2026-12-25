@@ -109,14 +109,14 @@ const CALIDAD := {
 	"bandidos": [[0]],
 	"dispersos": [[0, 1, 0]],
 	"saqueadores": [[0, 1, 0]],
-	"patrulla": [[1, 0, 1, 0], [1, 1, 0, 1], [1, 1, 1, 0], [1, 1, 1]],
+	"patrulla": [[1, 0, 1, 0], [1, 1, 0, 1], [1, 1, 1], [1, 2, 1, 1], [2, 1, 1, 1]],
 	"caravana": [[1, 0, 1], [1]],
-	"campamento": [[1, 0, 0], [1, 0, 1], [1, 1, 0]],
-	"emboscada": [[1, 0, 1], [1, 0, 1], [1, 1, 0, 2], [1, 1, 1, 2]],
-	"ejercito": [[1, 1, 0], [1, 1, 0], [1, 1, 0, 2], [1, 2, 1, 0], [2, 1, 1, 0]],
+	"campamento": [[1, 0, 0], [1, 0, 1], [1, 1, 0], [1, 1, 1]],
+	"emboscada": [[1, 0, 1], [1, 0, 1], [1, 1, 2, 1], [2, 1, 1]],
+	"ejercito": [[1, 1, 0], [1, 1, 0], [1, 2, 1, 0], [2, 1, 1, 2, 0], [2, 1, 2, 1, 0]],
 }
 ## Los ejércitos de los jefes principales del rey: mezclados también, con una o dos unidades de élite.
-const CALIDAD_JEFE := [[1, 2, 1, 0], [1, 2, 1, 0], [2, 1, 1, 0, 1, 3, 1], [2, 1, 3, 1, 1, 0, 1], [3, 2, 1, 1, 1, 0, 3]]
+const CALIDAD_JEFE := [[1, 2, 1, 0], [1, 2, 1, 0], [2, 1, 2, 0, 1, 3, 1], [2, 1, 3, 1, 2, 0, 1], [3, 2, 1, 2, 1, 0, 3]]
 const JEFES := ["Olañeta", "La Serna", "Valdés"]
 const CON_JEFE := .3  # chance de que un ejército o una columna lo mande uno de ellos
 ## Cuanto más alto tu grado, más gente mandan contra vos: parte de más por cada ascenso, tope incluido.

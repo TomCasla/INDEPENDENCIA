@@ -116,7 +116,8 @@ func rivales() -> void:
 					ok(l.all(func(f): return f.has("cat")), "todas con categoría: " + que)
 					ok(elite == 0 or jefe != "", "élite solo con un jefe principal: " + que)
 					ok(l.size() < 5 or altas * 3 <= l.size() * 2, "mezclado: " + que)
-					ok(clase not in ["bandidos", "dispersos", "saqueadores", "patrulla", "caravana"] or altas == 0, "partida chica sin profesionales: " + que)
+					ok(clase not in ["bandidos", "dispersos", "saqueadores", "caravana"] or altas == 0, "partida chica sin profesionales: " + que)
+					ok(clase != "patrulla" or altas <= 2, "patrulla casi sin profesionales: " + que)
 
 
 ## Dos infanterías pegadas y una caballería propia contra una infantería.
