@@ -177,8 +177,11 @@ func chispas(en: Vector3) -> void:
 		add_child(p)
 		p.global_position = en + Vector3(randf_range(-.3, .3), randf_range(-.05, .1), randf_range(-.2, .2))
 		p.emitting = false
-		get_tree().create_timer(i * .22, false).timeout.connect(func(): if is_instance_valid(p): p.emitting = true)
-		p.finished.connect(p.queue_free)
+		var t := p.create_tween()
+		t.tween_interval(maxf(.01, i * .22))
+		t.tween_callback(p.set_emitting.bind(true))
+		t.tween_interval(.6)
+		t.tween_callback(p.queue_free)
 
 
 ## La tierra quemada que deja un cañonazo.
