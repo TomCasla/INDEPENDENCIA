@@ -1,5 +1,6 @@
-"""Arma los efectos del juego a partir de muestras de Freedoom (licencia BSD de 3 cláusulas).
-Uso: python3 armar_sonidos.py <carpeta con los DS*.dmx> <carpeta de salida>. Necesita numpy y ffmpeg."""
+"""Arma los efectos del juego a partir de muestras de Freedoom (licencia BSD de 3 cláusulas)
+y de las espadas de MegaGlest (CC BY-SA 3.0).
+Uso: python3 armar_sonidos.py <carpeta con los DS*.dmx> <carpeta con swordman_attack*.wav> <carpeta de salida>. Necesita numpy y ffmpeg."""
 import struct
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import numpy as np
 
 HZ = 44100
 azar = np.random.default_rng(1816)
-entrada, salida = sys.argv[1:3]
+entrada, espadas, salida = sys.argv[1:4]
 
 
 def muestra(nombre):
@@ -83,18 +84,34 @@ for v in range(2):
     z *= np.clip((len(z) - np.arange(len(z))) / (.9 * HZ), 0, 1)
     guardar(f"canon{v + 1}", campo(filtro(z, 28, 4200), 2.4, 2.4, .7, 1100), .95)
 
-for v in range(2):  # aceros y golpes
-    z = np.zeros(int(1.0 * HZ))
-    for i in range(7):
-        n = int(.35 * HZ)
-        t = np.arange(n) / HZ
-        f0 = azar.uniform(1500, 2900)
-        y = sum(np.sin(2 * np.pi * f0 * k * t + k) * np.exp(-t * (14 + 9 * j)) / (j + 1)
-                for j, k in enumerate((1, 1.51, 2.27, 3.13)))
-        y += azar.normal(size=n) * np.exp(-t * 90) * .8
-        poner(z, y, i * .085 + azar.uniform(0, .05), azar.uniform(.2, .5))
-        poner(z, tono(muestra("DSPUNCH"), azar.uniform(.7, 1)), i * .09, .7)
-    guardar(f"choque{v + 1}", campo(filtro(z, 90, 6500), .6, 9, .3, 3000), .7)
+
+
+def grabacion(ruta):
+    b = subprocess.run(["ffmpeg", "-v", "error", "-i", ruta, "-f", "s16le", "-ar", str(HZ), "-ac", "1", "-"],
+                       capture_output=True, check=True).stdout
+    return np.frombuffer(b, "<i2") / 32768
+
+
+# Espadas: choques de acero grabados para MegaGlest. Cada uno arranca justo en el golpe.
+aceros, enteros = [], []
+for n in ("swordman_attack2", "swordman_attack3", "swordman_attack6", "swordman_attack8", "swordman_attack10",
+          "swordman_attack12", "guard_attack2", "guard_attack8"):
+    y = grabacion(f"{espadas}/{n}.wav")
+    agudo = filtro(filtro(y, 2600), 2600)
+    golpe = int(np.argmax(np.convolve(agudo ** 2, np.ones(400), "same")))
+    aceros.append(filtro(filtro(y, 1500), 1500)[max(0, golpe - 500):])
+    aceros[-1] /= np.abs(aceros[-1]).max()
+    enteros.append(y / np.abs(y).max())
+for v in range(3):
+    z = np.zeros(int(2.1 * HZ))
+    en = .02
+    while en < 1.75:
+        y = tono((aceros[azar.integers(len(aceros))], HZ), azar.uniform(.84, 1.12))
+        poner(z, y, en, azar.uniform(.55, 1))
+        en += azar.choice([.11, .17, .24, .3])
+    for k in range(4):  # esfuerzo de los que pelean, más atrás
+        poner(z, filtro(tono((enteros[azar.integers(len(enteros))], HZ), azar.uniform(.85, 1)), 90, 2500), .1 + k * .42, .3)
+    guardar(f"choque{v + 1}", campo(z, .7, 8, .22, 5000), .75)
 
 t = np.arange(int(.09 * HZ)) / HZ  # toque seco, como madera
 guardar("clic", (np.sin(2 * np.pi * 880 * t) + .6 * np.sin(2 * np.pi * 2130 * t)) * np.exp(-t * 85)

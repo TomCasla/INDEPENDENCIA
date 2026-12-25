@@ -25,7 +25,10 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 const CREDITOS := "[center]Música: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
 Licencia Creative Commons Atribución 4.0 (creativecommons.org/licenses/by/4.0). Se les emparejó el volumen.
 
-Efectos: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
+Espadas: armadas con sonidos de The Glest Team y The MegaGlest Team (megaglest.org).
+Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/licenses/by-sa/3.0). Se cortaron y mezclaron.
+
+Disparos y cañones: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
 Copyright 2001-2024 Contributors to the Freedoom project.
 
 Tipografías: IM Fell English SC y Alegreya, licencia SIL OFL.
@@ -60,6 +63,7 @@ var opciones := {musica = .5, efectos = .8, rapido = false, avisar = true, compl
 var cuentas := {}
 var salteando := false
 var _confirmar_fin := false
+var _menu_abierto := false
 var _por_armar: Array[Callable] = Figuras.pendientes()
 
 
@@ -132,9 +136,16 @@ func _nueva() -> void:
 
 
 func _inicio() -> void:
+	_menu_abierto = false
 	ui.cartel("La batalla del valle", "[center][i]%s[/i]\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % INTRO,
 		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")],
-		["Cómo se juega", _ayuda.bind(_inicio)], ["Opciones", _ver_opciones.bind(_inicio)], ["Créditos", _creditos.bind(_inicio)]], 900)
+		[], ["Cómo se juega", _ayuda.bind(_inicio)]], 900, true, "Beta 1  ·  Esc: opciones y créditos")
+
+
+## El menú de Esc antes de empezar la batalla.
+func _menu() -> void:
+	_menu_abierto = true
+	ui.cartel("Menú", "", [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Salir", get_tree().quit]], 420, true)
 
 
 func _ayuda(volver: Callable) -> void:
@@ -148,7 +159,13 @@ func _creditos(volver: Callable) -> void:
 # --- Pausa y opciones ---
 
 func _pausar() -> void:
-	if fase == "menu" or fase == "fin" or (ui.hay_cartel() and not get_tree().paused):
+	if fase == "menu":
+		if _menu_abierto:
+			_inicio()
+		else:
+			_menu()
+		return
+	if fase == "fin" or (ui.hay_cartel() and not get_tree().paused):
 		return
 	get_tree().paused = true
 	ui.al_cerrar(func(): get_tree().paused = false)
@@ -592,19 +609,19 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	await ra.encarar(hacia)
 	if choque:
 		ra.pose("carga")
-		ra.ir(de.lerp(hacia, .42), .32)
+		ra.ir(de.lerp(hacia, .42), .55)
 		if r.respuesta:
 			await rb.encarar(de, .2)
-		await _espera(.34 if not r.respuesta else .14)
+		await _espera(.56 if not r.respuesta else .36)
 		ra.pose("pelea")
 		if r.respuesta:
 			rb.pose("pelea")
 		son.tocar("choque")
 		_humear(de.lerp(hacia, .6), 8, Color("b89a70"), .25)
-		await _espera(.45)
+		await _espera(.8)
 	else:
 		ra.pose("apunta")
-		await _espera(.4)
+		await _espera(.75)
 		ra.disparar()
 		son.tocar("canon" if a.tipo == "A" else "fusiles")
 		var dir := (hacia - de).normalized()
@@ -615,7 +632,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		else:
 			for i in [-1, 0, 1]:
 				_humear(de + dir * .55 + dir.rotated(Vector3.UP, PI / 2) * i * .25 + alto, 9, Color("f2efe8"), .3)
-		await _espera(.3)
+		await _espera(.45)
 	rb.quedan(b.hombres, campo)
 	_numero(rb.position, r.caidos)
 	_refrescar(b)
@@ -632,24 +649,25 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	ui.anotar(linea)
 	if r.respuesta:
 		if choque:
-			await _espera(.3)
-			son.tocar("choque")
+			await _espera(.5)
 		else:
-			await _espera(.35)
+			await _espera(.6)
 			rb.pose("apunta")
 			await rb.encarar(de)
-			await _espera(.3)
+			await _espera(.55)
 			rb.disparar()
 			son.tocar("fusiles")
 			var vuelta := (de - hacia).normalized()
 			for i in [-1, 0, 1]:
 				_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
-			await _espera(.3)
+			await _espera(.45)
 		ra.quedan(a.hombres, campo)
 		_numero(ra.position, r.respuesta)
 		_refrescar(a)
 	if choque:
-		await _espera(.45)
+		await _espera(.75 if r.respuesta else 1.0)
+	elif not r.respuesta:
+		await _espera(.4)
 	if r.atacante_huye:
 		ui.anotar(("%s se desbanda." if a.tipo in ["I", "C", "G"] else "%s se desbandan.") % _mayus(_nombre(a)))
 		_sacar(a)
@@ -659,13 +677,13 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		rb.pose("quieto")
 	if r.ocupa or (choque and not r.atacante_huye):
 		ra.pose("marcha")
-		await ra.ir(hacia if r.ocupa else de, .4)
+		await ra.ir(hacia if r.ocupa else de, .65)
 		ra.pose("quieto")
 	# El que hace huir a otro festeja un momento
 	var gano: Regimiento = null if r.huye == r.atacante_huye else (ra if r.huye else rb)
 	if gano:
 		gano.pose("festejo")
-		await _espera(.7)
+		await _espera(1.2)
 		gano.pose("quieto")
 	if not r.huye and r.respuesta:
 		if not choque:

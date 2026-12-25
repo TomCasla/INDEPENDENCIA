@@ -663,8 +663,8 @@ func hay_cartel() -> bool:
 	return _cartel != null
 
 
-## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]
-func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false) -> void:
+## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos.
+func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false, pie := "") -> void:
 	if _cartel:
 		_cartel.queue_free()
 	_cartel = ColorRect.new()
@@ -695,10 +695,20 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
 	for x: Array in botones:
+		if x.is_empty():
+			var raya := HSeparator.new()
+			raya.custom_minimum_size = Vector2(320, 26)
+			raya.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var est := StyleBoxLine.new()
+			est.color = Color("b98f45", .6)
+			raya.add_theme_stylebox_override("separator", est)
+			h.add_child(raya)
+			continue
 		var b := Button.new()
 		b.text = x[0]
 		if vertical:
 			b.custom_minimum_size.x = 320
+			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func():
 			_cartel.queue_free()
 			_cartel = null
@@ -707,6 +717,13 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 				cerrar_cartel())
 		_animar(b)
 		h.add_child(b)
+	if pie:
+		var t := Label.new()
+		t.text = pie
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.add_theme_font_size_override("font_size", 18)
+		t.add_theme_color_override("font_color", APAGADO)
+		v.add_child(t)
 	p.modulate.a = 0
 	p.create_tween().tween_property(p, "modulate:a", 1.0, .15)
 

@@ -4,7 +4,7 @@ extends Node
 const EFECTOS := {
 	"fusiles": [preload("res://sonidos/fusiles1.ogg"), preload("res://sonidos/fusiles2.ogg"), preload("res://sonidos/fusiles3.ogg")],
 	"canon": [preload("res://sonidos/canon1.ogg"), preload("res://sonidos/canon2.ogg")],
-	"choque": [preload("res://sonidos/choque1.ogg"), preload("res://sonidos/choque2.ogg")],
+	"choque": [preload("res://sonidos/choque1.ogg"), preload("res://sonidos/choque2.ogg"), preload("res://sonidos/choque3.ogg")],
 	"clic": [preload("res://sonidos/clic.ogg")],
 	"paso": [preload("res://sonidos/paso.ogg")],
 }

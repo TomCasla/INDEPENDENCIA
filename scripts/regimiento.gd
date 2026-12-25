@@ -9,8 +9,8 @@ const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
 
 ## vel: ciclos por segundo (o duración, si es de una sola vez). suelto: cuánto va cada uno a su aire.
 const ANIM := {
-	"marcha": {vel = 2.4, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
-	"huida": {vel = 3.2, suelto = 1.0}, "festejo": {vel = 1.5, suelto = 1.0}, "recarga": {vel = 1.5, suelto = .6}, "dispara": {vel = .3, una_vez = true},
+	"marcha": {vel = 2.1, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
+	"huida": {vel = 3.2, suelto = 1.0}, "festejo": {vel = 1.5, suelto = 1.0}, "recarga": {vel = 1.5, suelto = .6}, "dispara": {vel = .4, una_vez = true},
 }
 
 static var _apagado: StandardMaterial3D
@@ -183,11 +183,11 @@ func disparar() -> void:
 		if _anim == "apunta":
 			pose("quieto")
 		return
-	pose("dispara", .28)
-	await get_tree().create_timer(.6, false).timeout
+	pose("dispara", .4)
+	await get_tree().create_timer(.9, false).timeout
 	if _anim == "dispara":
 		pose("recarga")
-		_recarga = 1.6
+		_recarga = 2.6
 
 
 func _fogonazo(de: Node3D, en: Vector3, radio: float) -> void:
@@ -243,7 +243,7 @@ func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 		pose("marcha")
 	for c in camino:
 		await _girar_a(atan2(c.x - a.x, c.y - a.y), .1)
-		await ir(Escenario.centro(c), .32 if tipo == "C" else .5)
+		await ir(Escenario.centro(c), .6 if tipo == "C" else .9)
 		a = c
 	pose("quieto")
 
@@ -283,7 +283,7 @@ func huir(_campo: Node3D) -> void:
 	marchando = true
 	pose("huida")
 	var t := create_tween().set_parallel()
-	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 1.3)
-	t.tween_property(self, "scale", Vector3.ONE * .05, .5).set_delay(.8)
+	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 2.0)
+	t.tween_property(self, "scale", Vector3.ONE * .05, .5).set_delay(1.5)
 	await t.finished
 	queue_free()

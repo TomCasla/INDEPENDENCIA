@@ -99,6 +99,16 @@ func _init() -> void:
 		root.msaa_3d = Viewport.MSAA_DISABLED
 	for i in 5: await process_frame
 	await foto("1-inicio")
+	await tecla(KEY_ESCAPE)
+	await create_timer(.3).timeout
+	await foto("1-menu")
+	await boton("Créditos")
+	await create_timer(.3).timeout
+	await foto("1-creditos")
+	await boton("Volver")
+	if not b._menu_abierto: push_error("no volvió al menú")
+	await tecla(KEY_ESCAPE)
+	if b._menu_abierto or not b.ui.hay_cartel(): push_error("Esc no volvió al inicio")
 	await boton("Normal")
 	await clic(en(Vector2i(1, 9)))
 	await foto("2-ubicar")

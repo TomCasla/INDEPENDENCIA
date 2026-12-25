@@ -4,7 +4,12 @@ Licencia Creative Commons Atribución 4.0: https://creativecommons.org/licenses/
 Cambios: volumen parejo y archivos más livianos. La atribución tiene que figurar en el juego.
 
 EFECTOS
-Disparos, cañones y golpes armados con herramientas/armar_sonidos.py a partir de muestras del proyecto Freedoom
+Espadas (choque*.ogg): armadas a partir de sonidos de MegaGlest (megaglest.org), Copyright 2001-2008 The Glest Team y
+2008-2017 The MegaGlest Team, licencia Creative Commons Atribución-CompartirIgual 3.0:
+https://creativecommons.org/licenses/by-sa/3.0/ . Cambios: cortadas, filtradas y mezcladas. Esos archivos se comparten
+con la misma licencia.
+
+Disparos y cañones armados con herramientas/armar_sonidos.py a partir de muestras del proyecto Freedoom
 (freedoom.github.io), Copyright 2001-2024 Contributors to the Freedoom project, licencia BSD de 3 cláusulas:
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
