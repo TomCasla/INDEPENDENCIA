@@ -119,6 +119,7 @@ class Tarjeta extends Control:
 		draw_rect(r, Color("ffe680") if elegida or recordar else Color("b98f45"), false, 3.0 if elegida or recordar else 1.5)
 
 
+var solo_carteles := false  # el menú principal usa los carteles y el tema, sin los paneles
 var raiz: Control
 var tema: Theme
 var etiquetas: Control
@@ -155,6 +156,8 @@ func _ready() -> void:
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(raiz)
 	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if solo_carteles:
+		return
 	etiquetas = Control.new()
 	etiquetas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.add_child(etiquetas)

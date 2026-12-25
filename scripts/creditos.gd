@@ -1,0 +1,16 @@
+extends RefCounted
+## Créditos que se ven en el juego. El detalle está en sonidos/CREDITOS.txt e imagenes/CREDITOS.txt.
+
+const TEXTO := "[center]Imágenes del menú: hechas para este juego con Blender y Python.
+
+Música: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
+Licencia Creative Commons Atribución 4.0 (creativecommons.org/licenses/by/4.0). Se les emparejó el volumen.
+
+Espadas: armadas con sonidos de The Glest Team y The MegaGlest Team (megaglest.org).
+Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/licenses/by-sa/3.0). Se cortaron y mezclaron.
+
+Disparos y cañones: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
+Copyright 2001-2024 Contributors to the Freedoom project.
+
+Tipografías: IM Fell English SC y Alegreya, licencia SIL OFL.
+Hecho con Godot Engine (godotengine.org/license).[/center]"
