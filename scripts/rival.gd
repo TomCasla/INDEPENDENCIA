@@ -129,7 +129,7 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 			if e.tiro > 0 and d <= Reglas.alcance_de(e, e.pos) + (0 if e.tipo == "A" else 1):
 				peligro += est.bajas(e, u, false).x
 			elif e.choque > 1 and Reglas.pasos_para_chocar(c, e.pos) <= e.pasos:
-				peligro += e.hombres * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
+				peligro += Reglas.pelean(e, u) * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
 		var base: float = temor * peligro + q.randf() * plan.ruido
 		if not (u.tipo == "A" and cerca <= 6):
 			base -= avance * cerca

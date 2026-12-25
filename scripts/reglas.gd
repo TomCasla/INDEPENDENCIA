@@ -11,18 +11,22 @@ const TIPOS := {
 }
 ## Cómo se llama cada ficha cuando el rival son bandidos.
 const BANDIDOS := {"I": "bandidos de a pie", "F": "bandidos con armas", "C": "bandidos a caballo"}
-## Bajas = hombres × (puntos de ataque / puntos de defensa) × factor.
+## Bajas = hombres que pelean × (puntos de ataque / puntos de defensa) × factor.
 const FACTOR_TIRO := 0.27
 const FACTOR_CHOQUE := 0.4
 ## El atacado contesta a la vez, un poco más flojo en el choque y mucho más en el fuego.
 const RESPUESTA_CHOQUE := 0.9
 const RESPUESTA_TIRO := 0.35
+## Contra una unidad más chica no entran todos a pelear: como mucho, tantas veces los hombres de la otra.
+const FRENTE := 1.5
+## Lo que queda de la respuesta por cada ataque que ya recibió en el mismo turno.
+const RESPUESTA_SEGUIDA := 0.5
 ## Bonificadores, en puntos. Se suman al ataque o a la defensa de cada ficha.
 const B_MORAL := [-1, 0, 2]
 const B_GENERAL := 1
 const B_LOMA := 1
 const B_FIRME := 1
-const B_COSTADO := 2
+const B_COSTADO := 1
 const B_ESPALDA := 5
 const B_BOSQUE_TIRO := 3
 const B_BOSQUE_CHOQUE := 1
@@ -372,6 +376,7 @@ class Ficha:
 	var movidos := 0
 	var frenada := false
 	var ataco := false
+	var recibidos := 0  # ataques que le hicieron en el turno que corre, de cualquier bando
 	var huye := HUYE  # con qué parte de sus hombres huye
 
 	func copia() -> Ficha:
@@ -379,7 +384,7 @@ class Ficha:
 		n.id = id; n.tipo = tipo; n.nombre = nombre; n.bando = bando; n.pos = pos; n.mira = mira
 		n.hombres = hombres; n.inicial = inicial; n.tiro = tiro; n.choque = choque
 		n.defensa = defensa; n.alcance = alcance; n.pasos = pasos; n.moral = moral
-		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.huye = huye
+		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.recibidos = recibidos; n.huye = huye
 		return n
 
 
@@ -613,6 +618,7 @@ func empezar_turno(bando: int) -> Array[Ficha]:
 	var g := general(bando)
 	var animadas: Array[Ficha] = []
 	for f in fichas:
+		f.recibidos = 0
 		if f.bando != bando:
 			continue
 		f.movidos = 0
@@ -886,18 +892,24 @@ func contesta(a: Ficha, b: Ficha, choque: bool) -> bool:
 	return true
 
 
+## Cuántos hombres de f llegan a pelear contra otra.
+static func pelean(f: Ficha, otra: Ficha) -> float:
+	return minf(f.hombres, otra.hombres * FRENTE)
+
+
 ## Bajas de los dos lados sin azar ni redondeo: x las de b, y las de a.
 func bajas(a: Ficha, b: Ficha, choque: bool) -> Vector2:
 	var p := puntos(a, b, choque)
 	var at := float(sumar(p.ataque))
 	var de := float(sumar(p.defensa))
-	var r := Vector2(a.hombres * at / de * (FACTOR_CHOQUE if choque else FACTOR_TIRO), 0)
+	var r := Vector2(pelean(a, b) * at / de * (FACTOR_CHOQUE if choque else FACTOR_TIRO), 0)
 	if contesta(a, b, choque):
+		var n := pelean(b, a) * pow(RESPUESTA_SEGUIDA, b.recibidos)
 		if choque:
-			r.y = b.hombres * de / at * FACTOR_CHOQUE * RESPUESTA_CHOQUE
+			r.y = n * de / at * FACTOR_CHOQUE * RESPUESTA_CHOQUE
 		else:
 			var q := puntos(b, a, false)
-			r.y = b.hombres * float(sumar(q.ataque)) / sumar(q.defensa) * FACTOR_TIRO * RESPUESTA_TIRO
+			r.y = n * float(sumar(q.ataque)) / sumar(q.defensa) * FACTOR_TIRO * RESPUESTA_TIRO
 	return r
 
 
@@ -917,7 +929,8 @@ func prevision(a: Ficha, b: Ficha, choque: bool, desde: Vector2i) -> Dictionary:
 	var r := {
 		min = redondear(k.x * (1 - AZAR), b.hombres), max = redondear(k.x * (1 + AZAR), b.hombres),
 		resp_min = 0, resp_max = 0, contesta = k.y > 0, puntos = puntos(a, b, choque),
-		espalda = por_la_espalda(b, desde, choque),
+		espalda = por_la_espalda(b, desde, choque), seguida = b.recibidos > 0,
+		pelean = [floori(pelean(a, b)), floori(pelean(b, a))],
 	}
 	if r.contesta:
 		r.resp_min = redondear(k.y * (1 - AZAR), a.hombres)
@@ -1004,6 +1017,7 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 		r.respuesta = redondear(k.y * rng.randf_range(1 - AZAR, 1 + AZAR), a.hombres)
 	a.mira = rumbo(a.pos, donde)
 	a.ataco = true
+	b.recibidos += 1
 	r.huye = _golpe(a, b, r.caidos)
 	r.atacante_huye = r.respuesta > 0 and _golpe(b, a, r.respuesta)
 	if choque and espalda and not r.huye:
