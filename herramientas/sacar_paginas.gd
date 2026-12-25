@@ -43,7 +43,7 @@ func _init() -> void:
 	var medio := Rect2i(160, 156, 1280, 587)  # de cerca, para que se lean los carteles
 	await foto("mapa", Rect2i(0, 0, 1600, 733))
 	m._ver_tropa()
-	await foto("tropa", medio)
+	await foto("tropa", Rect2i(60, 110, 1480, 678))
 	Campania.e.lugar = "salta"
 	Campania.e.ejercito[1].hombres = 40
 	m = await recargar()
