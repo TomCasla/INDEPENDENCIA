@@ -13,6 +13,7 @@ const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Creditos := preload("res://scripts/creditos.gd")
+const Adornos := preload("res://scripts/adornos.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
 
@@ -44,6 +45,8 @@ const FUTUROS := [
 ]
 const ZONAS := {"frontera": ["Frontera", Interfaz.COLORADO], "cercana": ["Zona cercana", Interfaz.NARANJA], "retaguardia": ["Retaguardia", Interfaz.VERDE]}
 const ANCHO_PANEL := 408
+const ALTO_BARRA := 76
+const ALTO_FOTO := 230.0  # la del panel del lugar
 const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo en el panel. Cada camino lleva unos días y puede pasar algo.
 [b]Partidas:[/b] las marcas con sables son bandidos o realistas que se sabe que andan por ahí. Si tomás ese camino, te los cruzás.
 [b]Expediciones:[/b] desde un lugar con realistas cerca podés salir a buscar pelea. Pasan los días hasta que ocurre algo; después de cada pelea, y cada 10 días sin novedad, elegís si seguís o volvés. Los heridos se reincorporan al volver. Con un general podés entrar en territorio realista desde los lugares de frontera: hay más peligro y mejor botín.
@@ -78,7 +81,7 @@ var _corrio := 0.0
 var _t := 0.0
 var _estado := {}
 var _panel: PanelContainer
-var _tropa: HBoxContainer
+var _tropa: PanelContainer  # el detalle que se abre al pasar por los hombres
 var _vuelo: Tween
 var _jinete: MeshInstance3D
 var _vista: SubViewport
@@ -162,10 +165,10 @@ func a_mapa(p: Vector2) -> Vector2:
 	return (p - _medio()) / zoom + centro
 
 
-## El centro de lo que se ve del mapa, sin contar el panel de la derecha.
+## El centro de lo que se ve del mapa, sin contar el panel de la derecha ni la barra de abajo.
 func _medio() -> Vector2:
 	var v := get_viewport_rect().size
-	return Vector2((v.x - ANCHO_PANEL) / 2, v.y / 2)
+	return Vector2((v.x - ANCHO_PANEL) / 2, (v.y - ALTO_BARRA) / 2)
 
 
 ## El camino como una línea suave que pasa por todos sus puntos.
@@ -563,33 +566,34 @@ func _armar_paneles() -> void:
 	arriba.add_theme_constant_override("separation", 8)
 	arriba.position = Vector2(24, 20)
 	ui.raiz.add_child(arriba)
-	var p := ui._panel()
-	arriba.add_child(p)
-	var v := ui._columna(3)
-	p.add_child(v)
-	_estado.fecha = ui._titulo("", 26)
-	v.add_child(_estado.fecha)
-	_estado.datos = ui._rico(385)
-	v.add_child(_estado.datos)
 	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver todo el mapa o volver al norte (M)", _ver_todo]]:
 		var b := Button.new()
 		b.icon = Interfaz.ICONOS[x[0]]
 		b.tooltip_text = x[1]
+		b.custom_minimum_size = Vector2(58, 58)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.pressed.connect(x[2])
-		b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		ui._animar(b)
 		arriba.add_child(b)
 
-	_tropa = HBoxContainer.new()
-	_tropa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tropa.add_theme_constant_override("separation", 6)
-	ui.raiz.add_child(_tropa)
-	_tropa.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_tropa.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_tropa.offset_left = 24
-	_tropa.offset_bottom = -24
+	_armar_barra()
+
+	# El aviso de una ciudad sitiada, arriba y al medio del mapa
+	_estado.sitio = PanelContainer.new()
+	_estado.sitio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_estado.sitio.add_theme_stylebox_override("panel", Adornos.Marco.new(24, 10, Color("6d1a16", .95)))
+	ui.raiz.add_child(_estado.sitio)
+	_estado.sitio.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_estado.sitio.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_estado.sitio.offset_left = -ANCHO_PANEL / 2.0
+	_estado.sitio.offset_right = -ANCHO_PANEL / 2.0
+	_estado.sitio.offset_top = 20
+	_estado.cerco = ui._titulo("", 24)
+	_estado.cerco.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_estado.sitio.add_child(_estado.cerco)
 
 	_panel = PanelContainer.new()
+	_panel.add_theme_stylebox_override("panel", Adornos.Marco.new(4, 4))
 	ui.raiz.add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -606,7 +610,94 @@ func _armar_paneles() -> void:
 	aviso.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	aviso.offset_left = -ANCHO_PANEL / 2.0
 	aviso.offset_right = -ANCHO_PANEL / 2.0
-	aviso.offset_bottom = -96
+	aviso.offset_bottom = -ALTO_BARRA - 44
+
+
+## La barra de abajo: fecha, plata, hombres, descanso y grado. Los hombres abren la tropa.
+func _armar_barra() -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Adornos.Marco.new(20, 8))
+	ui.raiz.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_left = 24
+	p.offset_right = -ANCHO_PANEL - 48
+	p.offset_top = -24 - ALTO_BARRA
+	p.offset_bottom = -24
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	p.add_child(h)
+	for x: Array in [["fecha", "calendario", 1.5], ["plata", "moneda", .7], ["hombres", "hombres", 1.3], ["descanso", "fogata", 1.1], ["grado", "grado", 1.9]]:
+		if x[0] != "fecha":
+			var raya := VSeparator.new()
+			var e := StyleBoxLine.new()
+			e.color = Color("b98f45", .5)
+			e.vertical = true
+			raya.add_theme_stylebox_override("separator", e)
+			h.add_child(raya)
+		var c := HBoxContainer.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_theme_constant_override("separation", 9)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.size_flags_stretch_ratio = x[2]
+		if x[0] == "hombres":
+			var b := Button.new()
+			b.name = "Hombres"
+			b.icon = Interfaz.ICONOS.hombres
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.pressed.connect(func():
+				if not viajando:
+					_ver_tropa())
+			ui._animar(b)
+			b.mouse_entered.connect(_detalle_tropa.bind(true))
+			b.mouse_exited.connect(_detalle_tropa.bind(false))
+			_estado.hombres = b
+			h.add_child(b)
+			continue
+		c.add_child(ui._icono(x[1], 30))
+		var v := ui._columna(-5)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_child(v)
+		var l := ui._titulo("", 24)
+		v.add_child(l)
+		var a := Label.new()
+		a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		a.add_theme_font_size_override("font_size", 17)
+		a.add_theme_color_override("font_color", Interfaz.APAGADO)
+		v.add_child(a)
+		_estado[x[0]] = l
+		_estado[x[0] + "_pie"] = a
+		h.add_child(c)
+	_tropa = PanelContainer.new()
+	_tropa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tropa.visible = false
+	ui.raiz.add_child(_tropa)
+
+
+## Las unidades, una por una, arriba del botón de los hombres.
+func _detalle_tropa(ver: bool) -> void:
+	_tropa.visible = ver
+	if not ver:
+		return
+	for x in _tropa.get_children():
+		_tropa.remove_child(x)
+		x.queue_free()
+	var v := ui._columna(6)
+	_tropa.add_child(v)
+	v.add_child(ui._titulo("Tu tropa", 26))
+	for f: Dictionary in Campania.e.ejercito:
+		var q := Interfaz.Tarjeta.new()
+		q.tipo = f.tipo
+		q.hombres = f.hombres
+		q.inicial = maxi(1, Campania.de_ficha(f))
+		q.custom_minimum_size.x = 220
+		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(q)
+	_tropa.reset_size()
+	var b: Rect2 = _estado.hombres.get_global_rect()
+	_tropa.position = Vector2(b.get_center().x - _tropa.size.x / 2, ui.raiz.size.y - 24 - ALTO_BARRA - 10 - _tropa.size.y)
 
 
 func avisar(t: String) -> void:
@@ -636,30 +727,22 @@ func _boton(donde: Container, t: String, accion: Callable, traba := "", icono :=
 func actualizar() -> void:
 	var e := Campania.e
 	_estado.fecha.text = Campania.fecha()
+	_estado.fecha_pie.text = "Día %d de campaña" % (e.dia + 1)
+	_estado.plata.text = str(e.plata)
+	_estado.plata_pie.text = "pesos"
+	_estado.hombres.text = "%d de %d hombres" % [Campania.hombres(), Campania.tope()]
 	var c := Campania.cansancio()
-	var t := "[b]%d[/b] pesos   ·   [b]%d[/b] de %d hombres\n" % [e.plata, Campania.hombres(), Campania.tope()]
-	t += "Tropa [b]%s[/b]" % Interfaz._pintar(["descansada" if e.peleas == 0 and e.sin_descanso == 0 else "en condiciones", "cansada: pelea con moral baja", "agotada: moral baja y desertores"][c], [Interfaz.VERDE, Interfaz.NARANJA, Interfaz.COLORADO][c])
-	if c == 0 and e.sin_descanso > 0:
-		t += "   ·   %s sin descansar" % _dias(e.sin_descanso)
-	if e.jefe:
-		t += "\n[b]%s[/b]   ·   " % Campania.GRADOS[e.grado].nombre
-		if e.contrato:
-			t += "%d de %d victorias para %s, %s" % [e.contrato.victorias, Campania.CONTRATO.victorias, e.contrato.jefe, _plazo()]
-		else:
-			t += "sin contrato"
+	_estado.descanso.text = ["Descansada" if e.peleas == 0 and e.sin_descanso == 0 else "En condiciones", "Cansada", "Agotada"][c]
+	_estado.descanso.add_theme_color_override("font_color", [Interfaz.VERDE, Interfaz.NARANJA, Interfaz.COLORADO][c])
+	_estado.descanso_pie.text = ["La tropa" if e.sin_descanso == 0 else "%s sin descansar" % _dias(e.sin_descanso), "Pelea con moral baja", "Moral baja y desertores"][c]
+	_estado.grado.text = Campania.GRADOS[e.grado].nombre if e.jefe else "Sin grado"
+	var n := Campania.quedan() if e.contrato else 0
+	_estado.grado_pie.text = "%d de %d victorias para %s · %s" % [e.contrato.victorias, Campania.CONTRATO.victorias, e.contrato.jefe, "vence hoy" if n <= 0 else _dias(n)] if e.contrato else ("Sin contrato" if e.jefe else "Falta un general que te tome")
+	_estado.grado_pie.add_theme_color_override("font_color", Interfaz.NARANJA if e.contrato and n <= 30 else Interfaz.APAGADO)
+	_estado.sitio.visible = not e.sitio.is_empty()
 	if e.sitio:
-		t += "\n" + Interfaz._pintar("[b]%s sitiada[/b]: %s" % [Campania.LUGARES[e.sitio.lugar].nombre, "hoy es el asalto" if Campania.faltan() == 0 else "el asalto es en %s" % _dias(Campania.faltan())], Interfaz.COLORADO)
-	_estado.datos.text = t
-	for x in _tropa.get_children():
-		_tropa.remove_child(x)
-		x.queue_free()
-	for f: Dictionary in e.ejercito:
-		var q := Interfaz.Tarjeta.new()
-		q.tipo = f.tipo
-		q.hombres = f.hombres
-		q.inicial = maxi(1, Campania.de_ficha(f))
-		q.tooltip_text = "Tu unidad" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre
-		_tropa.add_child(q)
+		_estado.cerco.text = "%s sitiada: %s" % [Campania.LUGARES[e.sitio.lugar].nombre, "hoy es el asalto" if Campania.faltan() == 0 else "el asalto es en %s" % _dias(Campania.faltan())]
+		_estado.sitio.reset_size.call_deferred()
 	_armar_lugar()
 
 
@@ -670,14 +753,31 @@ func _armar_lugar() -> void:
 	_panel.visible = not viajando
 	var e := Campania.e
 	var l: Dictionary = Campania.LUGARES[e.lugar]
-	var v := ui._columna(9)
-	v.custom_minimum_size.x = ANCHO_PANEL - 80
-	_panel.add_child(v)
-	v.add_child(ui._titulo(l.nombre, 40))
+	_panel.add_child(Adornos.Foto.new(Adornos.foto_de_lugar(e.lugar, l), ALTO_FOTO))
+	var aire_ := MarginContainer.new()
+	for x: Array in [["left", 24], ["right", 24], ["top", 10], ["bottom", 18]]:
+		aire_.add_theme_constant_override("margin_" + x[0], x[1])
+	_panel.add_child(aire_)
+	var v := ui._columna(8)
+	v.custom_minimum_size.x = ANCHO_PANEL - 56
+	aire_.add_child(v)
+	# Deja ver la foto; se achica si los botones no entran
+	var cielo := Control.new()
+	cielo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cielo.custom_minimum_size.y = ALTO_FOTO - 78
+	v.add_child(cielo)
+	_que_entre_lugar.call_deferred(cielo)
+	var nombre := ui._titulo(l.nombre, 42)
+	nombre.add_theme_color_override("font_outline_color", Color("1a1412"))
+	nombre.add_theme_constant_override("outline_size", 10)
+	v.add_child(nombre)
+	var cinta := Adornos.Cinta.new(6, false)
+	cinta.realista = not Campania.propia(e.lugar)
+	v.add_child(cinta)
 	var z: Array = ZONAS[Campania.zona(e.lugar)]
 	var sitio := Campania.sitio_en(e.lugar)
 	var general := Campania.general_en(e.lugar)
-	var r := ui._rico(ANCHO_PANEL - 80)
+	var r := ui._rico(ANCHO_PANEL - 56)
 	r.text = "%s   ·   %s   ·   %d voluntarios\n%s" % ["Ciudad" if l.ciudad else "Pueblo", Interfaz._pintar(z[0], z[1]), e.voluntarios[e.lugar], l.texto]
 	if sitio:
 		r.text = Interfaz._pintar("[b]Sitiada[/b] por unos %d realistas. El asalto es en %s." % [_redondo(sitio.hombres), _dias(Campania.faltan())], Interfaz.NARANJA) + "\nLa defienden %d vecinos y vos, con %d hombres." % [e.ciudades[e.lugar].guarnicion, Campania.en_pie()]
@@ -690,7 +790,7 @@ func _armar_lugar() -> void:
 	tuyo.tooltip_text = "Tenés %d puntos de experiencia para aprender habilidades" % e.experiencia
 	if alcanza:
 		tuyo.add_theme_color_override("font_color", Interfaz.VERDE)
-	_boton(v, "Descansar %d días" % Campania.DESCANSO, _descansar, "" if e.peleas > 0 or e.sin_descanso > 0 else "La tropa ya está descansada")
+	_boton(v, "Descansar %d días" % Campania.DESCANSO, _descansar, "" if e.peleas > 0 or e.sin_descanso > 0 else "La tropa ya está descansada", "fogata")
 	if e.jefe:
 		_boton(v, "Defensas: %d vecinos" % e.ciudades[e.lugar].guarnicion, _ver_defensas, "", "defensa").name = "Defensas"
 	if sitio:
@@ -702,14 +802,14 @@ func _armar_lugar() -> void:
 		var traba := Campania.traba_jefe()
 		_boton(v, "Presentarte ante %s" % general, _presentarse, traba, "G")
 		if traba:
-			var a := ui._rico(ANCHO_PANEL - 80)
+			var a := ui._rico(ANCHO_PANEL - 56)
 			a.text = Interfaz._pintar("%s para que %s te tome." % [traba, general], Interfaz.APAGADO)
 			a.add_theme_font_size_override("normal_font_size", 18)
 			v.add_child(a)
 	elif Campania.puede_firmar():
 		_boton(v, "Firmar con %s" % general, _ofrecer, "", "G")
 	elif e.jefe and e.contrato.is_empty():
-		var a := ui._rico(ANCHO_PANEL - 80)
+		var a := ui._rico(ANCHO_PANEL - 56)
 		a.text = Interfaz._pintar(_donde_firmar(), Interfaz.APAGADO)
 		a.add_theme_font_size_override("normal_font_size", 18)
 		v.add_child(a)
@@ -721,13 +821,26 @@ func _armar_lugar() -> void:
 		var p := Campania.partida_en(s[0])
 		_boton(v, "%s, %s" % [d.nombre, _dias(Campania.CAMINOS[s[0]].dias)], _confirmar.bind(s[0]), "", "choque" if p else "").name = "Ir_" + s[1]
 		if p:
-			var a := ui._rico(ANCHO_PANEL - 80)
+			var a := ui._rico(ANCHO_PANEL - 56)
 			a.text = Interfaz._pintar("En ese camino: %s" % Campania.rumor(p), Interfaz.NARANJA)
 			a.add_theme_font_size_override("normal_font_size", 18)
 			v.add_child(a)
 	if e.jefe:
 		for s: Array in Campania.frentes(e.lugar):
 			_boton(v, "Conquistar %s, %s" % [Campania.LUGARES[s[1]].nombre, _dias(Campania.CAMINOS[s[0]].dias)], _confirmar_conquista.bind(s[0]), Campania.traba_conquista(), "batalla").name = "Tomar_" + s[1]
+	_panel.reset_size.call_deferred()
+
+
+## Achica el hueco de la foto lo que haga falta para que el panel no se salga de la pantalla.
+func _que_entre_lugar(cielo: Control) -> void:
+	if not is_instance_valid(cielo) or not cielo.is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(cielo):
+		return
+	var sobra := _panel.get_combined_minimum_size().y + 44 - ui.raiz.size.y
+	if sobra > 0:
+		cielo.custom_minimum_size.y = maxf(0, cielo.custom_minimum_size.y - sobra)
 	_panel.reset_size.call_deferred()
 
 
@@ -773,7 +886,7 @@ func _ver_tropa() -> void:
 	var pie := ui._rico(1010)
 	pie.text = "[center]%s[/center]" % Interfaz._pintar(("%s: hasta %d unidades y %d hombres. " % [Campania.GRADOS[e.grado].nombre, Campania.max_fichas(), Campania.tope()]) + ("Como máximo, 2 de caballería y una batería de 20 artilleros." if e.grado else "Caballería y cañones, recién con un general."), Interfaz.APAGADO)
 	v.add_child(pie)
-	ui.cartel("Tu tropa", v, [["Listo", func(): pass]])
+	ui.con("tropa", 150).cartel("Tu tropa", v, [["Listo", func(): pass]])
 
 
 func _cambio_tropa() -> void:
@@ -794,7 +907,7 @@ func _ver_general() -> void:
 	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	a.elegida.connect(_aprender)
 	v.add_child(a)
-	ui.cartel("Tu general", v, [["Listo", actualizar]], 1400)
+	ui.con("general", 110).cartel("Tu general", v, [["Listo", actualizar]], 1400)
 
 
 func _aprender(cual: String) -> void:
@@ -819,7 +932,7 @@ func _presentarse() -> void:
 		"Güemes": "Güemes tampoco se entendió con Rondeau, y no olvida quién frenó a los realistas cuando la orden era irse.",
 		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarte antes que perderte.",
 	}[Campania.e.jefe]
-	ui.cartel("Capitán, otra vez", "[center][i]%s Te toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
+	ui.con("ascenso").cartel("Capitán, otra vez", "[center][i]%s Te toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
 		porque, _dias(Campania.e.dia), Campania.hombres(), Campania.e.victorias, "victoria" if Campania.e.victorias == 1 else "victorias", Campania.ADELANTO, Campania.tope(), Campania.max_fichas(), _condiciones()], [["Seguir", func(): pass], ["Menú principal", _al_menu]], 800)
 
 
@@ -853,7 +966,7 @@ func _ofrecer() -> void:
 	t += "Como el anterior venció, no hay plata por adelantado" + (", pero te suma [b]%d[/b] hombres de infantería." % Campania.refuerzo() if Campania.refuerzo() else ".") if e.vencido else "Al firmar te da [b]%d pesos[/b] para la tropa." % Campania.adelanto()
 	if con != e.jefe:
 		t += " Pasás a servir a %s y conservás tropa, plata y grado." % con
-	ui.cartel("Contrato con %s" % con, t + "[/center]", [["Firmar", _firmar], ["Ahora no", func(): pass]], 800)
+	ui.con("despacho").cartel("Contrato con %s" % con, t + "[/center]", [["Firmar", _firmar], ["Ahora no", func(): pass]], 800)
 
 
 func _firmar() -> void:
@@ -876,7 +989,7 @@ func _noticia(luego: Callable) -> bool:
 	if n.is_empty():
 		if Campania.e.perdida:
 			son.tocar("fusiles")
-			ui.cartel("El norte está perdido", "[center]Salta y Tucumán cayeron en manos realistas. Los generales cruzan el río con lo que queda del ejército y ya no hay adónde volver.\n\nLlegaste hasta [b]%s[/b], con %s.[/center]" % [Campania.fecha(), _parte_guerra()],
+			ui.con("derrota").cartel("El norte está perdido", "[center]Salta y Tucumán cayeron en manos realistas. Los generales cruzan el río con lo que queda del ejército y ya no hay adónde volver.\n\nLlegaste hasta [b]%s[/b], con %s.[/center]" % [Campania.fecha(), _parte_guerra()],
 				[["Cargar una partida", _ver_cargar_o.bind(func(): _noticia(luego))], ["Menú principal", _al_menu]], 760)
 			viajando = true
 			return true
@@ -891,16 +1004,16 @@ func _noticia(luego: Callable) -> bool:
 				return _carta(luego)
 			var t := "[center]Llega un chasqui a todo galope: una columna de unos [b]%d[/b] realistas rodeó %s. La defienden [b]%d[/b] vecinos.\n\nEl asalto será en [b]%s[/b]. " % [_redondo(s.hombres), l.nombre, Campania.e.ciudades[n.lugar].guarnicion, _dias(Campania.faltan())]
 			t += "Estás adentro: podés preparar la defensa o salir a romper el cerco." if Campania.adentro(n.lugar) else "Si nadie va, hay %d %% de probabilidad de que caiga. Se la puede socorrer desde cualquier lugar vecino." % roundi(Campania.chance_de_caer() * 100)
-			ui.cartel("¡%s sitiada!" % l.nombre, t + "[/center]", [["Seguir", luego]], 760)
+			ui.con("sitio").cartel("¡%s sitiada!" % l.nombre, t + "[/center]", [["Seguir", luego]], 760)
 		"cayo":
-			ui.cartel("Cayó %s" % l.nombre, "[center]Los realistas entraron en %s y levantaron la bandera del rey. Desde ahí amenazan a los lugares vecinos.\n\nSe la puede reconquistar.[/center]" % l.nombre, [["Seguir", luego]], 700)
+			ui.con("cayo").cartel("Cayó %s" % l.nombre, "[center]Los realistas entraron en %s y levantaron la bandera del rey. Desde ahí amenazan a los lugares vecinos.\n\nSe la puede reconquistar.[/center]" % l.nombre, [["Seguir", luego]], 700)
 		"recuperada":
-			ui.cartel("Recuperaron %s" % l.nombre, "[center]Una partida de gauchos entró de madrugada en %s y los realistas la dejaron. Vuelve a ser patriota, con [b]%d[/b] hombres de guarnición.[/center]" % [l.nombre, Campania.e.ciudades[n.lugar].guarnicion], [["Seguir", luego]], 700)
+			ui.con("recuperada").cartel("Recuperaron %s" % l.nombre, "[center]Una partida de gauchos entró de madrugada en %s y los realistas la dejaron. Vuelve a ser patriota, con [b]%d[/b] hombres de guarnición.[/center]" % [l.nombre, Campania.e.ciudades[n.lugar].guarnicion], [["Seguir", luego]], 700)
 		"resistio":
-			ui.cartel("%s resistió" % l.nombre, "[center]Los vecinos rechazaron el asalto desde las azoteas y la columna se volvió al norte. La guarnición quedó golpeada: [b]%d[/b] hombres.[/center]" % Campania.e.ciudades[n.lugar].guarnicion, [["Seguir", luego]], 700)
+			ui.con("defensa").cartel("%s resistió" % l.nombre, "[center]Los vecinos rechazaron el asalto desde las azoteas y la columna se volvió al norte. La guarnición quedó golpeada: [b]%d[/b] hombres.[/center]" % Campania.e.ciudades[n.lugar].guarnicion, [["Seguir", luego]], 700)
 		"potosi":
 			son.tocar("fusiles")
-			ui.cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña, por ahora.\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra()], [["Seguir", luego]], 800)
+			ui.con("potosi").cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña, por ahora.\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra()], [["Seguir", luego]], 800)
 	return true
 
 
@@ -927,15 +1040,15 @@ func _carta(luego := func(): pass) -> bool:
 	var firma := _donde_firmar()
 	var premio := "Cobraste [b]%d pesos[/b] por el contrato cumplido." % Campania.CONTRATO.premio
 	if c == "vencido":
-		ui.cartel("Se venció el contrato", "[center]Pasaron los %d días y no llegaste a las %d victorias: no hay premio ni ascenso. Conservás el grado y la tropa.\n\n%s Esta vez, sin plata por adelantado.[/center]" % [Campania.CONTRATO.dias, Campania.CONTRATO.victorias, firma], [["Seguir", luego]], 760)
+		ui.con("despacho").cartel("Se venció el contrato", "[center]Pasaron los %d días y no llegaste a las %d victorias: no hay premio ni ascenso. Conservás el grado y la tropa.\n\n%s Esta vez, sin plata por adelantado.[/center]" % [Campania.CONTRATO.dias, Campania.CONTRATO.victorias, firma], [["Seguir", luego]], 760)
 	elif c == "cumplido":
-		ui.cartel("Contrato cumplido", "[center]%s\n\n%s[/center]" % [premio, firma], [["Seguir", luego]], 760)
+		ui.con("despacho").cartel("Contrato cumplido", "[center]%s\n\n%s[/center]" % [premio, firma], [["Seguir", luego]], 760)
 	elif e.grado == Campania.GRADOS.size() - 1:
 		son.tocar("fusiles")  # salva de honor
-		ui.cartel("Coronel", "[center][i]Esta vez la carta de Buenos Aires trae otra cosa: te devuelven el grado que te quitaron por lo del valle. Los treinta que se quedaron con vos nunca dejaron de llamarte coronel.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
+		ui.con("ascenso").cartel("Coronel", "[center][i]Esta vez la carta de Buenos Aires trae otra cosa: te devuelven el grado que te quitaron por lo del valle. Los treinta que se quedaron con vos nunca dejaron de llamarte coronel.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
 	else:
 		var falta: int = Campania.GRADOS.size() - 1 - e.grado
-		ui.cartel("Ascenso a %s" % Campania.GRADOS[e.grado].nombre.to_lower(), "[center][i]%s[/i]\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nTe %s para volver a ser coronel. %s[/center]" % [
+		ui.con("ascenso").cartel("Ascenso a %s" % Campania.GRADOS[e.grado].nombre.to_lower(), "[center][i]%s[/i]\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nTe %s para volver a ser coronel. %s[/center]" % [
 			"%s firma el ascenso: «Empieza a parecerse al coronel que fue»." % e.jefe if falta == 2 else "%s escribe a Buenos Aires: «El hombre del valle ha vuelto»." % e.jefe,
 			premio, Campania.tope(), "falta [b]un contrato[/b]" if falta == 1 else "faltan [b]%d contratos[/b]" % falta, firma], [["Seguir", luego]], 780)
 	return true
@@ -963,7 +1076,7 @@ func _confirmar(camino: int) -> void:
 		t += "%s: hay %d %% de probabilidad de que pase algo." % [ZONAS[z][0], roundi(Campania.EVENTO[z] * 100)]
 	if Campania.cansancio():
 		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: si hay pelea, empieza con la moral baja.", Interfaz.NARANJA)
-	ui.cartel(("Socorrer %s" if sitio else "Viajar a %s") % d.nombre, t + "[/center]", [["Salir", _viajar.bind(camino)], ["Quedarse", func(): pass]], 620)
+	ui.con("viaje").cartel(("Socorrer %s" if sitio else "Viajar a %s") % d.nombre, t + "[/center]", [["Salir", _viajar.bind(camino)], ["Quedarse", func(): pass]], 620)
 
 
 func _viajar(camino: int) -> void:
@@ -1038,7 +1151,7 @@ func _dejar_el_cerco() -> void:
 
 
 func _romper_cerco() -> void:
-	ui.cartel("Salir a romper el cerco", "[center]Peleás en campo abierto, sin los vecinos ni las barricadas, contra unos [b]%d[/b] realistas. Vos llevás [b]%d[/b] hombres.\n\nSi ganás, se levanta el sitio. %s Se puede salir una vez por día.[/center]" % [_redondo(Campania.e.sitio.hombres), Campania.en_pie(), "Si perdés, volvés adentro con los que queden." if Campania.base() == Campania.e.lugar else "Si perdés, la ciudad queda sola."],
+	ui.con("sitio").cartel("Salir a romper el cerco", "[center]Peleás en campo abierto, sin los vecinos ni las barricadas, contra unos [b]%d[/b] realistas. Vos llevás [b]%d[/b] hombres.\n\nSi ganás, se levanta el sitio. %s Se puede salir una vez por día.[/center]" % [_redondo(Campania.e.sitio.hombres), Campania.en_pie(), "Si perdés, volvés adentro con los que queden." if Campania.base() == Campania.e.lugar else "Si perdés, la ciudad queda sola."],
 		[["Salir", func(): viajando = true; Campania.enfrentar_sitio("sitio"); _pelear()], ["Quedarse", func(): pass]], 700)
 
 
@@ -1077,7 +1190,7 @@ func _ver_defensas() -> void:
 			"milicia": "Vecinos que pelean a tus órdenes si asaltan la ciudad. Hasta [b]%d[/b]." % int(l.guarnicion * Campania.MILICIA_MAX),
 		}[k]
 		h.add_child(a)
-	ui.cartel("Defensas de %s" % l.nombre, v, [["Listo", func(): pass]])
+	ui.con("defensas", 150).cartel("Defensas de %s" % l.nombre, v, [["Listo", func(): pass]])
 
 
 func _terminar_viaje(se_van: int, vuelve := false) -> void:
@@ -1107,7 +1220,7 @@ func _confirmar_conquista(camino: int) -> void:
 	t += "\n\n" + Interfaz._pintar("Las calles, las azoteas y las barricadas ayudan al que defiende. Conviene llevar cañones y ser más que ellos.", Interfaz.APAGADO)
 	if Campania.cansancio():
 		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: empieza con la moral baja.", Interfaz.NARANJA)
-	ui.cartel("Marchar sobre %s" % Campania.LUGARES[l].nombre, t + "[/center]", [["Marchar", _salir_conquista.bind(camino)], ["Quedarse", func(): pass]], 760)
+	ui.con("marcha").cartel("Marchar sobre %s" % Campania.LUGARES[l].nombre, t + "[/center]", [["Marchar", _salir_conquista.bind(camino)], ["Quedarse", func(): pass]], 760)
 
 
 func _salir_conquista(camino: int) -> void:
@@ -1174,7 +1287,7 @@ func _frente(antes := "") -> void:
 		b.append(["Pedir la rendición", _intimar])
 	b.append(["Volver", _volver])
 	b.append(["Pausa", _pausa_expedicion])
-	ui.cartel("A las puertas de %s" % l.nombre, t + "[/center]", b, 1060)
+	ui.con("puertas").cartel("A las puertas de %s" % l.nombre, t + "[/center]", b, 1060)
 
 
 func _asaltar() -> void:
@@ -1220,7 +1333,7 @@ func _elegir_expedicion() -> void:
 	if Campania.cansancio():
 		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: si hay pelea, empieza con la moral baja.", Interfaz.NARANJA)
 	l.append(["Quedarse", func(): pass])
-	ui.cartel("Salir de expedición", t + "[/center]", l, 760)
+	ui.con("expedicion").cartel("Salir de expedición", t + "[/center]", l, 760)
 
 
 ## Dónde se dibuja la tropa mientras anda de expedición.
@@ -1289,7 +1402,7 @@ func _preguntar(titulo := "La expedición sigue", antes := "") -> void:
 		t += "\n\n" + Interfaz._pintar("%s cayó: la tropa solo puede volver a %s." % [Campania.LUGARES[e.lugar].nombre, Campania.LUGARES[casa].nombre], Interfaz.COLORADO)
 	elif Campania.sitio_en(casa):
 		t += "\n\n" + Interfaz._pintar("%s está sitiada: el asalto es en %s. Al volver decidís si atacás a los sitiadores o entrás a defenderla." % [Campania.LUGARES[casa].nombre, _dias(Campania.faltan())], Interfaz.COLORADO)
-	ui.cartel(titulo, t + "[/center]", [["Seguir buscando", _avanzar], ["Volver a %s, %s" % [Campania.LUGARES[casa].nombre, _dias(Campania.VUELTA)], _volver], ["Pausa", _pausa_expedicion]], 720)
+	ui.con("campamento-propio").cartel(titulo, t + "[/center]", [["Seguir buscando", _avanzar], ["Volver a %s, %s" % [Campania.LUGARES[casa].nombre, _dias(Campania.VUELTA)], _volver], ["Pausa", _pausa_expedicion]], 720)
 
 
 ## En el camino a una conquista, después de cada cosa que pasa.
@@ -1303,11 +1416,11 @@ func _preguntar_marcha() -> void:
 	var t := "[center]Te quedan [b]%d[/b] hombres en pie%s para el asalto a %s." % [Campania.en_pie(), ", más [b]%d[/b] que se reincorporan al volver," % fuera if fuera else "", l]
 	if Campania.cansancio():
 		t += "\n" + Interfaz._pintar("La tropa está cansada: pelea con la moral baja.", Interfaz.NARANJA)
-	ui.cartel("La marcha sobre %s" % l, t + "[/center]", [["Seguir la marcha", _seguir_marcha], ["Volver a %s" % Campania.LUGARES[Campania.refugio(e.lugar)].nombre, _volver], ["Pausa", _pausa_expedicion]], 720)
+	ui.con("marcha").cartel("La marcha sobre %s" % l, t + "[/center]", [["Seguir la marcha", _seguir_marcha], ["Volver a %s" % Campania.LUGARES[Campania.refugio(e.lugar)].nombre, _volver], ["Pausa", _pausa_expedicion]], 720)
 
 
 func _pausa_expedicion() -> void:
-	ui.cartel("Pausa", "", [["Seguir", _preguntar], ["Opciones", _ver_opciones.bind(_pausa_expedicion)], ["Cómo se juega", _ayuda.bind(_pausa_expedicion)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
+	ui.con("pausa", 150).cartel("Pausa", "", [["Seguir", _preguntar], ["Opciones", _ver_opciones.bind(_pausa_expedicion)], ["Cómo se juega", _ayuda.bind(_pausa_expedicion)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
 
 
 func _volver() -> void:
@@ -1349,49 +1462,49 @@ func _evento(ev: Dictionary) -> void:
 			if Campania.e.plata > 0:
 				opciones.append(["Pagarles %d pesos" % Campania.rescate(), func(): Campania.pagar_rescate(); _seguir()])
 			var sin := "" if Campania.e.plata > 0 else " No tenés ni un peso para darles, así que hay que pelear."
-			ui.cartel("Bandidos", "[center]%d hombres armados cortan el camino. Te dejan pasar si les das un quinto de tu plata.%s\n\n%s[/center]" % [ev.hombres, sin, _balance(ev)], opciones, 720)
+			ui.con("bandidos").cartel("Bandidos", "[center]%d hombres armados cortan el camino. Te dejan pasar si les das un quinto de tu plata.%s\n\n%s[/center]" % [ev.hombres, sin, _balance(ev)], opciones, 720)
 		"dispersos":
-			ui.cartel("Realistas dispersos", "[center]%d soldados realistas perdidos de su columna acampan cerca del camino. Están desanimados y no te vieron.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+			ui.con("dispersos").cartel("Realistas dispersos", "[center]%d soldados realistas perdidos de su columna acampan cerca del camino. Están desanimados y no te vieron.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Atacarlos", _pelear], ["Dejarlos ir", _seguir]], 720)
 		"saqueadores":
-			ui.cartel("Saqueadores", "[center]%d realistas están saqueando un caserío. Si lo defendés, además del botín se te suman 3 vecinos.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+			ui.con("saqueadores").cartel("Saqueadores", "[center]%d realistas están saqueando un caserío. Si lo defendés, además del botín se te suman 3 vecinos.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Defender el caserío", _pelear], ["Seguir de largo", _seguir]], 720)
 		"voluntarios":
 			var n := Campania.sumar_gente(5)
 			actualizar()
-			ui.cartel("Voluntarios", "[center]%s[/center]" % ("Unos paisanos oyeron que el coronel del valle anda de vuelta. Se te suman [b]%d[/b] hombres de infantería, sin cobrar." % n if n else "Unos paisanos quieren sumarse, pero ya llevás todos los hombres que podés mandar."),
+			ui.con("voluntarios").cartel("Voluntarios", "[center]%s[/center]" % ("Unos paisanos oyeron que el coronel del valle anda de vuelta. Se te suman [b]%d[/b] hombres de infantería, sin cobrar." % n if n else "Unos paisanos quieren sumarse, pero ya llevás todos los hombres que podés mandar."),
 				[["Seguir viaje", _seguir]], 720)
 		"patrulla":
-			ui.cartel("Una patrulla", "[center]Una patrulla realista de unos [b]%d[/b] hombres recorre la zona. Todavía no te vio.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+			ui.con("patrulla").cartel("Una patrulla", "[center]Una patrulla realista de unos [b]%d[/b] hombres recorre la zona. Todavía no te vio.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Atacarla", _pelear], ["Dejarla pasar", _seguir]], 720)
 		"caravana":
-			ui.cartel("Una caravana", "[center]Mulas cargadas con plata y provisiones para el ejército realista, con [b]%d[/b] hombres de escolta. Paga el doble.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+			ui.con("caravana").cartel("Una caravana", "[center]Mulas cargadas con plata y provisiones para el ejército realista, con [b]%d[/b] hombres de escolta. Paga el doble.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Atacarla", _pelear], ["Dejarla pasar", _seguir]], 720)
 		"campamento":
-			ui.cartel("Un campamento descuidado", "[center]Unos [b]%d[/b] realistas acampan sin centinelas. Si atacás ahora, los sorprendés desordenados y con la moral baja.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+			ui.con("campamento").cartel("Un campamento descuidado", "[center]Unos [b]%d[/b] realistas acampan sin centinelas. Si atacás ahora, los sorprendés desordenados y con la moral baja.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Atacar", _pelear], ["Dejarlos dormir", _seguir]], 720)
 		"emboscada":
 			if ev.descubierta:
-				ui.cartel("Tu caballería los vio", "[center]Unos [b]%d[/b] realistas te esperan escondidos a los lados del camino, pero tus jinetes los descubrieron a tiempo.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+				ui.con("emboscada").cartel("Tu caballería los vio", "[center]Unos [b]%d[/b] realistas te esperan escondidos a los lados del camino, pero tus jinetes los descubrieron a tiempo.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 					[["Atacarlos", _pelear], ["Rodearlos y seguir", _seguir]], 720)
 			else:
-				ui.cartel("¡Emboscada!", "[center]Unos [b]%d[/b] realistas salen de los dos lados del camino. No hay tiempo de formar ni de escapar.\n\n%s[/center]" % [ev.hombres, _balance(ev)], [["Pelear", _pelear]], 720)
+				ui.con("emboscada").cartel("¡Emboscada!", "[center]Unos [b]%d[/b] realistas salen de los dos lados del camino. No hay tiempo de formar ni de escapar.\n\n%s[/center]" % [ev.hombres, _balance(ev)], [["Pelear", _pelear]], 720)
 		"ejercito":
 			_ejercito(ev)
 		"sitio":
 			var c: Dictionary = Campania.LUGARES[Campania.e.sitio.lugar]
 			var q := "[center]Desde las lomas se ven las carpas de unos [b]%d[/b] realistas alrededor de %s. %s\n\n%s\n\n" % [_redondo(ev.hombres), c.nombre, "El asalto es en %s." % _dias(Campania.faltan()) if Campania.faltan() else "Están por asaltarla.", _balance(ev)]
 			q += "[b]Atacar:[/b] batalla en campo abierto; si ganás se levanta el sitio.\n[b]Entrar de noche:[/b] defendés la ciudad junto a sus [b]%d[/b] vecinos, y ganás también si resistís %d rondas.[/center]" % [Campania.e.ciudades[Campania.e.sitio.lugar].guarnicion, Campania.Reglas.ASALTO]
-			ui.cartel("%s sitiada" % c.nombre, q, [["Atacar a los sitiadores", _pelear], ["Entrar de noche", _entrar_de_noche], ["Retirarse", _dejar_el_cerco]], 860)
+			ui.con("sitio").cartel("%s sitiada" % c.nombre, q, [["Atacar a los sitiadores", _pelear], ["Entrar de noche", _entrar_de_noche], ["Retirarse", _dejar_el_cerco]], 860)
 		"defensa":
 			var c: Dictionary = Campania.LUGARES[Campania.e.sitio.lugar]
 			var g: Dictionary = Campania.e.ciudades[Campania.e.sitio.lugar]
 			son.tocar("fusiles")
-			ui.cartel("¡El asalto!", "[center]Amanece y las campanas de %s tocan a rebato: unos [b]%d[/b] realistas avanzan sobre las calles.\n\nPeleás con tus [b]%d[/b] hombres y [b]%d[/b] vecinos. Atacan ellos primero. Ganás si los vencés o si resistís %d rondas; perdés si pisan una de las dos entradas.[/center]" % [c.nombre, _redondo(ev.hombres), Campania.en_pie(), mini(g.guarnicion, Campania.EN_LINEA), Campania.Reglas.ASALTO],
+			ui.con("defensa").cartel("¡El asalto!", "[center]Amanece y las campanas de %s tocan a rebato: unos [b]%d[/b] realistas avanzan sobre las calles.\n\nPeleás con tus [b]%d[/b] hombres y [b]%d[/b] vecinos. Atacan ellos primero. Ganás si los vencés o si resistís %d rondas; perdés si pisan una de las dos entradas.[/center]" % [c.nombre, _redondo(ev.hombres), Campania.en_pie(), mini(g.guarnicion, Campania.EN_LINEA), Campania.Reglas.ASALTO],
 				[["A las barricadas" if g.barricada else "A las azoteas", _pelear]], 760)
 		"mal_tiempo":
 			Campania.mal_tiempo()
-			ui.cartel("Mal tiempo", "[center]Una tormenta borra el camino y crecen los ríos. Perdés un día.[/center]", [["Seguir viaje", _seguir]], 620)
+			ui.con("tormenta").cartel("Mal tiempo", "[center]Una tormenta borra el camino y crecen los ríos. Perdés un día.[/center]", [["Seguir viaje", _seguir]], 620)
 
 
 func _ejercito(ev: Dictionary) -> void:
@@ -1408,7 +1521,7 @@ func _ejercito(ev: Dictionary) -> void:
 		if Campania.puede_escapar():
 			t += "\n\nSon tan pocos que todavía pueden escurrirse."
 			l.append(["Escapar", _media_vuelta])
-	ui.cartel("Un ejército realista", t + "[/center]", l, 900)
+	ui.con("ejercito").cartel("Un ejército realista", t + "[/center]", l, 900)
 
 
 func _balance(ev: Dictionary) -> String:
@@ -1438,7 +1551,7 @@ func _novedad() -> void:
 	if n.has("inicio"):
 		Historia.castigo(ui, n.inicio, _la_vuelta)
 	elif n.has("texto"):
-		ui.cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
+		ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 	elif Campania.e.expedicion:
 		_preguntar()
 	else:
@@ -1446,7 +1559,7 @@ func _novedad() -> void:
 
 
 func _la_vuelta() -> void:
-	ui.cartel("La vuelta", "[center]%s[/center]" % Historia.VUELTA, [["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(_la_vuelta)]], 900)
+	ui.con("viaje").cartel("La vuelta", "[center]%s[/center]" % Historia.VUELTA, [["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(_la_vuelta)]], 900)
 
 
 func _ayuda(volver: Callable) -> void:
@@ -1456,7 +1569,7 @@ func _ayuda(volver: Callable) -> void:
 func _pausar() -> void:
 	if viajando:
 		return
-	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
+	ui.con("pausa", 150).cartel("Pausa", "", [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
 		["Créditos", func(): ui.cartel("Créditos", Creditos.TEXTO, [["Volver", _pausar]], 1100)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
 
 
@@ -1468,11 +1581,11 @@ func _ver_guardar() -> void:
 		var r := Campania.resumen(n)
 		l.append(["%d. %s" % [n, r if r else "Vacía"], _guardar_en.bind(n) if r == "" else _reemplazar.bind(n, r)])
 	l.append_array([[], ["Volver", func(): pass]])
-	ui.cartel("Guardar partida", "[center]Elegí dónde guardarla.[/center]", l, 640, true)
+	ui.con("despacho", 150).cartel("Guardar partida", "[center]Elegí dónde guardarla.[/center]", l, 640, true)
 
 
 func _reemplazar(n: int, r: String) -> void:
-	ui.cartel("¿Reemplazar la partida %d?" % n, "[center]Se pierde la que estaba guardada: %s.[/center]" % r, [["Reemplazar", _guardar_en.bind(n)], ["Volver", _ver_guardar]], 640)
+	ui.con("despacho").cartel("¿Reemplazar la partida %d?" % n, "[center]Se pierde la que estaba guardada: %s.[/center]" % r, [["Reemplazar", _guardar_en.bind(n)], ["Volver", _ver_guardar]], 640)
 
 
 func _guardar_en(n: int) -> void:
@@ -1488,7 +1601,7 @@ func _ver_cargar_o(volver: Callable) -> void:
 
 
 func _ver_opciones(volver: Callable) -> void:
-	ui.cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", volver]])
+	ui.con("pausa", 150).cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", volver]])
 
 
 func _opcion(k: String, v: Variant) -> void:
