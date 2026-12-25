@@ -7,7 +7,9 @@ const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const BANDERA := preload("res://scripts/bandera.gdshader")
+const Campania := preload("res://scripts/campania.gd")
 const BATALLA := "res://escenas/batalla.tscn"
+const MAPA := "res://escenas/campania.tscn"
 
 var ui: Interfaz
 var son: Sonidos
@@ -195,15 +197,44 @@ func _armar_menu() -> void:
 
 
 func _campania() -> void:
-	ui.cartel("Campaña", "[center]La campaña está en preparación.\n\nMientras tanto podés jugar la batalla del valle, donde empieza la historia del coronel.[/center]",
-		[["Jugar la batalla del valle", _jugar], ["Volver", func(): pass]], 640, true)
+	var l := []
+	if Campania.hay_guardada():
+		l.append(["Continuar", _continuar])
+	if Campania.hay_para_cargar():
+		l.append(["Cargar partida", func(): ui.cartel_cargar(Campania, _ir_a.bind(MAPA), _campania)])
+	l.append_array([["Nueva campaña", _nueva], ["La batalla del valle", _valle], ["Volver", func(): pass]])
+	ui.cartel("Campaña", "", l, 640, true)
 
 
-func _jugar() -> void:
+func _continuar() -> void:
+	if Campania.cargar():
+		_ir_a(MAPA)
+
+
+func _nueva() -> void:
+	var t := "¿Qué tan bien piensan los rivales en las peleas?\nSus tropas valen siempre lo mismo que las tuyas."
+	if Campania.hay_guardada():
+		t += "\n\n[b]Reemplaza a la partida automática.[/b] Las que guardaste aparte quedan como están."
+	ui.cartel("Nueva campaña", "[center]%s[/center]" % t, [["Fácil", _prologo.bind("facil")], ["Normal", _prologo.bind("normal")], ["Difícil", _prologo.bind("dificil")], [], ["Volver", _campania]], 640, true)
+
+
+## La campaña arranca con la batalla del valle, que se puede saltear.
+func _prologo(nivel: String) -> void:
+	Campania.preparar_prologo(nivel)
+	_ir_a(BATALLA)
+
+
+## La batalla grande suelta, sin campaña.
+func _valle() -> void:
+	Campania.pelea = {}
+	_ir_a(BATALLA)
+
+
+func _ir_a(escena: String) -> void:
 	ui.cartel("Cargando…", "", [])
 	await get_tree().process_frame
 	await get_tree().process_frame
-	get_tree().change_scene_to_file(BATALLA)
+	get_tree().change_scene_to_file(escena)
 
 
 func _ver_opciones() -> void:

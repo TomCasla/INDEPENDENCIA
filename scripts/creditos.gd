@@ -2,6 +2,7 @@ extends RefCounted
 ## Créditos que se ven en el juego. El detalle está en sonidos/CREDITOS.txt e imagenes/CREDITOS.txt.
 
 const TEXTO := "[center]Imágenes del menú: hechas para este juego con Blender y Python.
+Mapa de la campaña: dibujado con datos de Natural Earth (dominio público) y alturas de Terrain Tiles, de Mapzen, con datos SRTM, GMTED2010 y ETOPO1, cortesía del U.S. Geological Survey y la NOAA.
 
 Música del menú: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
 Licencia Creative Commons Atribución 4.0 (creativecommons.org/licenses/by/4.0). Se les emparejó el volumen.

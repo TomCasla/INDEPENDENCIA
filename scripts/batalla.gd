@@ -10,6 +10,7 @@ const Interfaz := preload("res://scripts/interfaz.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
 const Creditos := preload("res://scripts/creditos.gd")
+const Campania := preload("res://scripts/campania.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const INTRO := "Enero de 1816. El ejército se retira hacia el sur y la orden es no detenerse. Pero una columna realista baja por el valle, y detrás de usted está Salta. Coronel, sus hombres esperan."
@@ -25,8 +26,13 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
 const MENU := "res://escenas/menu.tscn"
+const MAPA := "res://escenas/campania.tscn"
+const FINALES_ESCARAMUZA := {"gana": "Victoria", "pierde": "Derrota", "retirada": "Retirada"}
 
 var est: Reglas
+var pelea := Campania.pelea  # vacía es la batalla del valle suelta; ver Campania.preparar_pelea
+var escaramuza := false
+var ellos := "los realistas"
 var fase := "menu"  # menu, ubicar, jugador, rival, fin
 var ocupado := false
 var nivel := "normal"
@@ -60,6 +66,19 @@ var _por_armar: Array[Callable] = Figuras.pendientes()
 
 func _ready() -> void:
 	azar.randomize()
+	escaramuza = pelea.has("rivales")
+	Figuras.bandidos = pelea.get("clase", "") == "bandidos"
+	if escaramuza:
+		Reglas.usar_escaramuza(pelea.campo.terreno, pelea.campo.cual, pelea.campo.espejo)
+		Escenario.hora = pelea.campo.hora
+	else:
+		Reglas.usar_valle()
+		Escenario.hora = "valle"
+	if escaramuza:
+		distancia = 11.5
+		pivote.z = .4
+		if Figuras.bandidos:
+			ellos = "los bandidos"
 	esc = Escenario.new()
 	add_child(esc)
 	cam = Camera3D.new()
@@ -111,24 +130,65 @@ func _nueva() -> void:
 	est = Reglas.new()
 	cuentas.clear()
 	salteando = false
-	for x: Array in FORMACION:
-		_poner(x, 0)
-	for x: Array in Rival.FORMACIONES[azar.randi() % 3]:
-		_poner(x, 1)
+	if escaramuza:
+		_poner_escaramuza()
+	else:
+		for x: Array in FORMACION:
+			_poner(x, 0)
+		for x: Array in Rival.FORMACIONES[azar.randi() % 3]:
+			_poner(x, 1)
 	esc.limpiar_marcas()
 	ui.borrar_registro()
 	ui.modo("nada")
 	ui.avisar("")
 	ui.mostrar_ficha(null, false)
+	ui.titulo.text = pelea.titulo if escaramuza else "La batalla del valle"
+	ui.rivales.text = "Bandidos" if Figuras.bandidos else "Realistas"
 	ui.estado.text = "Enero de 1816"
 	ui.ronda.text = ""
 	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
 	_refrescar_todas()
-	_inicio()
+	if escaramuza:
+		_ubicar(pelea.nivel)
+	else:
+		_inicio()
+
+
+## Las fichas propias, con la del jugador en el medio, y las rivales enfrente.
+func _poner_escaramuza() -> void:
+	est.escaramuza = true
+	est.cansados = pelea.cansados
+	for bando in 2:
+		var l: Array = pelea.propias if bando == 0 else pelea.rivales
+		for i in l.size():
+			# Del medio hacia afuera: 4, 3, 5, 2, 6
+			var x: int = Reglas.ANCHO / 2 + (i + 1) / 2 * (-1 if i % 2 else 1)
+			var f := _poner([l[i].tipo, x if bando == 0 else Reglas.ANCHO - 1 - x, Reglas.ALTO - 2 if bando == 0 else 1], bando, l[i].hombres)
+			if bando == 1 and Figuras.bandidos:
+				f.huye = .5
+			if (bando == 0 and est.cansados) or (bando == 1 and pelea.clase == "dispersos"):
+				f.moral = 0
+
+
+func _a_la_campania() -> void:
+	Campania.nueva(pelea.nivel)
+	Campania.guardar()
+	Campania.novedad = {inicio = true}
+	_ir_a(MAPA)
+
+
+func _ir_a(escena: String) -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file.call_deferred(escena)  # recién cuando el botón terminó lo suyo
 
 
 func _inicio() -> void:
 	_menu_abierto = false
+	if pelea.has("prologo"):
+		ui.cartel("La batalla del valle", "[center][i]%s[/i][/center]" % INTRO, [["A la batalla", _ubicar.bind(pelea.nivel)],
+			["Cómo se juega", _ayuda.bind(_inicio)], ["Saltear la batalla", _a_la_campania]], 900, true, "Esc: opciones y créditos")
+		return
 	ui.cartel("La batalla del valle", "[center][i]%s[/i]\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % INTRO,
 		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")],
 		[], ["Cómo se juega", _ayuda.bind(_inicio)], ["Menú principal", _al_menu]], 900, true, "Esc: opciones y créditos")
@@ -161,8 +221,11 @@ func _pausar() -> void:
 		return
 	get_tree().paused = true
 	ui.al_cerrar(func(): get_tree().paused = false)
-	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
-		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]], 420, true)
+	var l := [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
+		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]]
+	if escaramuza:
+		l.remove_at(4)
+	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de este viaje" if escaramuza else "")
 
 
 func _ver_opciones(volver: Callable) -> void:
@@ -187,12 +250,12 @@ func _aplicar(k: String) -> void:
 
 
 func _al_menu() -> void:
-	get_tree().paused = false
-	get_tree().change_scene_to_file.call_deferred(MENU)  # recién cuando el botón terminó lo suyo
+	Campania.pelea = {}
+	_ir_a(MENU)
 
 
-func _poner(x: Array, bando: int) -> void:
-	var f := est.agregar(x[0], bando, Vector2i(x[1], x[2]))
+func _poner(x: Array, bando: int, hombres := 0) -> Reglas.Ficha:
+	var f := est.agregar(x[0], bando, Vector2i(x[1], x[2]), hombres)
 	var r := Regimiento.new()
 	campo.add_child(r)
 	r.armar(f)
@@ -204,6 +267,7 @@ func _poner(x: Array, bando: int) -> void:
 	e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.etiquetas.add_child(e)
 	etqs[f.id] = e
+	return f
 
 
 func _ubicar(n: String) -> void:
@@ -270,7 +334,7 @@ func _marcar() -> void:
 	if ocupado or fase == "menu" or fase == "fin":
 		return
 	if fase == "ubicar":
-		for y in [9, 10]:
+		for y in [Reglas.ALTO - 2, Reglas.ALTO - 1]:
 			for x in Reglas.ANCHO:
 				esc.marcar(Vector2i(x, y), "ubicar")
 		if elegida:
@@ -358,7 +422,7 @@ func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
 func _clic(c: Vector2i) -> void:
 	var f := est.en(c)
 	if fase == "ubicar":
-		if elegida and c.y >= 9 and Reglas.adentro(c):
+		if elegida and c.y >= Reglas.ALTO - 2 and Reglas.adentro(c):
 			if f and f != elegida:
 				f.pos = elegida.pos
 				regs[f.id].position = Escenario.centro(f.pos)
@@ -517,7 +581,7 @@ func _turno_rival() -> void:
 	elegida = null
 	ui.modo("rival")
 	if est.rival_perdido():
-		ui.anotar("Los realistas abandonan el campo.")
+		ui.anotar("%s abandonan el campo." % _mayus(ellos))
 		await _espera(.4)
 		if p == partida:
 			_final("gana")
@@ -527,8 +591,8 @@ func _turno_rival() -> void:
 		ui.anotar("El general realista levanta el ánimo de %s." % _nombre(f))
 	_refrescar_todas()
 	_marcar()
-	ui.estado.text = "Juegan los realistas"
-	ui.avisar("Turno realista", 1.0)
+	ui.estado.text = "Juegan %s" % ellos
+	ui.avisar("Turno de %s" % ellos, 1.0)
 	await _espera(.6)
 	if p != partida:
 		return
@@ -571,6 +635,8 @@ func _turno_rival() -> void:
 func _nombre(f: Reglas.Ficha) -> String:
 	if f.bando == 0:
 		return {"I": "tu infantería", "F": "tus fusileros", "C": "tu caballería", "A": "tus cañones", "G": "tu general"}[f.tipo]
+	if Figuras.bandidos:
+		return "los " + Reglas.BANDIDOS[f.tipo]
 	return {"I": "la infantería realista", "F": "los fusileros realistas", "C": "la caballería realista", "A": "los cañones realistas", "G": "el general realista"}[f.tipo]
 
 
@@ -628,7 +694,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	elif r.lado == "costado":
 		linea = linea.replace(": caen", " de costado: caen")
 	if r.huye:
-		linea += " ¡Huye!" if b.tipo in ["I", "C", "G"] else " ¡Huyen!"
+		linea += " ¡Huye!" if b.tipo in ["I", "C", "G"] and not (b.bando == 1 and Figuras.bandidos) else " ¡Huyen!"
 	if r.respuesta:
 		linea += " Al contestar, caen %d." % r.respuesta
 	ui.anotar(linea)
@@ -654,7 +720,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	elif not r.respuesta:
 		await _espera(.4)
 	if r.atacante_huye:
-		ui.anotar(("%s se desbanda." if a.tipo in ["I", "C", "G"] else "%s se desbandan.") % _mayus(_nombre(a)))
+		ui.anotar(("%s se desbanda." if a.tipo in ["I", "C", "G"] and not (a.bando == 1 and Figuras.bandidos) else "%s se desbandan.") % _mayus(_nombre(a)))
 		_sacar(a)
 	if r.huye:
 		_sacar(b)
@@ -688,7 +754,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 
 func _verbo(a: Reglas.Ficha, choque: bool) -> String:
 	if choque:
-		return "cargan" if a.tipo == "F" else "carga"
+		return "cargan" if a.tipo == "F" or (a.bando == 1 and Figuras.bandidos) else "carga"
 	return "disparan"
 
 
@@ -800,8 +866,27 @@ func _final(como: String) -> void:
 			filas.append([c.tipo, 0, c.inicial - c.sufrio if vive else 0, c.inicial, c.hizo, c.sufrio, c.huyeron, puntos == mejor and mejor > 0])
 			if puntos == mejor:
 				mejor = -1
+	if escaramuza:
+		ui.cartel(FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
+			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas), [["Seguir", _cerrar_escaramuza.bind(como)]])
+		return
+	var botones := [["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]]
+	if pelea.has("prologo"):
+		botones = [["Seguir la historia", _a_la_campania], ["Jugar de nuevo", _nueva]]
 	ui.cartel(FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
-		[["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]])
+		botones)
+
+
+## Le pasa a la campaña cómo quedó cada ficha propia y vuelve al mapa.
+func _cerrar_escaramuza(como: String) -> void:
+	var filas := []
+	for id: int in pelea.propias.size():  # las propias se ponen primero, así que el id es su lugar en el ejército
+		var c: Dictionary = cuentas[id]
+		var queda: int = c.inicial - c.sufrio
+		var vive := est.fichas.any(func(f): return f.id == id)
+		filas.append({pie = queda if vive else 0, huidos = 0 if vive else queda, caidos = c.sufrio})
+	Campania.cerrar_pelea(como, filas)
+	_ir_a(MAPA)
 
 
 # --- Pantalla, cámara y teclas ---
