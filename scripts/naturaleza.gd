@@ -8,6 +8,8 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform sampler2D hojas : source_color, filter_linear_mipmap;
 uniform float viento = 1.0;
+global uniform float nieve;
+global uniform float mojado;
 uniform sampler2D claros : hint_default_black, filter_nearest;  // por casilla: 1 si hay algo que ver debajo
 uniform vec2 tablero = vec2(1.0);
 varying vec3 tinte;
@@ -18,7 +20,9 @@ void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float s = sin(TIME * 1.3 + w.x * 0.7 + w.z * 0.5) + 0.5 * sin(TIME * 3.1 + w.x * 2.3 + w.y * 3.0);
 	VERTEX.xz += vec2(0.012, 0.007) * s * VERTEX.y * viento;
-	tinte = COLOR.rgb;
+	tinte = COLOR.rgb * (1.0 - 0.28 * mojado);
+	// La nieve queda arriba de las copas
+	tinte = mix(tinte, vec3(0.31, 0.34, 0.385), nieve * 0.85 * smoothstep(0.15, 0.8, normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y));
 }
 void fragment() {
 	vec4 t = texture(hojas, UV);
@@ -33,13 +37,17 @@ void fragment() {
 const PASTO := "
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+global uniform float nieve;
+global uniform float mojado;
 varying vec3 tinte;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float s = sin(TIME * 1.7 + w.x * 0.9 + w.z * 0.6) + 0.4 * sin(TIME * 4.3 + w.x * 3.0);
 	VERTEX.xz += vec2(0.16, 0.08) * s * VERTEX.y * UV.y;
 	NORMAL = vec3(0.0, 1.0, 0.0);
-	tinte = COLOR.rgb * (0.5 + 0.75 * UV.y);
+	VERTEX.y *= 1.0 - 0.35 * nieve;
+	tinte = COLOR.rgb * (0.5 + 0.75 * UV.y) * (1.0 - 0.28 * mojado);
+	tinte = mix(tinte, vec3(0.47, 0.51, 0.575), nieve * (0.45 + 0.4 * UV.y));
 }
 void fragment() {
 	ALBEDO = tinte;
@@ -50,6 +58,8 @@ void fragment() {
 const PIEDRA := "
 shader_type spatial;
 uniform sampler2D roca : source_color, repeat_enable, filter_linear_mipmap;
+global uniform float nieve;
+global uniform float mojado;
 varying vec3 p;
 varying vec3 n;
 void vertex() {
@@ -60,9 +70,10 @@ void fragment() {
 	vec3 m = pow(abs(n), vec3(4.0));
 	m /= m.x + m.y + m.z;
 	vec3 t = texture(roca, p.zy * 0.8).rgb * m.x + texture(roca, p.xz * 0.8).rgb * m.y + texture(roca, p.xy * 0.8).rgb * m.z;
-	ALBEDO = COLOR.rgb * t * 3.6;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.2;
+	ALBEDO = COLOR.rgb * t * 3.6 * (1.0 - 0.35 * mojado);
+	ALBEDO = mix(ALBEDO, vec3(0.48, 0.52, 0.585), nieve * smoothstep(0.45, 0.8, n.y + (t.r - 0.2) * 0.4));
+	ROUGHNESS = 0.95 - 0.5 * mojado;
+	SPECULAR = 0.2 + 0.3 * mojado;
 }"
 
 static var _hechas := {}

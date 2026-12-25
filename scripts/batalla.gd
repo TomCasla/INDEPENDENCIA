@@ -91,9 +91,11 @@ func _ready() -> void:
 	if escaramuza:
 		Reglas.usar_campo(pelea.campo)
 		Escenario.hora = pelea.campo.hora
+		Escenario.clima = pelea.campo.get("clima", "sol")
 	else:
 		Reglas.usar_valle()
 		Escenario.hora = "valle"
+		Escenario.clima = "sol"
 	if escaramuza:
 		distancia = {8: 11.5, 10: 13.2, 14: 17.2}.get(Reglas.ANCHO, distancia)
 		pivote.z = .4 if Reglas.ANCHO < 12 else .75
@@ -297,7 +299,7 @@ func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
 	var r := Regimiento.new()
 	campo.add_child(r)
 	r.armar(f)
-	r.levanta_polvo.connect(func(en: Vector3): fx.nube(en, 2, Efectos.POLVO, .3, 1.5, Vector3(0, .35, 0), 70, .3))
+	r.levanta_polvo.connect(func(en: Vector3): fx.nube(en, 2, fx.polvo, .3, 1.5, Vector3(0, .35, 0), 70, .3))
 	r.tira.connect(func(en: Vector3, hacia: Vector3): fx.fusil(en, hacia))
 	_detallar(r.figuras)
 	regs[f.id] = r
@@ -996,7 +998,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if r.respuesta:
 			rb.pose("pelea")
 		son.tocar("choque")
-		fx.nube(de.lerp(hacia, .6), 12, Efectos.POLVO, .4, 2.2, Vector3(0, .5, 0), 80, .4)
+		fx.nube(de.lerp(hacia, .6), 12, fx.polvo, .4, 2.2, Vector3(0, .5, 0), 80, .4)
 		fx.chispas(de.lerp(hacia, .62) + Vector3(0, .35, 0))
 		await _espera(.8)
 	else:

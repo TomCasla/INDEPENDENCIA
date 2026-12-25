@@ -93,14 +93,14 @@ func cuentas() -> void:
 	for i in 200:
 		var e := P.al_azar(i % 2)
 		ver(e.size() >= 4 and e.size() <= P.UNIDADES_MAX, "al azar de %d" % e.size())
-	a = {ejercitos = [P.al_azar(0), P.al_azar(1)], medida = "ciudad", terreno = "monte", cual = 4, hora = "tarde", nivel = "dificil", ataca = false, barricadas = 1}
+	a = {ejercitos = [P.al_azar(0), P.al_azar(1)], medida = "ciudad", terreno = "monte", cual = 4, hora = "tarde", clima = "nieve", nivel = "dificil", ataca = false, barricadas = 1}
 	P.armado = a
 	P._guardar()
 	ver(P.leer() == a, "leer no devuelve lo guardado")
-	P.armado = {ejercitos = [[{tipo = "Z", hombres = 5}, {tipo = "I", hombres = 900, nombre = "x"}], []], medida = 3, cual = 99, hora = "noche"}
+	P.armado = {ejercitos = [[{tipo = "Z", hombres = 5}, {tipo = "I", hombres = 900, nombre = "x"}], []], medida = 3, cual = 99, hora = "noche", clima = "granizo"}
 	P._guardar()
 	var b := P.leer()
-	ver(b.ejercitos[0].size() == 1 and b.ejercitos[0][0].hombres == 50 and b.medida == "enorme" and b.hora == "mañana" and b.cual < P.lugares(b).size(), "un guardado roto no se corrige")
+	ver(b.ejercitos[0].size() == 1 and b.ejercitos[0][0].hombres == 50 and b.medida == "enorme" and b.hora == "mañana" and b.clima == "sol" and b.cual < P.lugares(b).size(), "un guardado roto no se corrige")
 	var f := FileAccess.open(P.ARCHIVO, FileAccess.WRITE)
 	f.store_string("cualquier cosa que no es un guardado")
 	f.close()
