@@ -839,7 +839,7 @@ func _armar_lugar() -> void:
 
 
 ## Achica el hueco de la foto lo que haga falta para que el panel no se salga de la pantalla.
-func _que_entre_lugar(cielo: Control) -> void:
+func _que_entre_lugar(cielo: Variant) -> void:
 	if not is_instance_valid(cielo) or not cielo.is_inside_tree():
 		return
 	await get_tree().process_frame

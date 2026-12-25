@@ -974,13 +974,13 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 
 
 ## Si el texto es tan largo que los botones quedarían fuera de la pantalla, se lo recorre con la rueda.
-func _que_entre(r: RichTextLabel, p: Control) -> void:
+func _que_entre(r: Variant, p: Variant) -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(r) or not is_instance_valid(p):
 		return
-	var sobra := p.size.y + 24 - raiz.size.y
+	var sobra: float = p.size.y + 24 - raiz.size.y
 	if sobra > 0:
-		var alto := r.size.y - sobra
+		var alto: float = r.size.y - sobra
 		r.fit_content = false
 		r.scroll_active = true
 		r.mouse_filter = Control.MOUSE_FILTER_STOP

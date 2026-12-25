@@ -118,7 +118,7 @@ func _init() -> void:
 	await boton("1. Jujuy")
 	await escena("Campania")
 	m = current_scene
-	if Campania.e.plata != 50: push_error("no cargó: %d" % Campania.e.plata)
+	if Campania.e.plata != 60: push_error("no cargó: %d" % Campania.e.plata)
 	m.velocidad = 1.0
 	await boton("Ir_ledesma")
 	await boton("Salir")
