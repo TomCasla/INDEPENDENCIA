@@ -3,8 +3,9 @@ extends RefCounted
 
 const TEXTO := "[center]Imágenes del menú: hechas para este juego con Blender y Python.
 
-Música: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
+Música del menú: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
 Licencia Creative Commons Atribución 4.0 (creativecommons.org/licenses/by/4.0). Se les emparejó el volumen.
+Música de combate: compuesta para este juego con el banco de sonidos FluidR3, de Frank Wen (licencia MIT).
 
 Espadas: armadas con sonidos de The Glest Team y The MegaGlest Team (megaglest.org).
 Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/licenses/by-sa/3.0). Se cortaron y mezclaron.

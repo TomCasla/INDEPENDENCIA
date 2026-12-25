@@ -66,6 +66,7 @@ func _ready() -> void:
 	cam.fov = 40
 	add_child(cam)
 	son = Sonidos.new()
+	son.lista = "batalla"
 	add_child(son)
 	ui = Interfaz.new()
 	add_child(ui)

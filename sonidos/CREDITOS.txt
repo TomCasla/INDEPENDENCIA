@@ -3,6 +3,9 @@ MÚSICA
 Licencia Creative Commons Atribución 4.0: https://creativecommons.org/licenses/by/4.0/
 Cambios: volumen parejo y archivos más livianos. La atribución tiene que figurar en el juego.
 
+musica-combate.ogg (batalla): compuesta para el juego con herramientas/armar_musica.py. Instrumentos del banco FluidR3 GM,
+Copyright 2000-2002, 2008 Frank Wen y 2008 Toby Smithe, licencia MIT.
+
 EFECTOS
 Espadas (choque*.ogg): armadas a partir de sonidos de MegaGlest (megaglest.org), Copyright 2001-2008 The Glest Team y
 2008-2017 The MegaGlest Team, licencia Creative Commons Atribución-CompartirIgual 3.0:
