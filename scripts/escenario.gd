@@ -51,6 +51,7 @@ const COLORES := {
 	"mover": Color(0.75, 1.0, 0.7, 0.75), "elegida": Color(1.0, 0.9, 0.45, 1.0), "atacar": Color(1.0, 0.2, 0.12, 0.95),
 	"amenaza": Color(1.0, 0.5, 0.2, 0.6), "ubicar": Color(0.55, 0.8, 1.0, 0.7),
 	"tiro": Color(1.0, 0.62, 0.15, 0.7), "mover_tiro": Color(0.75, 1.0, 0.7, 0.9),
+	"entrada": Color(1.0, 0.82, 0.25, 0.95), "romper": Color(1.0, 0.45, 0.1, 0.95),
 }
 ## Las casillas adonde se puede mover y también disparar: borde verde y fondo naranja.
 const FONDOS := {"tiro": Color(1.0, 0.6, 0.12, 0.34), "mover_tiro": Color(1.0, 0.6, 0.12, 0.34)}
@@ -76,6 +77,7 @@ static var hora := "valle"
 static var _lomas: Array[Vector2] = []
 static var _de: Array = []  # de qué tablero son las lomas
 var _marcas := {}
+var _edificios := {}  # casilla -> lo que hay dibujado en la ciudad
 var _materiales := {}
 
 
@@ -86,8 +88,18 @@ static func medio() -> Vector2:
 
 static func centro(c: Vector2i) -> Vector3:
 	var p := Vector3(c.x + .5 - Reglas.ANCHO / 2.0, 0, c.y + .5 - Reglas.ALTO / 2.0)
-	p.y = altura(p.x, p.z)
+	p.y = altura(p.x, p.z) + azotea(c)
 	return p
+
+
+## Lo que suma la casa que hay en esa casilla: la tropa se para en la azotea.
+static func azotea(c: Vector2i) -> float:
+	return Figuras.PISO_CASA if Reglas.adentro(c) and Reglas.es_casa(c) else 0.0
+
+
+## Dónde pisa alguien parado en ese punto.
+static func piso(x: float, z: float) -> float:
+	return altura(x, z) + (azotea(casilla(Vector3(x, 0, z))) if Reglas.DEFIENDE >= 0 else 0.0)
 
 
 static func casilla(p: Vector3) -> Vector2i:
@@ -121,6 +133,8 @@ func _ready() -> void:
 	_suelo()
 	_vegetacion()
 	_casillas()
+	if Reglas.DEFIENDE >= 0:
+		_ciudad()
 
 
 func _luz() -> void:
@@ -244,6 +258,8 @@ func _vegetacion() -> void:
 		if absf(x) < medio().x + 1.2 and absf(z) < medio().y + 1.1 or z > medio().y + 1.1 and absf(x) < medio().x + 3:
 			continue
 		n += 1
+		if Reglas.DEFIENDE >= 0 and absf(x) < medio().x + 4.5 and casilla(Vector3(x, 0, z)).y in (range(-5, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO + 1)):
+			continue  # ahí hay casas
 		if n % int(paisaje.rocas) == 0:
 			poner.call(rocas, x, z, r.randf_range(.4, 1.2))
 		elif altura(x, z) < 4.5:
@@ -252,7 +268,7 @@ func _vegetacion() -> void:
 		if arboles[v]:
 			_poner(Figuras.arbol(v) if v < 3 else Figuras.cardon(v - 3), arboles[v])
 	# Un rancho al costado, en los terrenos donde vive gente
-	if Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
+	if Reglas.DEFIENDE < 0 and Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
 		var casa := MeshInstance3D.new()
 		casa.mesh = Figuras.rancho()
 		var x := (medio().x + r.randf_range(2.2, 3.2)) * (-1 if r.randf() < .5 else 1)
@@ -272,6 +288,77 @@ func _vegetacion() -> void:
 	var malla := p.malla()
 	malla.surface_set_material(0, Figuras.material())
 	_poner(malla, matas).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+# --- La ciudad ---
+
+func _ciudad() -> void:
+	# Calles de tierra apisonada
+	var tierra := StandardMaterial3D.new()
+	tierra.albedo_color = Color(.44, .33, .2, .78)
+	tierra.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tierra.roughness = 1
+	for y in Reglas.ALTO:
+		for x in Reglas.ANCHO:
+			var c := Vector2i(x, y)
+			if Reglas.en_ciudad(c):
+				var n := MeshInstance3D.new()
+				n.mesh = _tela(x - medio().x, y - medio().y, 1.0, 4, .012)
+				n.material_override = tierra
+				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(n)
+			edificar(c)
+	# El resto del pueblo: detrás cuando la ciudad está al fondo, y a los costados
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Reglas.MAPA)
+	var filas := range(-4, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO)
+	for y: int in filas:
+		for x in range(-4, Reglas.ANCHO + 4):
+			if (x >= -1 and x <= Reglas.ANCHO and y >= -1) or r.randf() < .62:
+				continue
+			var p := centro(Vector2i(x, y))
+			if p.y > 1.2:
+				continue
+			var n := MeshInstance3D.new()
+			n.mesh = Figuras.casa(r.randi() % 4)
+			n.position = p + Vector3(0, -.06, 0)
+			n.scale = Vector3(1, r.randf_range(.9, 1.35), 1)
+			add_child(n)
+
+
+## Dibuja lo que hay ahora en la casilla: casa, campanario, barricada, entrada o escombros.
+func edificar(c: Vector2i) -> void:
+	if _edificios.has(c):
+		_edificios[c].queue_free()
+		_edificios.erase(c)
+	var v := absi(hash(c)) % 4
+	var malla: ArrayMesh
+	match Reglas.terreno(c):
+		"H": malla = Figuras.casa(v)
+		"T": malla = Figuras.campanario(-1)
+		"X": malla = Figuras.barricada(v)
+		"S": malla = Figuras.escombros(v)
+		"E": malla = Figuras.entrada(Reglas.DEFIENDE)
+	if malla:
+		var n := Node3D.new()
+		var m := MeshInstance3D.new()
+		m.mesh = malla
+		n.add_child(m)
+		n.position = centro(c) - Vector3(0, azotea(c), 0)
+		if Reglas.terreno(c) == "E":
+			var brillo := MeshInstance3D.new()
+			brillo.mesh = _tela(c.x - medio().x, c.y - medio().y, 1.0, 4, .018)
+			brillo.position = -n.position
+			brillo.material_override = _materiales["entrada"]
+			brillo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(brillo)
+		elif Reglas.terreno(c) == "X":
+			m.scale = Vector3(1.05, 1.35, 1.35)
+			m.rotation.y = PI if Reglas.DEFIENDE == 0 else 0.0
+		add_child(n)
+		_edificios[c] = n
+	if _marcas.has(c):
+		_marcas[c].position.y = azotea(c) + (.012 if Reglas.en_ciudad(c) else 0.0)
 
 
 func _casillas() -> void:

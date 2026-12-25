@@ -44,7 +44,49 @@ static func orden(est: Reglas, bando: int, q: RandomNumberGenerator) -> Array[Re
 	return r
 
 
-## Qué hace una ficha: {alcanza, hasta, blanco, choque}.
+## Asaltos: ganas de acercarse a una entrada, de tapar la que está en peligro y de quedarse a cubierto en la ciudad.
+const ENTRAR := 1.1
+const TAPAR := [60.0, 60.0, 9.0]  # si el atacante puede llegar en 0 o 1 turnos, o en 2
+const CIUDAD := 3.0
+const REFUGIO := 3.5
+const ROMPER := 5.0
+
+
+## Lo que vale en un asalto que u termine en c. puertas: [casilla, turnos en los que puede llegar el atacante].
+static func _asalto(est: Reglas, u: Reglas.Ficha, c: Vector2i, puertas: Array) -> float:
+	var ter: String = Reglas.MAPA[c.y][c.x]
+	if u.bando != Reglas.DEFIENDE:
+		if ter == "E":
+			return 1000
+		return -ENTRAR * est.pasos_a_entrada(c) if u.tipo != "A" else 0.0
+	var v := CIUDAD if Reglas.en_ciudad(c) else 0.0
+	if Reglas.es_casa(c) and u.tipo == "F":
+		v += REFUGIO
+	for x: Array in puertas:
+		if x[1] < TAPAR.size() and u.tipo != "A":
+			if x[0] == c:
+				v += TAPAR[x[1]]
+			elif Reglas.pegadas(c, x[0]):
+				v += 2
+	return v
+
+
+## Las entradas que nadie tapa, y en cuántos turnos puede llegar el atacante más cercano.
+static func _puertas(est: Reglas, u: Reglas.Ficha) -> Array:
+	var r := []
+	for x: Array in Reglas.entradas():
+		var o := est.en(x[0])
+		if o and o != u:
+			continue
+		var m := 99
+		for f in est.fichas:
+			if f.bando != Reglas.DEFIENDE and x[1].has(f.pos):
+				m = mini(m, maxi(1, ceili(x[1][f.pos] / float(f.pasos))))
+		r.append([x[0], m])
+	return r
+
+
+## Qué hace una ficha: {alcanza, hasta, blanco, choque, romper}. romper es la casilla de una barricada o casa, o (-1, -1).
 static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNumberGenerator) -> Dictionary:
 	var riesgo: float = plan.riesgo + 0.02 * est.medio_turno
 	var avance: float = plan.avance + 0.012 * est.medio_turno
@@ -60,7 +102,15 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 	var alc := est.alcanzables(u)
 	var origen := u.pos
 	var movidos := u.movidos
-	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false}
+	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false, romper = Vector2i(-1, -1)}
+	var asalto := Reglas.DEFIENDE >= 0
+	var puertas := _puertas(est, u) if asalto and u.bando == Reglas.DEFIENDE else []
+	var rompibles: Array[Vector2i] = []
+	if asalto and u.bando != Reglas.DEFIENDE and u.tipo in ["I", "A"]:
+		for y in Reglas.ALTO:
+			for x in Reglas.ANCHO:
+				if Reglas.MAPA[y][x] == "X" or (u.tipo == "A" and Reglas.es_casa(Vector2i(x, y))):
+					rompibles.append(Vector2i(x, y))
 	var mejor_v := -INF
 	for c: Vector2i in alc:
 		var pasos: int = alc[c][0]
@@ -73,13 +123,15 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 		for e in enemigos:
 			var d := Reglas.distancia(c, e.pos)
 			cerca = mini(cerca, d)
-			if e.tiro > 0 and d <= e.alcance + (0 if e.tipo == "A" else 1):
+			if e.tiro > 0 and d <= Reglas.alcance_de(e, e.pos) + (0 if e.tipo == "A" else 1):
 				peligro += est.bajas(e, u, false).x
 			elif e.choque > 1 and Reglas.pasos_para_chocar(c, e.pos) <= e.pasos:
 				peligro += e.hombres * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
 		var base: float = temor * peligro + q.randf() * plan.ruido
 		if not (u.tipo == "A" and cerca <= 6):
 			base -= avance * cerca
+		if asalto:
+			base += _asalto(est, u, c, puertas)
 		if ter == "L":
 			base += plan.loma
 		if u.tipo == "G":
@@ -88,9 +140,14 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 					base += 1.5
 		if base > mejor_v:
 			mejor_v = base
-			mejor.hasta = c; mejor.blanco = null
+			mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1)
+		for b in rompibles:
+			var v := base + (ROMPER if Reglas.MAPA[b.y][b.x] == "X" else 1.0)
+			if v > mejor_v and est.puede_romper(u, b, c, pasos):
+				mejor_v = v
+				mejor.hasta = c; mejor.blanco = null; mejor.romper = b
 		for e in enemigos:
-			if Reglas.distancia(c, e.pos) > maxi(2, u.alcance):
+			if Reglas.distancia(c, e.pos) > maxi(2, u.alcance + int(asalto)):
 				continue
 			var modo := est.ataque_posible(u, e, c, pasos)
 			if modo == "":
@@ -107,7 +164,7 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 				v -= 6 * vu
 			if base + v > mejor_v:
 				mejor_v = base + v
-				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque
+				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque; mejor.romper = Vector2i(-1, -1)
 	u.pos = origen
 	u.movidos = movidos
 	return mejor
@@ -136,8 +193,12 @@ static func jugar_fichas(est: Reglas, bando: int, plan: Dictionary, q: RandomNum
 			continue
 		var d := decidir(est, u, plan, q)
 		est.mover(u, d.alcanza, d.hasta)
+		if est.ganador() >= 0:
+			return
 		if d.blanco:
 			est.atacar(u, d.blanco, d.choque, dados)
+		elif d.romper.x >= 0:
+			est.romper(u, d.romper)
 		else:
 			mirar_al_mas_cercano(est, u)
 
@@ -146,6 +207,15 @@ static func valor(est: Reglas, bando: int) -> float:
 	var s := 0.0
 	for f in est.fichas:
 		s += (1 if f.bando == bando else -1) * VALOR[f.tipo] * (20.0 * f.hombres / f.inicial + 8 + 2 * f.moral)
+	if Reglas.DEFIENDE >= 0:
+		var g := est.ganador()
+		if g >= 0:
+			return 1000.0 if g == bando else -1000.0
+		var m := 30
+		for f in est.fichas:
+			if f.bando != Reglas.DEFIENDE:
+				m = mini(m, est.pasos_a_entrada(f.pos))
+		s += (-1 if bando != Reglas.DEFIENDE else 1) * m * 1.5
 	return s
 
 

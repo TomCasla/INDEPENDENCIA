@@ -6,24 +6,31 @@ const Reglas := preload("res://scripts/reglas.gd")
 const VERSION := 1
 
 ## lado: de qué lado va el nombre en el mapa (-1 izquierda, 1 derecha).
-## zona: frontera, cercana o retaguardia, según qué tan cerca están los realistas.
+## guarnicion: con cuántos defensores empieza. tablero: cómo es la ciudad en un asalto (Reglas.CIUDADES).
+## realista: empieza en manos del rey. capital: ahí se defiende mejor y se cobra el doble.
 const LUGARES := {
-	"jujuy": {nombre = "Jujuy", lado = -1, ciudad = true, lon = -65.30, lat = -24.19, zona = "cercana", voluntarios = 40,
+	"jujuy": {nombre = "Jujuy", guarnicion = 120, tablero = "ciudad", lado = -1, ciudad = true, lon = -65.30, lat = -24.19, voluntarios = 40,
 		texto = "San Salvador de Jujuy, la puerta de la Quebrada. La vaciaron en el éxodo de 1812 y ya la ocuparon varias veces."},
-	"salta": {nombre = "Salta", lado = -1, ciudad = true, lon = -65.41, lat = -24.79, zona = "cercana", voluntarios = 100, jefe = "Güemes",
+	"salta": {nombre = "Salta", guarnicion = 240, tablero = "ciudad", lado = -1, ciudad = true, lon = -65.41, lat = -24.79, voluntarios = 100, jefe = "Güemes",
 		texto = "La base de Güemes, gobernador de Salta, que sostiene la frontera con sus gauchos."},
-	"oran": {nombre = "Orán", lado = 1, ciudad = true, lon = -64.32, lat = -23.13, zona = "frontera", voluntarios = 40,
+	"oran": {nombre = "Orán", guarnicion = 100, tablero = "monte", lado = 1, ciudad = true, lon = -64.32, lat = -23.13, voluntarios = 40,
 		texto = "San Ramón de la Nueva Orán, entre el monte y la selva. Del otro lado del río empieza la zona realista de Tarija."},
-	"tucuman": {nombre = "Tucumán", lado = 1, ciudad = true, lon = -65.21, lat = -26.82, zona = "retaguardia", voluntarios = 100, jefe = "Belgrano",
+	"tucuman": {nombre = "Tucumán", guarnicion = 240, tablero = "ciudad", lado = 1, ciudad = true, lon = -65.21, lat = -26.82, voluntarios = 100, jefe = "Belgrano",
 		texto = "Acá se declaró la independencia en julio. Belgrano rehace el Ejército del Norte en la Ciudadela."},
-	"humahuaca": {nombre = "Humahuaca", lado = -1, ciudad = false, lon = -65.35, lat = -23.21, zona = "frontera", voluntarios = 15,
+	"humahuaca": {nombre = "Humahuaca", guarnicion = 80, tablero = "quebrada", lado = -1, ciudad = false, lon = -65.35, lat = -23.21, voluntarios = 15,
 		texto = "El último pueblo grande antes del Alto Perú. Las avanzadas realistas de Tupiza andan cerca."},
-	"tilcara": {nombre = "Tilcara", lado = -1, ciudad = false, lon = -65.39, lat = -23.58, zona = "cercana", voluntarios = 15,
+	"tilcara": {nombre = "Tilcara", guarnicion = 60, tablero = "quebrada", lado = -1, ciudad = false, lon = -65.39, lat = -23.58, voluntarios = 15,
 		texto = "Un pueblo de la Quebrada, entre cerros de colores. El camino pasa angosto junto al río."},
-	"ledesma": {nombre = "Ledesma", lado = 1, ciudad = false, lon = -64.79, lat = -23.83, zona = "cercana", voluntarios = 15,
+	"ledesma": {nombre = "Ledesma", guarnicion = 60, tablero = "monte", lado = 1, ciudad = false, lon = -64.79, lat = -23.83, voluntarios = 15,
 		texto = "Un viejo fuerte y una hacienda de caña, al borde de las yungas."},
-	"metan": {nombre = "Metán", lado = 1, ciudad = false, lon = -64.97, lat = -25.50, zona = "retaguardia", voluntarios = 15,
+	"metan": {nombre = "Metán", guarnicion = 60, tablero = "valle", lado = 1, ciudad = false, lon = -64.97, lat = -25.50, voluntarios = 15,
 		texto = "Posta de carretas en el camino real, a mitad de viaje entre Salta y Tucumán."},
+	"tupiza": {nombre = "Tupiza", guarnicion = 170, tablero = "quebrada", realista = true, lado = -1, ciudad = true, lon = -65.72, lat = -21.44, voluntarios = 40,
+		texto = "Entre cerros colorados, el cuartel desde donde los realistas bajan a la Quebrada."},
+	"tarija": {nombre = "Tarija", guarnicion = 150, tablero = "valle", realista = true, lado = 1, ciudad = true, lon = -64.73, lat = -21.53, voluntarios = 40,
+		texto = "Un valle templado de viñas y montoneros. Sus paisanos pelean por la patria desde el primer día."},
+	"potosi": {nombre = "Potosí", guarnicion = 260, tablero = "capital", realista = true, capital = true, lado = -1, ciudad = true, lon = -65.75, lat = -19.58, voluntarios = 60,
+		texto = "La Villa Imperial, al pie del Cerro Rico. Con su plata el rey paga la guerra."},
 }
 ## De dónde a dónde, días, terreno de las peleas y por dónde pasa (longitud y latitud).
 const CAMINOS := [
@@ -35,6 +42,10 @@ const CAMINOS := [
 	{a = "humahuaca", b = "oran", dias = 4, terreno = "quebrada", por = [Vector2(-65.17, -23.16), Vector2(-65.00, -23.22), Vector2(-64.82, -23.10), Vector2(-64.60, -23.17)]},
 	{a = "salta", b = "metan", dias = 3, terreno = "lomas", por = [Vector2(-65.22, -24.80), Vector2(-65.05, -24.94), Vector2(-65.03, -25.18), Vector2(-64.93, -25.34)]},
 	{a = "metan", b = "tucuman", dias = 3, terreno = "llano", por = [Vector2(-64.94, -25.80), Vector2(-65.02, -26.15), Vector2(-65.12, -26.48)]},
+	{a = "humahuaca", b = "tupiza", dias = 4, terreno = "quebrada", por = [Vector2(-65.42, -22.90), Vector2(-65.58, -22.45), Vector2(-65.60, -22.05), Vector2(-65.68, -21.72)]},
+	{a = "oran", b = "tarija", dias = 4, terreno = "monte", por = [Vector2(-64.36, -22.75), Vector2(-64.48, -22.35), Vector2(-64.66, -21.95)]},
+	{a = "tupiza", b = "tarija", dias = 3, terreno = "quebrada", por = [Vector2(-65.40, -21.38), Vector2(-65.05, -21.52)]},
+	{a = "tupiza", b = "potosi", dias = 5, terreno = "quebrada", por = [Vector2(-65.76, -20.95), Vector2(-65.62, -20.45), Vector2(-65.73, -19.98)]},
 ]
 const INICIO := "jujuy"
 const PLATA := 20
@@ -75,6 +86,9 @@ const SOLO_CERCA := ["dispersos", "saqueadores"]  # no aparecen en la retaguardi
 const PESOS_FRONTERA := {"ejercito": 1.5, "emboscada": 1.0}  # se suman en la frontera cuando ya hay jefe
 ## Cuántos son: entre de y a por cada hombre propio en pie, con piso y tope. crece: lo que sube el tope con cada ascenso.
 const RIVALES := {
+	"sitio": {de = 1.0, a = 1.0, tope = 400, nombre = "Columna realista", paga = 3},
+	"defensa": {de = 1.0, a = 1.0, tope = 400, nombre = "Columna realista", paga = 3},
+	"asalto": {de = 1.0, a = 1.0, tope = 400, nombre = "Guarnición realista", paga = 3},
 	"bandidos": {de = .45, a = .8, tope = 40, fichas = ["I", "F", "I"], nombre = "Bandidos", huye = .5},
 	"dispersos": {de = .45, a = .8, tope = 40, fichas = ["F", "I", "F"], nombre = "Realistas dispersos", moral = 0},
 	"saqueadores": {de = .7, a = 1.1, tope = 60, fichas = ["I", "F", "C"], nombre = "Saqueadores realistas"},
@@ -93,7 +107,6 @@ const EXPEDICIONES := {
 	"alrededores": {nombre = "Los alrededores", chance = .1, pesos = {"bandidos": 3.0, "dispersos": 2.0, "saqueadores": 1.5, "voluntarios": 1.0}},
 	"territorio": {nombre = "Territorio realista", chance = .15, pesos = {"patrulla": 3.0, "caravana": 2.0, "campamento": 1.5, "emboscada": 1.5, "ejercito": 1.0}},
 }
-const TERRITORIO := {"humahuaca": "quebrada", "oran": "monte"}  # terreno del otro lado de la frontera
 const CADA := 10  # días sin novedad hasta preguntar si se sigue
 const VUELTA := 2
 const HASTA_LA_BASE := 5  # días hasta la base del general después de una derrota
@@ -103,6 +116,43 @@ const ENCUENTRAN := .25  # chance de que descubran a la tropa escondida
 ## Partidas que se sabe que andan en los caminos: si pasás por ahí, te las cruzás.
 const PARTIDAS := 3
 const NUEVA_PARTIDA := .2  # por día
+
+## La guerra por las ciudades. Empieza cuando ya hay jefe: cada tanto una columna sitia una ciudad patriota.
+const PRIMER_SITIO := 40  # días desde que firmás por primera vez
+const ENTRE_SITIOS := [60, 90]
+const REINTENTA := 15  # si ninguna ciudad les conviene, refuerzan y vuelven a mirar
+const PLAZO_SITIO := 10  # días hasta el asalto
+const COLUMNA_REALISTA := {de = 110, a = 160, crece = 30, tope = 320}
+## Si nadie la ayuda, chance de que caiga según cuántos realistas haya por defensor.
+const CAE := [[1.0, .2], [1.25, .35], [1.5, .5], [2.0, .6], [99.0, .7]]
+## Cuántos lugares patriotas llegan a ocupar antes de frenar para no quedar estirados, según la dificultad.
+const AVANZAN := {"facil": 2, "normal": 4, "dificil": 99}
+const RECUPERAN := 1 / 80.0  # chance por día de que los gauchos recuperen solos un lugar ocupado
+const CRECE := {0: 2, 1: 5}  # hombres por día que recupera una guarnición, patriota y realista
+const RECIEN_TOMADA := 60
+const PREMIO_CIUDAD := 500
+const PREMIO_CAPITAL := 1000
+## En qué se puede gastar para defender una ciudad propia.
+const DEFENSAS := {
+	"barricada": {nombre = "Barricadas", costo = 60, tope = Reglas.BARRICADAS_MAX},
+	"canon": {nombre = "Cañón de plaza", costo = 250, tope = 1},
+	"viveres": {nombre = "Víveres", costo = 80, tope = 1},
+	"milicia": {nombre = "10 milicianos", costo = 40, tope = 99},
+}
+const ARTILLEROS_PLAZA := 10
+const EN_LINEA := 150  # vecinos que salen a pelear con el jugador; los demás cuidan las casas
+const VIVERES_DIAS := 5  # cuánto más resiste el sitio con víveres
+const MILICIA_MAX := 2.0  # hasta cuántas veces la guarnición original
+## Cuando el que sitia es el jugador.
+const TANDA := 5  # días
+const RACION := 5  # hombres que comen con un peso por día
+const HAMBRE := .1  # parte de la guarnición que se pierde por tanda
+const BOMBARDEO := .06  # y la que suman los cañones, que además voltean una barricada
+const SOCORRO_REALISTA := .2  # chance por tanda de que llegue una columna a romper el sitio
+const QUIEBRA := 10  # días de sitio para que tengan la moral baja y se los pueda intimar
+const SE_RINDEN := .6
+const ESPIAS := 60
+const ERROR_ESPIAS := .25
 
 const MESES := ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
@@ -123,9 +173,9 @@ static func nueva(nivel: String) -> void:
 		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA}, {tipo = "F", hombres = FUERZA}],
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
 		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
+		ciudades = {}, sitio = {}, ataque = 0, noticias = [], espiado = -99, perdida = false, columna = 0,
 	}
-	for k: String in LUGARES:
-		e.voluntarios[k] = LUGARES[k].voluntarios
+	_fundar(e)
 	# Las dos primeras quedan a un paso de Jujuy, para que haya pelea desde el comienzo
 	e.partidas.append({camino = 3, clase = "bandidos", k = .5})
 	e.partidas.append({camino = 1, clase = "dispersos", k = .6})
@@ -193,7 +243,20 @@ static func _leer(n: int) -> Dictionary:
 	if not d.has("contrato"):
 		# De antes de los contratos: el que ya tenía jefe empieza el primero ahora
 		d.merge({contrato = _contrato(d.jefe, d.dia) if d.jefe else {}, cumplidos = 0, vencido = false, carta = ""})
+	if not d.has("ciudades"):
+		# De antes de los asedios
+		d.merge({ciudades = {}, sitio = {}, ataque = d.dia + PRIMER_SITIO, noticias = [], espiado = -99, perdida = false, columna = 0})
+		_fundar(d)
 	return d
+
+
+## Los lugares que la partida todavía no conoce, con su bando y su guarnición.
+static func _fundar(d: Dictionary) -> void:
+	for k: String in LUGARES:
+		if not d.voluntarios.has(k):
+			d.voluntarios[k] = LUGARES[k].voluntarios
+		if not d.ciudades.has(k):
+			d.ciudades[k] = {bando = int(LUGARES[k].has("realista")), guarnicion = LUGARES[k].guarnicion, barricada = 1 if LUGARES[k].has("realista") else 0, canon = 0, viveres = 0}
 
 
 # --- Cuentas ---
@@ -243,8 +306,8 @@ static func cansancio() -> int:
 	return 1 if e.peleas >= CANSADA[0] or e.sin_descanso >= CANSADA[1] else 0
 
 
-## Caminos que salen de un lugar: [[índice, destino], ...]
-static func salidas(l: String) -> Array:
+## Todos los caminos que salen de un lugar: [[índice, destino], ...]
+static func caminos_de(l: String) -> Array:
 	var r := []
 	for i in CAMINOS.size():
 		if CAMINOS[i].a == l:
@@ -252,6 +315,16 @@ static func salidas(l: String) -> Array:
 		elif CAMINOS[i].b == l:
 			r.append([i, CAMINOS[i].a])
 	return r
+
+
+## Los que llevan a un lugar patriota.
+static func salidas(l: String) -> Array:
+	return caminos_de(l).filter(func(s): return propia(s[1]))
+
+
+## Los que llevan a una ciudad realista, que se puede conquistar.
+static func frentes(l: String) -> Array:
+	return caminos_de(l).filter(func(s): return not propia(s[1]))
 
 
 static func partida_en(camino: int) -> Dictionary:
@@ -263,8 +336,8 @@ static func partida_en(camino: int) -> Dictionary:
 
 ## La zona más peligrosa de las dos puntas.
 static func zona_de(camino: int) -> String:
-	var a: String = LUGARES[CAMINOS[camino].a].zona
-	var b: String = LUGARES[CAMINOS[camino].b].zona
+	var a := zona(CAMINOS[camino].a)
+	var b := zona(CAMINOS[camino].b)
 	return a if EVENTO[a] >= EVENTO[b] else b
 
 
@@ -300,6 +373,9 @@ static func pasar(dias: int, descansando := false) -> int:
 			e.carta = "vencido"
 		if e.partidas.size() < PARTIDAS and dado.randf() < NUEVA_PARTIDA:
 			_nueva_partida()
+		_guerra()
+		if asalto_hoy():
+			break
 	return se_van
 
 
@@ -323,7 +399,9 @@ static func _la_mayor() -> Dictionary:
 
 
 static func _nueva_partida() -> void:
-	var libres := range(CAMINOS.size()).filter(func(i: int): return partida_en(i).is_empty() and i != viaje.get("camino", -1))
+	var libres := range(CAMINOS.size()).filter(func(i: int): return propia(CAMINOS[i].a) and propia(CAMINOS[i].b) and partida_en(i).is_empty() and i != viaje.get("camino", -1))
+	if libres.is_empty():
+		return
 	var c: int = libres[dado.randi() % libres.size()]
 	var clase := "bandidos"
 	if zona_de(c) != "retaguardia" and dado.randf() < .5:
@@ -335,9 +413,11 @@ static func _nueva_partida() -> void:
 # --- En el pueblo ---
 
 static func descansar() -> void:
+	var antes: int = e.dia
 	pasar(DESCANSO, true)
-	e.peleas = 0.0
-	e.sin_descanso = 0
+	if e.dia - antes >= DESCANSO:  # un asalto puede cortar el descanso
+		e.peleas = 0.0
+		e.sin_descanso = 0
 
 
 ## Por qué no se pueden sumar n hombres a la ficha i, o "" si se puede.
@@ -492,7 +572,10 @@ static func pagar_rescate() -> void:
 
 
 static func mal_tiempo() -> void:
-	viaje.dias += 1
+	if e.expedicion.get("zona") == "conquista":
+		pasar(1)
+	else:
+		viaje.dias += 1
 
 
 ## Suma hombres a la infantería, sin pasarse del tope. Devuelve cuántos entraron.
@@ -522,8 +605,9 @@ static func _con_lugar(tipos: Array) -> Dictionary:
 
 ## Termina el viaje en su destino, o donde empezó. Devuelve los que desertaron en el camino.
 static func llegar(donde := "") -> int:
+	e.expedicion.erase("objetivo")
 	var se_van := pasar(viaje.dias)
-	e.lugar = donde if donde else viaje.hasta
+	e.lugar = refugio(donde if donde else viaje.hasta)
 	viaje = {}
 	e.expedicion = {}
 	_reincorporar()
@@ -542,7 +626,9 @@ static func _reincorporar() -> void:
 
 ## Las zonas a las que se puede salir desde acá.
 static func zonas_de_expedicion() -> Array:
-	match LUGARES[e.lugar].zona:
+	if not sitio_en(e.lugar).is_empty():
+		return []
+	match zona(e.lugar):
 		"frontera": return ["alrededores", "territorio"]
 		"cercana": return ["alrededores"]
 	return []
@@ -572,18 +658,22 @@ static func _buscados() -> bool:
 static func avanzar() -> Dictionary:
 	var x: Dictionary = e.expedicion
 	var r := {dias = 0, desertores = 0, desgaste = false}
+	if x.zona == "territorio":
+		e.espiado = e.dia
 	viaje = {}
 	while r.dias < CADA:
 		r.desertores += pasar(1)
 		r.dias += 1
 		x.dias += 1
+		if e.noticias:
+			break  # llega un chasqui: hay que decidir si se vuelve
 		if dado.randf() < _chance():
 			var bolsa: Dictionary = EXPEDICIONES[x.zona].pesos.duplicate()
 			if _buscados():
 				bolsa.ejercito *= BUSCADOS.ejercito
-			var t: String = TERRITORIO[e.lugar] if x.zona == "territorio" else ""
+			var t: String = terreno_realista(e.lugar) if x.zona == "territorio" else ""
 			if t == "":
-				var l := salidas(e.lugar)
+				var l := caminos_de(e.lugar)
 				t = CAMINOS[l[dado.randi() % l.size()][0]].terreno
 			viaje = {desde = e.lugar, hasta = e.lugar, dias = VUELTA, terreno = t, evento = _sortear_evento(bolsa)}
 			break
@@ -594,9 +684,16 @@ static func avanzar() -> Dictionary:
 	return r
 
 
+## De la expedición se vuelve en dos días; de una conquista, en lo que lleva el camino hecho.
+static func dias_de_vuelta() -> int:
+	if e.expedicion.zona != "conquista":
+		return VUELTA
+	return CAMINOS[e.expedicion.camino].dias if e.expedicion.llego else VUELTA
+
+
 ## Termina la expedición. Devuelve los que desertaron en la vuelta.
 static func volver() -> int:
-	viaje = {desde = e.lugar, hasta = e.lugar, dias = VUELTA, evento = {}}
+	viaje = {desde = e.lugar, hasta = e.lugar, dias = dias_de_vuelta(), evento = {}}
 	return llegar()
 
 
@@ -616,7 +713,404 @@ static func puede_escapar() -> bool:
 
 
 static func paga(ev: Dictionary) -> int:
-	return RIVALES[ev.clase].get("paga", PAGA) * ev.hombres
+	return RIVALES[ev.clase].get("paga", PAGA) * ev.hombres + (premio(e.expedicion.objetivo) if ev.clase == "asalto" else 0)
+
+
+# --- La guerra por las ciudades ---
+
+static func propia(l: String) -> bool:
+	return e.ciudades[l].bando == 0
+
+
+## Los realistas de más al norte siguen ahí aunque Potosí sea patriota.
+static func _es_frente(l: String) -> bool:
+	return LUGARES[l].has("capital") or not frentes(l).is_empty()
+
+
+## Tramos hasta los realistas más cercanos.
+static func lejania(l: String) -> int:
+	if not propia(l):
+		return 0
+	var vistos := {l: 1}
+	var cola := [l]
+	while cola:
+		var c: String = cola.pop_front()
+		if _es_frente(c):
+			return vistos[c]
+		for s: Array in salidas(c):
+			if not vistos.has(s[1]):
+				vistos[s[1]] = vistos[c] + 1
+				cola.append(s[1])
+	return 99
+
+
+## frontera, cercana o retaguardia, según qué tan cerca están los realistas. Cambia cuando cambia de manos una ciudad.
+static func zona(l: String) -> String:
+	var n := lejania(l)
+	return "frontera" if n <= 1 else ("cercana" if n <= 4 else "retaguardia")
+
+
+static func terreno_realista(l: String) -> String:
+	var f := frentes(l)
+	return CAMINOS[f[0][0]].terreno if f else "quebrada"
+
+
+## El lugar patriota más cercano a l, que puede ser l. Sin ninguno, l.
+static func refugio(l: String, sirve := func(_k: String): return true) -> String:
+	var vistos := {l: true}
+	var cola := [l]
+	while cola:
+		var c: String = cola.pop_front()
+		if propia(c) and sirve.call(c):
+			return c
+		for s: Array in caminos_de(c):
+			if not vistos.has(s[1]):
+				vistos[s[1]] = true
+				cola.append(s[1])
+	return l
+
+
+## Dónde está cada general: en su base o, si cayó, en la ciudad patriota más cercana que no sea la base del otro.
+static func sede(general: String) -> String:
+	for k: String in LUGARES:
+		if LUGARES[k].get("jefe", "") == general:
+			if propia(k):
+				return k
+			for sirve: Callable in [func(q: String): return LUGARES[q].ciudad and not LUGARES[q].has("jefe"), func(q: String): return not LUGARES[q].has("jefe")]:
+				var r := refugio(k, sirve)
+				if propia(r):
+					return r
+			return refugio(k)
+	return e.lugar
+
+
+static func general_en(l: String) -> String:
+	if LUGARES[l].has("jefe") and propia(l):
+		return LUGARES[l].jefe
+	for k: String in LUGARES:
+		if LUGARES[k].has("jefe") and sede(LUGARES[k].jefe) == l and propia(l):
+			return LUGARES[k].jefe
+	return ""
+
+
+static func premio(l: String) -> int:
+	return PREMIO_CAPITAL if LUGARES[l].has("capital") else PREMIO_CIUDAD
+
+
+## El sitio de ese lugar, o vacío.
+static func sitio_en(l: String) -> Dictionary:
+	return e.sitio if e.sitio and e.sitio.lugar == l else {}
+
+
+static func faltan() -> int:
+	return maxi(0, e.sitio.vence - e.dia)
+
+
+## El jugador está adentro de ese lugar, no de viaje ni de expedición.
+static func adentro(l: String) -> bool:
+	return e.lugar == l and viaje.is_empty() and e.expedicion.is_empty()
+
+
+## Hoy asaltan la ciudad donde está el jugador: hay que pelear antes de seguir.
+static func asalto_hoy() -> bool:
+	return not e.sitio.is_empty() and e.dia >= e.sitio.vence and adentro(e.sitio.lugar)
+
+
+## Cuánto vale la defensa sin contar al jugador.
+static func defensores(l: String) -> int:
+	var c: Dictionary = e.ciudades[l]
+	return c.guarnicion + (30 if c.canon else 0) + 10 * c.barricada
+
+
+## Lo que pasa cada día en la guerra.
+static func _guerra() -> void:
+	for k: String in LUGARES:
+		var c: Dictionary = e.ciudades[k]
+		var base_: int = 100 if c.has("tomada") else LUGARES[k].guarnicion
+		if c.guarnicion < base_ and sitio_en(k).is_empty() and e.expedicion.get("objetivo") != k:
+			c.guarnicion = mini(base_, c.guarnicion + CRECE[c.bando])
+	if e.grado == 0 or e.perdida:
+		return
+	for k: String in ocupados():
+		if e.expedicion.get("objetivo") != k and salidas(k) and dado.randf() < RECUPERAN:
+			_tomar(k)
+			e.noticias.append({clase = "recuperada", lugar = k})
+	if e.sitio:
+		if e.dia >= e.sitio.vence and not adentro(e.sitio.lugar):
+			_resolver_solo()
+	elif e.dia >= e.ataque:
+		_empezar_sitio()
+
+
+## Los lugares que empezaron patriotas y ahora son realistas.
+static func ocupados() -> Array:
+	return LUGARES.keys().filter(func(k: String): return not propia(k) and not LUGARES[k].has("realista"))
+
+
+## Elige a quién sitiar: un lugar patriota pegado a los realistas donde los superen, más probable cuanto más flojo.
+static func _empezar_sitio() -> void:
+	var c := COLUMNA_REALISTA
+	var n: int = mini(c.tope, dado.randi_range(c.de, c.a) + c.crece * maxi(0, e.grado - 1) + e.columna)
+	var bolsa := {}
+	var total := 0.0
+	for k: String in LUGARES:
+		if propia(k) and _es_frente(k):
+			var ventaja := n / float(maxi(1, defensores(k) + (en_pie() if adentro(k) else 0))) - 1
+			if ventaja > 0:
+				bolsa[k] = ventaja
+				total += ventaja
+	if ocupados().size() >= AVANZAN[e.nivel]:
+		e.ataque = e.dia + REINTENTA
+		return
+	if bolsa.is_empty():
+		e.columna += 20
+		e.ataque = e.dia + REINTENTA
+		return
+	var x := dado.randf() * total
+	var cual := ""
+	for k: String in bolsa:
+		cual = k
+		x -= bolsa[k]
+		if x < 0:
+			break
+	e.columna = 0
+	e.sitio = {lugar = cual, hombres = n, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres)}
+	e.noticias.append({clase = "sitio", lugar = cual})
+
+
+static func _levantar_sitio() -> void:
+	e.ciudades[e.sitio.lugar].viveres = 0
+	e.sitio = {}
+	e.ataque = e.dia + dado.randi_range(ENTRE_SITIOS[0], ENTRE_SITIOS[1])
+
+
+static func chance_de_caer() -> float:
+	var r: float = e.sitio.hombres / float(maxi(1, defensores(e.sitio.lugar)))
+	for x: Array in CAE:
+		if r <= x[0]:
+			return x[1]
+	return .9
+
+
+## El asalto a una ciudad donde el jugador no está.
+static func _resolver_solo() -> void:
+	var l: String = e.sitio.lugar
+	var n: int = e.sitio.hombres
+	if dado.randf() < chance_de_caer():
+		_cae(l, roundi(n * .75))
+	else:
+		e.ciudades[l].guarnicion = maxi(10, roundi(e.ciudades[l].guarnicion * .6))
+		e.ciudades[l].barricada = 0
+		_levantar_sitio()
+		e.noticias.append({clase = "resistio", lugar = l})
+
+
+## Una ciudad patriota pasa a manos realistas.
+static func _cae(l: String, quedan_: int) -> void:
+	if not sitio_en(l).is_empty():
+		_levantar_sitio()
+	e.ciudades[l] = {bando = 1, guarnicion = clampi(quedan_, 40, 200), barricada = 1, canon = 0, viveres = 0}
+	if not LUGARES[l].has("realista"):
+		e.ciudades[l].tomada = true
+	e.partidas = e.partidas.filter(func(p): return CAMINOS[p.camino].a != l and CAMINOS[p.camino].b != l)
+	e.noticias.append({clase = "cayo", lugar = l})
+	# Sin ninguna base patriota se termina la campaña
+	e.perdida = not LUGARES.keys().any(func(k: String): return LUGARES[k].has("jefe") and propia(k))
+
+
+## Una ciudad realista pasa a manos patriotas.
+static func _tomar(l: String) -> void:
+	e.ciudades[l] = {bando = 0, guarnicion = RECIEN_TOMADA, barricada = 0, canon = 0, viveres = 0}
+	if LUGARES[l].has("realista"):
+		e.ciudades[l].tomada = true
+	e.voluntarios[l] = LUGARES[l].voluntarios
+	e.repone.erase(l)
+	e.partidas = e.partidas.filter(func(p): return CAMINOS[p.camino].a != l and CAMINOS[p.camino].b != l)
+	if LUGARES[l].has("capital"):
+		e.noticias.append({clase = "potosi", lugar = l})
+
+
+## La primera noticia que falta mostrar, o vacío. Se lee una sola vez.
+static func leer_noticia() -> Dictionary:
+	if e.noticias.is_empty():
+		return {}
+	var n: Dictionary = e.noticias.pop_front()
+	guardar()
+	return n
+
+
+# --- Defender una ciudad ---
+
+static func traba_defensa(que: String) -> String:
+	var c: Dictionary = e.ciudades[e.lugar]
+	if que == "milicia":
+		if c.guarnicion + 10 > LUGARES[e.lugar].guarnicion * MILICIA_MAX:
+			return "No quedan vecinos para armar"
+	elif c[que] >= DEFENSAS[que].tope:
+		return "Ya está hecho"
+	if que == "viveres" and sitio_en(e.lugar):
+		return "Con la ciudad sitiada no entra nada"
+	return "" if e.plata >= DEFENSAS[que].costo else "No te alcanza la plata"
+
+
+static func defender(que: String) -> void:
+	if traba_defensa(que) == "":
+		e.plata -= DEFENSAS[que].costo
+		if que == "milicia":
+			e.ciudades[e.lugar].guarnicion += 10
+		else:
+			e.ciudades[e.lugar][que] += 1
+
+
+## Espera adentro hasta el día del asalto.
+static func esperar_asalto() -> void:
+	if sitio_en(e.lugar):
+		if faltan() >= DESCANSO:
+			e.peleas = 0.0
+			e.sin_descanso = 0
+		pasar(faltan(), true)
+
+
+static func traba_salida() -> String:
+	return "La tropa ya salió hoy" if e.sitio.get("salio", -1) == e.dia else ""
+
+
+## Deja listo el asalto a la ciudad donde está el jugador, o la salida para romper el cerco.
+static func enfrentar_sitio(clase: String) -> void:
+	var l: String = e.sitio.lugar
+	var t: String = CAMINOS[caminos_de(l)[0][0]].terreno
+	if viaje.is_empty():
+		viaje = {desde = l, hasta = l, dias = 0, terreno = t}
+		if clase == "sitio":
+			e.sitio.salio = e.dia
+	viaje.evento = {clase = clase, k = 1.0, hombres = e.sitio.hombres}
+
+
+## Los días del camino pasan antes de llegar a una ciudad sitiada. Devuelve los desertores.
+static func acercarse() -> int:
+	var se_van := pasar(viaje.dias)
+	viaje.vuelta = viaje.dias
+	viaje.dias = 0
+	return se_van
+
+
+# --- Conquistar una ciudad ---
+
+static func traba_conquista() -> String:
+	if e.grado == 0:
+		return "Recién con un general"
+	return "Con la ciudad sitiada no se puede salir" if sitio_en(e.lugar) else ""
+
+
+## La marcha es una expedición con destino: los heridos se reincorporan al terminar.
+static func salir_conquista(camino: int) -> void:
+	var c: Dictionary = CAMINOS[camino]
+	var l: String = c.b if c.a == e.lugar else c.a
+	e.expedicion = {zona = "conquista", dias = 0, avisado = true, camino = camino, objetivo = l, sitiando = 0, intimada = false, espias = false, error = dado.randf_range(-1, 1), llego = false}
+	viaje = {desde = e.lugar, hasta = e.lugar, dias = c.dias, terreno = c.terreno, evento = {}}
+	if dado.randf() < EVENTO.frontera:
+		viaje.evento = _sortear_evento({"patrulla": 2.0, "emboscada": 1.5, "caravana": 1.0, "mal_tiempo": 1.5, "voluntarios": 1.0, "ejercito": .7})
+
+
+## Termina la marcha: a las puertas de la ciudad. Devuelve los desertores.
+static func plantarse() -> int:
+	var x: Dictionary = e.expedicion
+	var se_van := 0
+	if not x.llego:
+		x.llego = true
+		se_van = pasar(CAMINOS[x.camino].dias)
+		x.dias += CAMINOS[x.camino].dias
+	_frente_a_la_ciudad()
+	if x.has("socorro"):
+		viaje.evento = x.socorro
+	guardar()
+	return se_van
+
+
+static func _frente_a_la_ciudad() -> void:
+	var x: Dictionary = e.expedicion
+	viaje = {desde = e.lugar, hasta = e.lugar, dias = CAMINOS[x.camino].dias, terreno = CAMINOS[x.camino].terreno, evento = {}}
+
+
+## Lo que se sabe de la guarnición: [mínimo, máximo].
+static func informe(l: String) -> Array:
+	var n: int = e.ciudades[l].guarnicion
+	var x: Dictionary = e.expedicion
+	if x.get("espias", false) or x.get("sitiando", 0) > 0:
+		return [n, n]
+	var error: float = ERROR_ESPIAS * (.5 if e.dia - e.espiado <= 30 else 1.0)
+	return [floori(n * (1 - error) / 10) * 10, ceili(n * (1 + error) / 10) * 10]
+
+
+static func pagar_espias() -> void:
+	if e.plata >= ESPIAS:
+		e.plata -= ESPIAS
+		e.expedicion.espias = true
+
+
+static func costo_tanda() -> int:
+	return ceili(hombres() / float(RACION)) * TANDA
+
+
+## Unos días de sitio: la ciudad pasa hambre y la tropa come. Devuelve {bajas, barricada, desertores}.
+## Si llega una columna a socorrerla, queda en viaje.evento.
+static func sitiar() -> Dictionary:
+	var x: Dictionary = e.expedicion
+	var c: Dictionary = e.ciudades[x.objetivo]
+	var r := {bajas = 0, barricada = false, desertores = 0}
+	if e.plata < costo_tanda():
+		return r
+	e.plata -= costo_tanda()
+	r.desertores = pasar(TANDA)
+	x.dias += TANDA
+	x.sitiando += TANDA
+	var con_canones: bool = e.ejercito.any(func(f): return f.tipo == "A" and f.hombres > 0)
+	r.bajas = mini(c.guarnicion - 20, roundi(c.guarnicion * (HAMBRE + (BOMBARDEO if con_canones else 0.0)))) if c.guarnicion > 20 else 0
+	c.guarnicion -= r.bajas
+	if con_canones and c.barricada > 0:
+		c.barricada -= 1
+		r.barricada = true
+	_frente_a_la_ciudad()
+	if dado.randf() < SOCORRO_REALISTA:
+		viaje.evento = {clase = "ejercito", k = dado.randf_range(.7, 1.0), avistado = true, socorro = true}
+		viaje.evento.hombres = cuantos(viaje.evento)
+		x.socorro = viaje.evento  # sigue viniendo aunque se corte y se cargue la partida
+	guardar()
+	return r
+
+
+static func traba_intimar() -> String:
+	var x: Dictionary = e.expedicion
+	if x.sitiando < QUIEBRA:
+		return "Recién a los %d días de sitio" % QUIEBRA
+	if en_pie() < e.ciudades[x.objetivo].guarnicion * 2:
+		return "Hace falta tener el doble de hombres"
+	return "Ya dijeron que no" if x.intimada else ""
+
+
+## Les pide la rendición. Si aceptan, la ciudad se toma sin pelear.
+static func intimar() -> bool:
+	if traba_intimar() != "":
+		return false
+	e.expedicion.intimada = true
+	if dado.randf() >= SE_RINDEN:
+		guardar()
+		return false
+	var l: String = e.expedicion.objetivo
+	e.plata += premio(l)
+	e.victorias += 1
+	var t := "La guarnición entrega las armas y sale con sus banderas. [b]%s es patriota[/b] y no perdiste a nadie.\n\nLa junta te da [b]%d pesos[/b]." % [LUGARES[l].nombre, premio(l)]
+	if e.contrato:
+		t += "\n\n" + _sumar_victoria()
+	_tomar(l)
+	viaje = {desde = l, hasta = l, dias = 0, evento = {}}
+	llegar(l)
+	novedad = {titulo = "%s se rindió" % LUGARES[l].nombre, texto = t}
+	return true
+
+
+static func asaltar() -> void:
+	viaje.evento = {clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion}
 
 
 # --- Pelear ---
@@ -667,13 +1161,41 @@ static func preparar_pelea(esperar := false) -> void:
 	var rivales := fichas_rivales(ev.clase, ev.hombres)
 	var grande: bool = propias.size() + rivales.size() > 10 or ev.hombres >= GRANDE
 	var emboscada: bool = ev.clase == "emboscada" and not ev.descubierta
+	var ciudad := ""
+	if ev.clase == "defensa":
+		ciudad = e.sitio.lugar
+		propias.append_array(_guarnicion_en_fichas(ciudad))
+	elif ev.clase == "asalto":
+		ciudad = e.expedicion.objetivo
+	var moral: int = r.get("moral", 1)
+	if ev.clase == "asalto" and e.expedicion.sitiando >= QUIEBRA:
+		moral = 0
 	pelea = {
-		clase = ev.clase, titulo = "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
-		campo = _sortear_campo(viaje.terreno, grande), nivel = e.nivel, cansados = cansancio() > 0,
-		propias = propias, rivales = rivales, indices = indices, moral = r.get("moral", 1), huye = r.get("huye", Reglas.HUYE),
-		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = AGUANTE if esperar else 0,
+		clase = ev.clase, titulo = {"defensa": "Defensa de %s", "asalto": "Asalto a %s"}[ev.clase] % LUGARES[ciudad].nombre if ciudad else "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
+		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, grande), nivel = e.nivel, cansados = cansancio() > 0,
+		propias = propias, rivales = rivales, indices = indices, moral = moral, huye = r.get("huye", Reglas.HUYE),
+		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
 		estilo = "lanzado" if esperar or emboscada else "equilibrado",
 	}
+
+
+## Los vecinos que pelean al lado del jugador: hasta 50 por unidad, y los artilleros del cañón de plaza.
+static func _guarnicion_en_fichas(l: String) -> Array:
+	var c: Dictionary = e.ciudades[l]
+	var n: int = mini(c.guarnicion, EN_LINEA)
+	var r := []
+	var cuantas_ := clampi(ceili(n / 40.0), 1, 3)
+	for i in cuantas_:
+		r.append({tipo = "F" if i == 1 else "I", hombres = n / cuantas_ + int(i < n % cuantas_), milicia = true})
+	r = r.filter(func(f): return f.hombres > 0)
+	if c.canon:
+		r.append({tipo = "A", hombres = ARTILLEROS_PLAZA, milicia = true, plaza = true})
+	return r
+
+
+static func _campo_ciudad(l: String) -> Dictionary:
+	return {ciudad = LUGARES[l].tablero, defiende = e.ciudades[l].bando, barricadas = e.ciudades[l].barricada, plus = 2 if LUGARES[l].has("capital") else 1,
+		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]}
 
 
 ## Un campo distinto de los dos últimos de ese terreno, a veces en espejo y a cualquier hora del día.
@@ -694,10 +1216,14 @@ static func preparar_prologo(nivel: String) -> void:
 
 
 ## como: gana, pierde o retirada. filas: por cada ficha propia que peleó, en orden, {pie, huidos, caidos}.
-## aguanto: ganó por resistir en posición, así que hay menos botín.
-static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
+## aguanto: ganó por resistir en posición, así que hay menos botín. quedan_rival: con cuántos sigue el rival, contando
+## a los que huyeron y a los heridos; -1 si no se sabe.
+static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_rival := -1) -> void:
 	var ev: Dictionary = viaje.evento
-	var sigue: bool = not e.expedicion.is_empty() and como == "gana"
+	var ciudad: String = {"defensa": e.sitio.get("lugar", ""), "sitio": e.sitio.get("lugar", ""), "asalto": e.expedicion.get("objetivo", "")}.get(ev.clase, "")
+	if quedan_rival < 0:
+		quedan_rival = ev.hombres
+	var sigue: bool = not e.expedicion.is_empty() and como == "gana" and ciudad == ""
 	var antes := hombres()
 	var peleaban := en_pie()
 	var parte := .5 if como == "gana" else .25
@@ -706,7 +1232,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
 	var curados := 0
 	var artilleros := 0
 	var sin_canones := false
-	for i in filas.size():
+	var milicia := 0
+	for i in range(pelea.indices.size(), filas.size()):
+		var x: Dictionary = filas[i]
+		if not pelea.propias[i].has("plaza"):
+			milicia += x.pie + x.huidos + roundi(x.caidos * parte)
+	for i in pelea.indices.size():
 		var x: Dictionary = filas[i]
 		var f: Dictionary = e.ejercito[pelea.indices[i]]
 		var vuelven := roundi(x.caidos * parte) if como == "gana" else floori(x.caidos * parte)
@@ -757,6 +1288,8 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
 			var n := sumar_gente(3)
 			if n:
 				t += " Del pueblo que defendiste se te suman [b]%d[/b] voluntarios." % n
+		if ev.clase == "asalto":
+			t += " Incluye [b]%d[/b] por tomar la ciudad." % premio(ciudad)
 		if cuenta(ev):
 			t += "\n\n" + _sumar_victoria()
 	else:
@@ -766,6 +1299,8 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
 			destino = base()
 			if destino != viaje.desde:
 				viaje.dias = HASTA_LA_BASE
+			elif viaje.has("vuelta"):
+				viaje.dias = viaje.vuelta
 	if como != "retirada" and viaje.has("camino"):
 		# Vencidos o vencedores, no se quedan esperando en el mismo camino
 		var p := partida_en(viaje.camino)
@@ -778,22 +1313,70 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
 			t += "\n\n%s te completa la tropa con [b]%d[/b] hombres de infantería." % [e.jefe, n]
 		elif n:
 			t += "\n\nTe habían quedado muy pocos: se te suman [b]%d[/b] vecinos, sin cobrar." % n
-	if sigue:
+	if ciudad:
+		destino = _cerrar_ciudad(como, ev.clase, ciudad, quedan_rival, milicia, destino)
+	e.expedicion.erase("socorro")
+	# En el camino a una ciudad sitiada: al volver al mapa se elige cómo entrar
+	var cerco := como == "gana" and ciudad == "" and viaje.has("camino") and not sitio_en(destino).is_empty()
+	if cerco:
+		var se_van := acercarse()
+		viaje.evento = {}
+		if se_van:
+			t += "\n\nLa tropa está agotada: desertaron [b]%d[/b]." % se_van
+		t += "\n\nSeguiste viaje hasta %s." % LUGARES[destino].nombre
+	elif sigue:
 		viaje = {}
 	else:
 		var en_expedicion: bool = not e.expedicion.is_empty()
 		var se_van := llegar(destino)
 		if se_van:
 			t += "\n\nLa tropa está agotada: desertaron [b]%d[/b]." % se_van
-		t += "\n\n%s %s%s." % ["Seguiste viaje hasta" if como == "gana" else "Volviste a", LUGARES[destino].nombre, " y terminó la expedición" if en_expedicion else ""]
+		if ev.clase == "asalto" and como == "gana":
+			t += "\n\n[b]%s es patriota.[/b] Quedan %d hombres de guarnición: si querés conservarla, reforzala antes de irte." % [LUGARES[ciudad].nombre, RECIEN_TOMADA]
+		elif ciudad and como == "gana":
+			t += "\n\n[b]%s está a salvo[/b] y los realistas se vuelven al norte." % LUGARES[ciudad].nombre
+		else:
+			t += "\n\n%s %s%s." % ["Seguiste viaje hasta" if como == "gana" else "Volviste a", LUGARES[e.lugar].nombre, " y terminó la expedición" if en_expedicion else ""]
 	novedad = {titulo = _titulo(como, ev, aguanto), texto = t}
 	pelea = {}
 	guardar()
 
 
+## Qué pasa con la ciudad por la que se peleó. Devuelve adónde va la tropa.
+static func _cerrar_ciudad(como: String, clase: String, l: String, quedan_rival: int, milicia: int, destino: String) -> String:
+	if clase == "asalto":
+		if como == "gana":
+			_tomar(l)
+			viaje.dias = 0
+			return l
+		e.ciudades[l].guarnicion = clampi(quedan_rival, 20, 320)
+		return destino
+	if como == "gana":
+		if clase == "defensa":
+			e.ciudades[l].guarnicion = maxi(10, milicia + maxi(0, e.ciudades[l].guarnicion - EN_LINEA))
+			e.ciudades[l].barricada = mini(e.ciudades[l].barricada, Reglas.barricadas() / 2)
+		_levantar_sitio()
+		return l
+	if clase == "defensa":
+		_cae(l, quedan_rival)
+		viaje.dias = HASTA_LA_BASE if como == "pierde" else VUELTA
+		return base() if como == "pierde" else l  # llegar() busca el refugio más cercano
+	e.sitio.hombres = maxi(40, quedan_rival)
+	if viaje.has("vuelta"):
+		if como == "retirada":
+			viaje.dias = viaje.vuelta
+		if destino == l:  # venía de afuera: no entra sin pasar por el cerco
+			return refugio(l, func(k: String): return k != l)
+	return destino
+
+
 static func _titulo(como: String, ev: Dictionary, aguanto: bool) -> String:
+	if ev.clase == "defensa" and como != "gana":
+		return "Cayó la ciudad"
 	if como == "retirada":
 		return "Te retiraste"
+	if ev.clase in ["defensa", "sitio", "asalto"] and como == "gana":
+		return {"defensa": "La ciudad resistió", "sitio": "Rompiste el cerco", "asalto": "La ciudad es tuya"}[ev.clase]
 	if aguanto:
 		return "Resististe"
 	if como == "gana":
@@ -804,10 +1387,7 @@ static func _titulo(como: String, ev: Dictionary, aguanto: bool) -> String:
 
 ## Donde está el general del jugador.
 static func base() -> String:
-	for k: String in LUGARES:
-		if LUGARES[k].get("jefe", "") == e.jefe:
-			return k
-	return e.lugar
+	return sede(e.jefe)
 
 
 ## Saca las fichas vacías y le asegura al jugador una escolta en pie.
@@ -843,7 +1423,7 @@ static func _contrato(con: String, dia: int) -> Dictionary:
 
 ## El general de acá con el que se puede firmar ahora, o "". Mientras corre un contrato no se cambia de jefe.
 static func puede_firmar() -> String:
-	return LUGARES[e.lugar].get("jefe", "") if e.contrato.is_empty() else ""
+	return general_en(e.lugar) if e.contrato.is_empty() else ""
 
 
 ## Lo que se cobra al firmar: nada si el contrato anterior venció sin cumplirse.
@@ -861,6 +1441,8 @@ static func firmar() -> void:
 	var con := puede_firmar()
 	if con == "" or (e.jefe == "" and traba_jefe()):
 		return
+	if e.grado == 0:
+		e.ataque = e.dia + PRIMER_SITIO
 	e.jefe = con
 	e.grado = maxi(e.grado, 1)
 	e.plata += adelanto()
@@ -873,9 +1455,9 @@ static func quedan() -> int:
 	return e.contrato.vence - e.dia
 
 
-## Si ganarle a este rival suma para el contrato.
+## Si ganarle a este rival suma para el contrato: las batallas grandes, y siempre los socorros, las defensas y las conquistas.
 static func cuenta(ev: Dictionary) -> bool:
-	return not e.contrato.is_empty() and ev.get("hombres", 0) >= GRANDE
+	return not e.contrato.is_empty() and (ev.get("hombres", 0) >= GRANDE or ev.clase in ["sitio", "defensa", "asalto"])
 
 
 ## Anota una victoria del contrato y, si era la última, da el premio y el ascenso. Devuelve qué decir.

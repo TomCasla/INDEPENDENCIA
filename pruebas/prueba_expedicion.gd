@@ -67,7 +67,7 @@ func cartel() -> void:
 ## Pone un evento a mano y muestra su cartel.
 func evento(ev: Dictionary) -> void:
 	var l: String = Campania.e.lugar
-	Campania.viaje = {desde = l, hasta = l, dias = 2, terreno = Campania.TERRITORIO[l], evento = ev}
+	Campania.viaje = {desde = l, hasta = l, dias = 2, terreno = Campania.terreno_realista(l), evento = ev}
 	current_scene._evento(ev)
 	await cartel()
 

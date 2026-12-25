@@ -386,6 +386,120 @@ static func rancho() -> ArrayMesh:
 			p.palo(Vector3(1.4 + i * .16, 0, .5), Vector3(1.4 + i * .16, .36, .5), .025, .02, MADERA, 4))
 
 
+const ADOBE := [Color("e9dcc0"), Color("dcc7a0"), Color("e3d2c0"), Color("d3b892")]
+const PISO_CASA := .5  # altura de la azotea, donde se para la tropa
+
+
+## Casa colonial de techo plano, del tamaño de una casilla, con un pretil bajo para tirar desde arriba.
+static func casa(v: int) -> ArrayMesh:
+	return pedir("casa%d" % v, func(p: Pieza):
+		var c: Color = ADOBE[v % 4]
+		var h := PISO_CASA
+		p.caja(.96, h, .96, c, Vector3(0, h / 2, 0))
+		p.caja(.98, .06, .98, c.darkened(.35), Vector3(0, .03, 0))
+		p.caja(.88, .012, .88, Color("8f553b"), Vector3(0, h + .002, 0))
+		for i in 4:
+			var b := Basis(Vector3.UP, i * PI / 2)
+			p.base = Transform3D(b)
+			p.caja(1.0, .11, .06, c.lightened(.12), Vector3(0, h + .05, .47))
+			# Una puerta al frente y ventanas con reja a los costados
+			if i == v % 4:
+				p.caja(.2, .34, .02, Color("4b2d1a"), Vector3(-.16, .17, .485))
+				p.caja(.26, .03, .03, c.darkened(.25), Vector3(-.16, .355, .485))
+				p.caja(.14, .16, .02, Color("33241a"), Vector3(.24, .28, .485))
+			else:
+				for x: float in [-.22, .22]:
+					p.caja(.13, .17, .02, Color("33241a"), Vector3(x, .28, .485))
+					for k in 3:
+						p.caja(.008, .17, .01, Color("1d1a1c"), Vector3(x - .04 + k * .04, .28, .5))
+			for x: float in [-.3, 0.0, .3]:
+				p.palo(Vector3(x, h - .04, .47), Vector3(x, h - .05, .55), .016, .016, MADERA, 4)
+		p.base = Transform3D.IDENTITY)
+
+
+## La iglesia: la misma azotea, con la torre de la campana en la esquina de atrás.
+static func campanario(atras: int) -> ArrayMesh:
+	return pedir("campanario%d" % atras, func(p: Pieza):
+		var c := Color("f3ead6")
+		var h := PISO_CASA
+		p.caja(.96, h, .96, c, Vector3(0, h / 2, 0))
+		p.caja(.88, .012, .88, Color("8f553b"), Vector3(0, h + .002, 0))
+		for i in 4:
+			p.base = Transform3D(Basis(Vector3.UP, i * PI / 2))
+			p.caja(1.0, .1, .06, c.darkened(.06), Vector3(0, h + .05, .47))
+			p.caja(.22, .36, .02, Color("4b2d1a"), Vector3(0, .18, .485))
+			p.palo(Vector3(0, .36, .47), Vector3(0, .36, .5), .11, .11, Color("4b2d1a"), 10)
+		p.base = Transform3D.IDENTITY
+		for x: float in [-.36, .36]:
+			var o := Vector3(x, 0, .36 * atras)
+			p.caja(.25, 1.15, .25, c, o + Vector3(0, .57, 0))
+			p.caja(.29, .04, .29, c.darkened(.15), o + Vector3(0, 1.15, 0))
+			for sx: float in [-.095, .095]:
+				for sz: float in [-.095, .095]:
+					p.caja(.05, .22, .05, c, o + Vector3(sx, 1.28, sz))
+			p.bola(.06, BRONCE, o + Vector3(0, 1.27, 0), Vector3(1, 1.1, 1), 8)
+			p.caja(.28, .04, .28, c.darkened(.15), o + Vector3(0, 1.4, 0))
+			p.bola(.13, Color("a9502f"), o + Vector3(0, 1.42, 0), Vector3(1, 1.1, 1), 10)
+			p.palo(o + Vector3(0, 1.54, 0), o + Vector3(0, 1.74, 0), .009, .009, NEGRO, 4)
+			p.palo(o + Vector3(-.05, 1.67, 0), o + Vector3(.05, 1.67, 0), .009, .009, NEGRO, 4))
+
+
+## Carretas volcadas, barriles y bolsas que cortan la calle.
+static func barricada(v: int) -> ArrayMesh:
+	return pedir("barricada%d" % v, func(p: Pieza):
+		var r := RandomNumberGenerator.new()
+		r.seed = 90 + v
+		for i in 9:
+			var x := -.4 + i * .1
+			p.caja(.09, r.randf_range(.26, .42), .035, MADERA.lerp(Color("8a6238"), r.randf()), Vector3(x, .19, .02), Vector3(r.randf_range(-.25, .25), 0, r.randf_range(-.18, .18)))
+		p.palo(Vector3(-.46, .2, .06), Vector3(.46, .27, .06), .022, .022, Color("4d2f19"), 5)
+		var t := TorusMesh.new()
+		t.inner_radius = .15; t.outer_radius = .19; t.rings = 14; t.ring_segments = 5
+		var lado_ := -.24 if v % 2 else .24
+		p.sumar(t, Transform3D(Basis.from_euler(Vector3(1.25, 0, .15)), Vector3(lado_, .22, .16)), Color("4d2f19"))
+		for i in 4:
+			var a := i * PI / 4 + .2
+			p.palo(Vector3(lado_ - cos(a) * .17, .22 - sin(a) * .17, .16), Vector3(lado_ + cos(a) * .17, .22 + sin(a) * .17, .16), .012, .012, MADERA, 4)
+		for i in 7:
+			p.bola(.1, Color("b7a077").darkened(r.randf() * .15), Vector3(-.36 + i * .12, .05 + .08 * (i % 2), -.14), Vector3(1.1, .6, .8), 7)
+		for z: float in [.1, -.02]:
+			p.palo(Vector3(-lado_, 0, z + .1), Vector3(-lado_, .24, z + .1), .075, .075, Color("7a4f2b"), 9))
+
+
+static func escombros(v: int) -> ArrayMesh:
+	return pedir("escombros%d" % v, func(p: Pieza):
+		var r := RandomNumberGenerator.new()
+		r.seed = 60 + v
+		for s: Array in [[Vector3(-.44, .16, -.2), .32, .5], [Vector3(.44, .11, .15), .22, .45], [Vector3(.1, .1, -.45), .2, .6]]:
+			var acostado: bool = absf(s[0].z) > .4
+			p.caja(s[2] if acostado else .08, s[1], .08 if acostado else s[2], ADOBE[v % 4].darkened(.1), s[0])
+		for i in 26:
+			var a := r.randf() * TAU
+			var d := r.randf_range(.2, .47)
+			var l := r.randf_range(.05, .13)
+			p.caja(l, l * .7, l * 1.2, ADOBE[i % 4].darkened(r.randf() * .4) if i % 3 else Color("a9502f"), Vector3(cos(a) * d, l * .3, sin(a) * d), Vector3(r.randf(), r.randf() * TAU, r.randf()))
+		p.palo(Vector3(-.4, .03, .3), Vector3(.2, .22, -.38), .025, .025, MADERA, 5))
+
+
+## Dos pilares con un arco y la bandera del que defiende: la entrada de la ciudad.
+static func entrada(bando: int) -> ArrayMesh:
+	return pedir("entrada%d" % bando, func(p: Pieza):
+		var c := Color("f0e6cf")
+		for x: float in [-.45, .45]:
+			p.caja(.12, .95, .16, c, Vector3(x, .47, 0))
+			p.caja(.17, .05, .21, c.darkened(.15), Vector3(x, .96, 0))
+		p.caja(1.02, .1, .14, c, Vector3(0, 1.03, 0))
+		p.caja(1.08, .04, .19, Color("a9502f"), Vector3(0, 1.1, 0))
+		p.palo(Vector3(0, 1.1, 0), Vector3(0, 1.75, 0), .014, .011, MADERA, 5)
+		var franjas := [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")] if bando == 0 else [Color("f1ead6")]
+		for i in franjas.size():
+			var h: float = .28 / franjas.size()
+			p.caja(.42, h, .01, franjas[i], Vector3(.22, 1.73 - h * (i + .5), 0))
+		if bando == 1:
+			for s in [-1, 1]:
+				p.caja(.47, .035, .016, Color("b0241f"), Vector3(.22, 1.59, 0), Vector3(0, 0, s * .56)))
+
+
 static func roca(v: int) -> ArrayMesh:
 	return pedir("roca%d" % v, func(p: Pieza):
 		var r := RandomNumberGenerator.new()

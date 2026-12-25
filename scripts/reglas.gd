@@ -27,6 +27,12 @@ const B_ESPALDA := 5
 const B_BOSQUE_TIRO := 3
 const B_BOSQUE_CHOQUE := 1
 const B_BOSQUE_CABALLERIA := -5
+## Asaltos: lo que suma el que defiende la ciudad y lo que tapan las casas y las barricadas.
+const B_CASA_TIRO := 5
+const B_CASA_CHOQUE := 1
+const B_BARRICADA := 4
+const GOLPES_CASA := 2  # cañonazos que aguanta una casa
+const ASALTO := 15  # rondas que tiene el atacante para tomar la ciudad
 const HUYE := 0.25
 const AZAR := 0.3
 const RADIO_GENERAL := 2
@@ -93,10 +99,28 @@ const BATALLAS := {
 		["....B.......", ".L.......BB.", "..R.........", ".....BB....."],
 	],
 }
+## Las ciudades, de 12 x 11, con el lado defendido arriba. H casa, T campanario, E entrada; 1, 2 y 3 son los
+## lugares de las barricadas, según cuántas líneas haya levantadas. La ciudad son las primeras cinco filas.
+const CIUDADES := {
+	"quebrada": ["RR.E....E.RR", "R..H.T..H..R", "R.H..H.H...R", "R1.2H..H2.1R", "R..3.H..3..R", "R..........R", "RR...L.....R", "R...LL..B..R", "R..........R"],
+	"monte": ["..E......E..", ".H..HT.H..H.", "..H......H..", "1.2.H..H.2.1", "..H..33..H..", "............", ".BB...B..BB.", "B...B...BB..", "..B......B.."],
+	"valle": ["...E....E...", ".H..T.H...H.", ".H.H....H.H.", "..1.2HH2.1..", "H..3....3..H", "............", "..LL......B.", ".L....B.LL..", "............"],
+	"ciudad": ["..E......E..", ".H..HT.H..H.", "H.H......H.H", "H.1.HH.H.1.H", "3.H.2..2.H.3", "............", "....B...L...", ".LL....LL...", "......B....."],
+	"capital": ["R.E......E.R", "R..HT.H.H..R", "H.H......H.H", "1.2.HHH..2.1", "H..3.H.3H..H", "R..........R", "..R..L...R..", ".L..LL..L...", "............"],
+}
+## Cómo se ve el terreno alrededor de cada una.
+const PAISAJE_CIUDAD := {"quebrada": "quebrada", "monte": "monte", "valle": "lomas", "ciudad": "lomas", "capital": "quebrada"}
+const FILAS_CIUDAD := 5
+const BARRICADAS_MAX := 3
 static var MAPA: Array = VALLE
 static var ANCHO := 12
 static var ALTO := 11
 static var TERRENO := "valle"  # solo cambia cómo se ve
+static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
+static var PLUS := 1  # puntos de defensa que da estar en la ciudad
+static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
+static var _campos: Array = []  # por cada entrada, [casilla, {casilla: pasos}]
+static var _campos_de: Array = []
 
 
 ## Elige el campo de la próxima pelea. Hay que llamarlas antes de armar el escenario.
@@ -111,7 +135,20 @@ static func usar_escaramuza(terreno_: String, cual: int, espejo := false) -> voi
 
 
 ## campo: {terreno, cual, espejo, grande}. Los grandes son de 12 x 11.
+## Con ciudad, es un asalto: {ciudad, defiende, barricadas, plus, espejo}.
 static func usar_campo(c: Dictionary) -> void:
+	if c.has("ciudad"):
+		var f: Array = CIUDADES[c.ciudad].map(func(t: String):
+			for k in range(1, BARRICADAS_MAX + 1):
+				t = t.replace(str(k), "X" if k <= c.barricadas else ".")
+			return t.reverse() if c.espejo else t)
+		f.append_array(["............", "............"])
+		if c.defiende == 0:
+			f.reverse()
+		_usar(f, PAISAJE_CIUDAD[c.ciudad])
+		DEFIENDE = c.defiende
+		PLUS = c.plus
+		return
 	if not c.get("grande", false):
 		usar_escaramuza(c.terreno, c.cual, c.espejo)
 		return
@@ -126,6 +163,68 @@ static func _usar(m: Array, terreno_: String) -> void:
 	TERRENO = terreno_
 	ALTO = m.size()
 	ANCHO = m[0].length()
+	DEFIENDE = -1
+	_golpes = {}
+
+
+# --- Ciudades ---
+
+static func en_ciudad(c: Vector2i) -> bool:
+	return DEFIENDE >= 0 and (c.y < FILAS_CIUDAD if DEFIENDE == 1 else c.y >= ALTO - FILAS_CIUDAD)
+
+
+static func es_casa(c: Vector2i) -> bool:
+	return MAPA[c.y][c.x] in ["H", "T"]
+
+
+static func barricadas() -> int:
+	var n := 0
+	for f: String in MAPA:
+		n += f.count("X")
+	return n
+
+
+static func _cambiar(c: Vector2i, por: String) -> void:
+	MAPA = MAPA.duplicate()
+	var f: String = MAPA[c.y]
+	MAPA[c.y] = f.substr(0, c.x) + por + f.substr(c.x + 1)
+
+
+## Por cada entrada, cuántos pasos hay desde cada casilla. Una barricada cuesta lo que se tarda en desarmarla.
+static func entradas() -> Array:
+	if is_same(_campos_de, MAPA):
+		return _campos
+	_campos_de = MAPA
+	_campos = []
+	for y in ALTO:
+		for x in ANCHO:
+			if MAPA[y][x] != "E":
+				continue
+			var d := {Vector2i(x, y): 0}
+			var cola: Array[Vector2i] = [Vector2i(x, y)]
+			while cola:
+				var c: Vector2i = cola.pop_front()
+				for p: Vector2i in PASOS:
+					var q := c + p
+					if not adentro(q) or MAPA[q.y][q.x] in ["R", "H", "T"]:
+						continue
+					if p.x != 0 and p.y != 0 and _tapada(Vector2i(q.x, c.y), {}) and _tapada(Vector2i(c.x, q.y), {}):
+						continue
+					var n: int = d[c] + {"X": 4, "B": 2, "S": 2}.get(MAPA[q.y][q.x], 1)
+					if n < d.get(q, 999):
+						d[q] = n
+						cola.append(q)
+			_campos.append([Vector2i(x, y), d])
+	return _campos
+
+
+## Pasos hasta la entrada más cercana que no esté tapada por el que defiende.
+func pasos_a_entrada(c: Vector2i) -> int:
+	var m := 30
+	for x: Array in entradas():
+		var o := en(x[0])
+		m = mini(m, x[1].get(c, 30) + (6 if o and o.bando == DEFIENDE else 0))
+	return m
 
 
 ## Norte, este, sur, oeste.
@@ -171,6 +270,7 @@ var medio_turno := 0
 var escaramuza := false
 var _iniciales: Array[int] = [0, 0]
 var aguante := 0  # rondas que tiene que resistir el jugador para ganar; 0 es una pelea común
+var imaginada := false  # una copia del rival para pensar: no derrumba nada de verdad
 var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
@@ -207,6 +307,7 @@ func copia() -> RefCounted:
 	var n: RefCounted = get_script().new()
 	n.medio_turno = medio_turno
 	n.escaramuza = escaramuza
+	n.imaginada = true
 	n.cansados = cansados
 	n.aguante = aguante
 	n._iniciales = _iniciales.duplicate()
@@ -238,6 +339,8 @@ func armar(p: Dictionary) -> void:
 		var lugares: Array[Vector2i] = []
 		if emboscada and bando == 0:
 			lugares = _en_fila(l.size())
+		elif DEFIENDE == bando:
+			lugares = _en_la_ciudad(l.map(func(f): return f.tipo))
 		for i in l.size():
 			# Del medio hacia afuera: 4, 3, 5, 2, 6. En la emboscada, la mitad de los rivales viene de cada lado
 			var k: int = i / 2 if emboscada else i
@@ -270,6 +373,54 @@ static func _en_fila(n: int) -> Array[Vector2i]:
 	var lejos := func(c: Vector2i): return absi(c.y - m.y) * 100 + absi(c.x - m.x) * 2 + int(c.x > m.x)
 	r.sort_custom(func(a, b): return lejos.call(a) < lejos.call(b))
 	return r.slice(0, n)
+
+
+## Dónde espera cada uno al defender: los fusileros en el campanario y las azoteas, los cañones y parte de la
+## infantería adelante, el resto cerca de las entradas.
+static func _en_la_ciudad(tipos: Array) -> Array[Vector2i]:
+	var r: Array[Vector2i] = []
+	var van := {}
+	var puertas := []
+	for x: Array in entradas():
+		puertas.append(x[0].x)
+	for t: String in tipos:
+		var n: int = van.get(t, 0)
+		van[t] = n + 1
+		var meta := Vector2i(ANCHO / 2, 2)
+		match t:
+			"I": meta = Vector2i(puertas[n % 2], 1) if n < 2 else Vector2i(3 + 5 * (n % 2), 4)
+			"A": meta = Vector2i(ANCHO / 2 + 2 * n, 4)
+			"F": meta = Vector2i(ANCHO / 2 - 2 + 3 * n, 3)
+			"C": meta = Vector2i(ANCHO / 2 + 2 - 3 * n, 1)
+		var mejor := Vector2i(-1, -1)
+		var mejor_v := INF
+		for y in ALTO:
+			for x in ANCHO:
+				var c := Vector2i(x, y)
+				if not en_ciudad(c) or not puede_pisar(t, c) or MAPA[y][x] == "E" or c in r:
+					continue
+				var fila := y if DEFIENDE == 1 else ALTO - 1 - y
+				var v := absf(x - meta.x) + absf(fila - meta.y) * 2 + x * .01
+				if t == "F":
+					v -= 20 if MAPA[y][x] == "T" else (10 if es_casa(c) else 0)
+				elif es_casa(c):
+					v += 20
+				if v < mejor_v:
+					mejor_v = v
+					mejor = c
+		r.append(mejor)
+	return r
+
+
+## A las azoteas solo suben la infantería y los fusileros. Nadie se para sobre una barricada.
+static func puede_pisar(tipo: String, c: Vector2i) -> bool:
+	var t: String = MAPA[c.y][c.x]
+	return t != "R" and t != "X" and (tipo in ["I", "F"] or not t in ["H", "T"])
+
+
+## Se terminaron las rondas y el jugador no pudo entrar.
+func no_entro() -> bool:
+	return DEFIENDE == 1 and medio_turno >= ASALTO * 2
 
 
 ## Terminó la última ronda que había que resistir.
@@ -318,6 +469,11 @@ func ganador() -> int:
 		return 0
 	if cantidad(0) == 0:
 		return 1
+	if DEFIENDE >= 0:
+		# Pisar una entrada rinde la ciudad en el acto
+		for f in fichas:
+			if f.bando != DEFIENDE and MAPA[f.pos.y][f.pos.x] == "E":
+				return f.bando
 	return -1
 
 
@@ -368,18 +524,18 @@ func alcanzables(f: Ficha) -> Dictionary:
 			if not adentro(q) or r.has(q) or ocupadas.has(q):
 				continue
 			var t: String = MAPA[q.y][q.x]
-			if t == "R":
+			if not puede_pisar(f.tipo, q):
 				continue
 			# En diagonal no se pasa si las dos casillas de los costados están tapadas
 			if d.x != 0 and d.y != 0 and _tapada(Vector2i(q.x, c.y), ocupadas) and _tapada(Vector2i(c.x, q.y), ocupadas):
 				continue
-			r[q] = [e[0] + 1, t == "B", c]
+			r[q] = [e[0] + 1, t in ["B", "H", "T", "S"], c]
 			cola.append(q)
 	return r
 
 
 static func _tapada(c: Vector2i, ocupadas: Dictionary) -> bool:
-	return ocupadas.has(c) or MAPA[c.y][c.x] == "R"
+	return ocupadas.has(c) or MAPA[c.y][c.x] in ["R", "X", "H", "T"]
 
 
 static func camino(r: Dictionary, hasta: Vector2i) -> Array[Vector2i]:
@@ -407,17 +563,24 @@ static func ve(a: Vector2i, b: Vector2i) -> bool:
 	var n := maxi(absi(b.x - a.x), absi(b.y - a.y))
 	if n < 2:
 		return true
+	if MAPA[a.y][a.x] == "T" or MAPA[b.y][b.x] == "T":
+		return true  # el campanario está por encima de todo
 	var alto: bool = MAPA[a.y][a.x] == "L" or MAPA[b.y][b.x] == "L"
 	for lado in [0.4999, 0.5001]:
 		var libre := true
 		for i in range(1, n):
 			var c: String = MAPA[floori(a.y + (b.y - a.y) * i / float(n) + lado)][floori(a.x + (b.x - a.x) * i / float(n) + lado)]
-			if c == "B" or c == "R" or (c == "L" and not alto):
+			if c in ["B", "R", "H", "T", "S"] or (c == "L" and not alto):
 				libre = false
 				break
 		if libre:
 			return true
 	return false
+
+
+## Los fusileros tiran una casilla más lejos desde el campanario.
+static func alcance_de(f: Ficha, desde: Vector2i) -> int:
+	return f.alcance + int(f.tipo == "F" and MAPA[desde.y][desde.x] == "T")
 
 
 ## "" si no puede, "tiro" o "choque". Sirve para probar desde otra casilla.
@@ -427,7 +590,7 @@ func ataque_posible(a: Ficha, b: Ficha, desde: Vector2i, movidos: int) -> String
 	var d := distancia(desde, b.pos)
 	if pegadas(desde, b.pos):
 		return "" if a.tipo == "A" else "choque"
-	if a.tiro == 0 or d > a.alcance:
+	if a.tiro == 0 or d > alcance_de(a, desde):
 		return ""
 	for e in fichas:
 		if e.bando != a.bando and pegadas(desde, e.pos):
@@ -447,7 +610,7 @@ func alcance_de_tiro(a: Ficha, desde: Vector2i, movidos: int) -> Dictionary:
 		for x in ANCHO:
 			var q := Vector2i(x, y)
 			var d := distancia(desde, q)
-			if d <= a.alcance and q != desde and not pegadas(desde, q) and MAPA[y][x] != "R" and ve(desde, q):
+			if d <= alcance_de(a, desde) and q != desde and not pegadas(desde, q) and MAPA[y][x] != "R" and ve(desde, q):
 				r[q] = true
 	return r
 
@@ -455,6 +618,8 @@ func alcance_de_tiro(a: Ficha, desde: Vector2i, movidos: int) -> Dictionary:
 ## Desde dónde golpea alguien parado en "desde": las tres casillas de adelante son frente,
 ## la de atrás es espalda y el resto, con las diagonales de atrás, es costado.
 static func lado(b: Ficha, desde: Vector2i) -> String:
+	if es_casa(b.pos):
+		return "frente"
 	var d := desde - b.pos
 	var m: Vector2i = DIR[b.mira]
 	if d.x * m.x + d.y * m.y > 0:
@@ -464,6 +629,8 @@ static func lado(b: Ficha, desde: Vector2i) -> String:
 
 ## Lo mismo para los disparos, que pueden venir de lejos.
 static func por_la_espalda(b: Ficha, desde: Vector2i, choque: bool) -> bool:
+	if es_casa(b.pos):
+		return false
 	if choque:
 		return b.pos - DIR[b.mira] == desde
 	var d := desde - b.pos
@@ -498,18 +665,75 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 	if b.movidos == 0:
 		de.append(["Mantiene posición", B_FIRME])
 	if choque:
-		if a.tipo == "C" and (ta == "B" or tb == "B"):
-			at.append(["Caballería en bosque", B_BOSQUE_CABALLERIA])
-		elif tb == "B":
-			de.append(["Bosque", B_BOSQUE_CHOQUE])
+		if a.tipo == "C" and (ta in ["B", "S"] or tb in ["B", "S"]):
+			at.append(["Caballería en bosque" if "B" in [ta, tb] else "Caballería en escombros", B_BOSQUE_CABALLERIA])
+		elif tb in ["B", "S"]:
+			de.append(["Bosque" if tb == "B" else "Escombros", B_BOSQUE_CHOQUE])
+		if es_casa(b.pos):
+			de.append(["En la azotea", B_CASA_CHOQUE])
 		var l := lado(b, a.pos)
 		if l == "espalda":
 			at.append(["Por la espalda", B_ESPALDA])
 		elif l == "costado":
 			at.append(["De costado", B_COSTADO])
-	elif tb == "B":
-		de.append(["Bosque", B_BOSQUE_TIRO])
+	elif tb in ["B", "S"]:
+		de.append(["Bosque" if tb == "B" else "Escombros", B_BOSQUE_TIRO])
+	elif es_casa(b.pos):
+		de.append(["En la azotea", B_CASA_TIRO])
+	elif tras_barricada(b.pos, a.pos):
+		de.append(["Tras la barricada", B_BARRICADA])
+	if b.bando == DEFIENDE and en_ciudad(b.pos):
+		de.append(["Defiende la ciudad", PLUS])
 	return {ataque = at, defensa = de}
+
+
+## Si la casilla de adelante, mirando hacia donde vienen los tiros, es una barricada.
+static func tras_barricada(c: Vector2i, desde: Vector2i) -> bool:
+	var q: Vector2i = c + DIR[rumbo(c, desde)]
+	return adentro(q) and MAPA[q.y][q.x] == "X"
+
+
+## Si puede gastar su ataque en romper lo que hay en c: los cañones, de lejos, barricadas y casas;
+## la infantería, pegada, barricadas.
+func puede_romper(a: Ficha, c: Vector2i, desde: Vector2i, movidos: int) -> bool:
+	if not adentro(c) or a.ataco or movidos >= a.pasos:
+		return false
+	var t: String = MAPA[c.y][c.x]
+	if a.tipo == "I":
+		return t == "X" and pegadas(desde, c)
+	if a.tipo != "A" or movidos > 0 or not t in ["X", "H", "T"] or distancia(desde, c) > a.alcance or not ve(desde, c):
+		return false
+	var o := en(c)
+	if o:
+		return false  # si hay alguien arriba, es un disparo común
+	return not fichas.any(func(e): return e.bando != a.bando and pegadas(desde, e.pos))
+
+
+## Desde dónde conviene romper lo de c en este turno, o (-1, -1).
+func mejor_romper(a: Ficha, c: Vector2i, alc: Dictionary) -> Vector2i:
+	var mejor := Vector2i(-1, -1)
+	for q: Vector2i in alc:
+		if puede_romper(a, c, q, alc[q][0]) and (mejor.x < 0 or alc[q][0] < alc[mejor][0]):
+			mejor = q
+	return mejor
+
+
+## Gasta el ataque en romper. Devuelve "barricada", "casa" si quedó en escombros o "" si todavía aguanta.
+func romper(a: Ficha, c: Vector2i) -> String:
+	a.ataco = true
+	a.mira = rumbo(a.pos, c)
+	return "" if imaginada else _romper(c)
+
+
+static func _romper(c: Vector2i) -> String:
+	if MAPA[c.y][c.x] == "X":
+		_cambiar(c, ".")
+		return "barricada"
+	_golpes[c] = _golpes.get(c, 0) + 1
+	if _golpes[c] < GOLPES_CASA:
+		return ""
+	_cambiar(c, "S")
+	return "casa"
 
 
 static func sumar(l: Array) -> int:
@@ -526,7 +750,7 @@ func contesta(a: Ficha, b: Ficha, choque: bool) -> bool:
 		return false
 	if choque:
 		return true
-	if b.tipo != "F" or distancia(a.pos, b.pos) > b.alcance:
+	if b.tipo != "F" or distancia(a.pos, b.pos) > alcance_de(b, b.pos):
 		return false
 	for e in fichas:
 		if e.bando != b.bando and pegadas(b.pos, e.pos):
@@ -646,7 +870,7 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 	var k := bajas(a, b, choque)
 	var r := {
 		caidos = redondear(k.x * rng.randf_range(1 - AZAR, 1 + AZAR), b.hombres), respuesta = 0,
-		lado = lado(b, a.pos) if choque else ("espalda" if espalda else ""), ocupa = false,
+		lado = lado(b, a.pos) if choque else ("espalda" if espalda else ""), ocupa = false, rompio = "",
 	}
 	if k.y > 0:
 		r.respuesta = redondear(k.y * rng.randf_range(1 - AZAR, 1 + AZAR), a.hombres)
@@ -656,7 +880,9 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 	r.atacante_huye = r.respuesta > 0 and _golpe(b, a, r.respuesta)
 	if choque and espalda and not r.huye:
 		b.moral = maxi(0, b.moral - 1)
-	if choque and r.huye and not r.atacante_huye:
+	if a.tipo == "A" and es_casa(donde) and not imaginada:
+		r.rompio = _romper(donde)
+	if choque and r.huye and not r.atacante_huye and puede_pisar(a.tipo, donde):
 		a.pos = donde
 		a.movidos = a.pasos
 		r.ocupa = true
