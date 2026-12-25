@@ -324,6 +324,14 @@ static func _jinete(pose: String, k: float) -> Pose:
 			p.cue = -.15 * s
 			p.t.x = .1 + .55 * s
 			p.md = Vector3(-.2, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(0, .8, .3)
+		"alza":
+			# El general a caballo: el animal se para de manos y, al bajar, la espada queda en alto
+			p = _jinete("encabrita", clampf(k / .7, 0, 1))
+			var sube := smoothstep(.1, .5, k)
+			p.t.x *= .6
+			p.md = Vector3(-.19, .93, .14).lerp(Vector3(-.19, 1.45, .06), sube)
+			p.a0 = p.md
+			p.a1 = p.md + Vector3(-.05, .9, -.25).slerp(Vector3(-.12, .9, .1), sube)
 	return p
 
 

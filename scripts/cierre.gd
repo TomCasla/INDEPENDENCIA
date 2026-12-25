@@ -23,6 +23,7 @@ var _foco := Vector3.ZERO  # a dónde mira la cámara
 var _yaw := 0.0  # de qué lado se para
 var _lejos := 2.4
 var _alto := .5
+var _mira := .82  # a qué altura apunta la cámara con el general
 var _de: Transform3D
 var _cartel: Cartel
 var _pie: Label
@@ -122,6 +123,9 @@ func armar(batalla: Node3D, como_: String, pie: String, donde: Vector3) -> void:
 	if _heroe:
 		_foco = _heroe.to_global(_heroe.figuras[0].position if _general else Vector3.ZERO)
 		_lejos = 2.6 if _general else 3.0
+		if _general and _heroe.montados:
+			_lejos = 3.3
+			_mira = 1.05
 		_elegir_lado()
 		_heroe._flecha.visible = false
 		if _general:
@@ -315,7 +319,7 @@ func _camara() -> void:
 	var en := _foco + Vector3(sin(y), 0, cos(y)) * lejos
 	en.y = maxf(_foco.y + _alto, Escenario.altura(en.x, en.z) + .35)
 	# Mira más arriba de la cabeza: ahí va el cartel
-	var a := Transform3D(Basis.IDENTITY, en).looking_at(_foco + Vector3(0, .82 if gano and _general else .7, 0))
+	var a := Transform3D(Basis.IDENTITY, en).looking_at(_foco + Vector3(0, _mira if gano and _general else .7, 0))
 	b.cam.global_transform = Transform3D(Basis(_de.basis.get_rotation_quaternion().slerp(a.basis.get_rotation_quaternion(), k)), _de.origin.lerp(a.origin, k))
 
 

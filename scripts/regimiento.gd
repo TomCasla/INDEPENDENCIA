@@ -440,7 +440,7 @@ func despejar() -> void:
 
 ## La punta de la espada levantada, en el mundo.
 func punta() -> Vector3:
-	return figuras[0].to_global(Vector3(-.23, 1.58, .12))
+	return figuras[0].to_global(Vector3(-.28, 1.92, .12) if montados else Vector3(-.23, 1.58, .12))
 
 
 func girar_hacia(angulo_: float, tiempo := .7) -> void:
