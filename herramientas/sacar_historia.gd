@@ -34,6 +34,7 @@ func _init() -> void:
 		b.ui.cerrar_cartel()
 		b.esc.limpiar_marcas()
 		for r: Node3D in b.regs.values(): r.visible = false
+		b._de_cerca = true
 		for t: Array in x.tropa:
 			var f = b._poner([t[0], t[2], t[3]], t[1], t[5])
 			f.mira = t[4]

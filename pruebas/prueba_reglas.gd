@@ -47,6 +47,23 @@ func _init() -> void:
 		var lim: int = {"I": 7, "F": 5, "C": 4, "A": 2, "G": 5}[t]
 		var f := Reglas.new().agregar(t, 0, Vector2i.ZERO)
 		ok(Reglas.huiria(f, lim) and not Reglas.huiria(f, lim + 1), "umbral de huida " + t)
+	# Grandes y chicas: 20 contra dos de 10, y 30 fusileros contra 10
+	var gr := Reglas.new()
+	var g1 := gr.agregar("I", 0, Vector2i(5, 2), 10)
+	var g2 := gr.agregar("I", 1, Vector2i(5, 1), 20)
+	g2.movidos = 1
+	var antes := gr.bajas(g1, g2, true)
+	ok(is_equal_approx(antes.x, 4.0) and is_equal_approx(antes.y, 5.4), "de la grande contestan 15: %s" % antes)
+	g2.recibidos = 1
+	ok(is_equal_approx(gr.bajas(g1, g2, true).y, 2.7) and is_equal_approx(gr.bajas(g1, g2, true).x, 4.0), "a la segunda carga contesta la mitad")
+	ok(gr.copia().fichas[1].recibidos == 1, "la copia recuerda los ataques recibidos")
+	gr.empezar_turno(0)
+	ok(g2.recibidos == 0, "en el turno siguiente contesta entera")
+	var gf := Reglas.new()
+	var f1 := gf.agregar("F", 0, Vector2i(5, 4), 30)
+	var f2 := gf.agregar("F", 1, Vector2i(5, 1), 10)
+	f2.movidos = 1
+	ok(gf.bajas(f1, f2, false).x < 6, "30 fusileros no borran a 10 de una descarga")
 	# Azar: entre iguales gana cualquiera; con ventaja clara, casi siempre el mejor
 	var dado := RandomNumberGenerator.new()
 	dado.seed = 3

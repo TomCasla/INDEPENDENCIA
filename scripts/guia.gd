@@ -100,7 +100,7 @@ func _armar_pasos() -> void:
 		{texto = "Listo. Cuando estés conforme, apretá [b]Empezar la batalla[/b].", boton = b.ui.b_batalla, listo = func(): return b.fase == "jugador"},
 		{texto = "[b]Mover.[/b] Hacé clic en la [b]infantería[/b]: en verde ves hasta dónde llega. Llevala a la [b]loma[/b], que suma un punto para atacar y para defender.",
 			quien = "I", meta = func(): return LOMA, listo = func(): return u.I.pos == LOMA},
-		{texto = "[b]Girar.[/b] La flecha del suelo es el frente. De costado se recibe más daño, y por la espalda mucho más. Tu [b]general[/b] mira para otro lado: elegilo y apretá [b]Girar[/b], la tecla G o clic derecho en la casilla de adelante.",
+		{texto = "[b]Girar.[/b] La flecha del suelo es el frente. De costado se recibe apenas más daño, pero por la espalda mucho más. Tu [b]general[/b] mira para otro lado: elegilo y apretá [b]Girar[/b], la tecla G o clic derecho en la casilla de adelante.",
 			quien = "G", girar = true, boton = b.ui.b_girar, listo = func(): return u.G.mira == 0},
 		{texto = "[b]Disparar.[/b] Elegí a los [b]fusileros[/b]: en naranja ves hasta dónde tiran, y en rojo a quién le podés pegar. Hacé clic en el enemigo marcado. Después de atacar, esa unidad ya no se mueve.",
 			quien = "F", meta = _mejor_blanco.bind("F"), listo = func(): return u.F.ataco},
@@ -210,6 +210,10 @@ func deja_elegir(f: Reglas.Ficha) -> bool:
 
 func deja_girar() -> bool:
 	return _suelta() or pasos[actual].has("girar") or _no()
+
+
+func deja_formar() -> bool:
+	return _suelta() or _no()
 
 
 func deja_boton(cual: Button) -> bool:

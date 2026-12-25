@@ -5,14 +5,17 @@ signal batalla
 signal fin_turno
 signal girar
 signal deshacer
+signal formar(cual: String)
 signal retirada
 signal pausa
 signal rapido
 signal saltear
 signal tarjeta(id: int)
 signal sonar(cual: String)
+signal orden(cual: String)
 
 const Reglas := preload("res://scripts/reglas.gd")
+const Habilidades := preload("res://scripts/habilidades.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Retrato := preload("res://scripts/retrato.gd")
 const TITULOS := preload("res://fuentes/titulos.woff2")
@@ -32,9 +35,20 @@ const ICONOS := {
 	"defensa": preload("res://iconos/defensa.svg"), "alcance": preload("res://iconos/alcance.svg"), "pasos": preload("res://iconos/pasos.svg"),
 	"girar": preload("res://iconos/girar.svg"), "deshacer": preload("res://iconos/deshacer.svg"), "retirada": preload("res://iconos/retirada.svg"),
 	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
+	"normal": preload("res://iconos/normal.svg"), "linea": preload("res://iconos/linea.svg"), "columna": preload("res://iconos/columna.svg"), "cuadro": preload("res://iconos/cuadro.svg"),
 	"rapido": preload("res://iconos/rapido.svg"), "guardar": preload("res://iconos/guardar.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
+	"arenga": preload("res://iconos/arenga.svg"), "voz": preload("res://iconos/voz.svg"), "cirujano": preload("res://iconos/cirujano.svg"),
+	"descarga": preload("res://iconos/descarga.svg"), "carga": preload("res://iconos/carga.svg"), "firmes": preload("res://iconos/firmes.svg"),
+	"veteranos": preload("res://iconos/veteranos.svg"), "redoblado": preload("res://iconos/redoblado.svg"), "otra": preload("res://iconos/otra.svg"),
+	"leyenda": preload("res://iconos/leyenda.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
 	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
+}
+const AYUDA_FORMAS := {
+	"": "Tres filas: sin ventajas ni riesgos",
+	"linea": "+2 al tirar. Avanza una sola casilla por turno",
+	"columna": "+2 al cargar. Los tiros y los cañones le pegan más",
+	"cuadro": "+4 de defensa contra la caballería, sin costado ni espalda. No se mueve ni carga, y los tiros le pegan más",
 }
 const NOMBRES := {"I": "la infantería", "F": "los fusileros", "C": "la caballería", "A": "los cañones", "G": "el general"}
 
@@ -136,6 +150,7 @@ var aviso: Label
 var registro: Label
 var barra: HBoxContainer
 var tarjetas: VBoxContainer
+var ordenes: HBoxContainer  # las habilidades del general que se usan en la batalla
 var b_fin: Button
 var b_girar: Button
 var b_deshacer: Button
@@ -186,6 +201,16 @@ func _ready() -> void:
 	tarjetas.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	tarjetas.offset_right = -24
 	tarjetas.offset_bottom = -100
+
+	ordenes = HBoxContainer.new()
+	ordenes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ordenes.add_theme_constant_override("separation", 6)
+	raiz.add_child(ordenes)
+	ordenes.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	ordenes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ordenes.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ordenes.offset_right = -24 - 112 - 18
+	ordenes.offset_bottom = -100
 
 	barra = HBoxContainer.new()
 	barra.alignment = BoxContainer.ALIGNMENT_END
@@ -344,7 +369,41 @@ func _armar_ficha() -> void:
 	v.add_child(_f.bonos)
 	_f.accion = _rico(398)
 	v.add_child(_f.accion)
+	_f.formas = HBoxContainer.new()
+	_f.formas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_f.formas.add_theme_constant_override("separation", 8)
+	_f.formas.visible = false
+	v.add_child(_f.formas)
+	for cual: String in AYUDA_FORMAS:
+		var b := Button.new()
+		b.name = "forma_" + cual
+		b.text = Reglas.FORMAS[cual].nombre if cual else "Normal"
+		b.icon = ICONOS[cual if cual else "normal"]
+		b.tooltip_text = AYUDA_FORMAS[cual]
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_constant_override("icon_max_width", 22)
+		# La formación en la que está queda marcada
+		b.add_theme_stylebox_override("disabled", _caja(Color("241a14", .85), 11, 6, Color("6b5636")))
+		for e: Array in [["normal", "3a281c"], ["hover", "63452e"], ["pressed", "7a4b22"]]:
+			b.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 11, 6))
+		b.pressed.connect(func(): formar.emit(cual))
+		_animar(b)
+		_f.formas.add_child(b)
 	_esquina(panel_ficha, Control.PRESET_BOTTOM_LEFT)
+
+
+## l: formación -> si puede pasar a ella ahora. Vacío no muestra nada.
+func mostrar_formas(l: Dictionary, actual: String) -> void:
+	_f.formas.visible = not l.is_empty()
+	for b: Button in _f.formas.get_children():
+		var cual := b.name.trim_prefix("forma_")
+		b.visible = l.has(cual)
+		b.disabled = not l.get(cual, false)
+		var es := cual == actual
+		b.add_theme_stylebox_override("disabled", _caja(Color("5a3a1e") if es else Color("241a14", .85), 11, 6, Color("ffe08a") if es else Color("6b5636")))
+		b.add_theme_color_override("font_disabled_color", Color.WHITE if es else Color("8a7a60"))
+		b.add_theme_color_override("icon_disabled_color", Color.WHITE if es else Color(1, 1, 1, .35))
+	_ajustar.call_deferred(panel_ficha, false)
 
 
 func _armar_ataque() -> void:
@@ -509,6 +568,7 @@ func modo(m: String) -> void:
 	b_rapido.visible = m == "rival"
 	b_saltear.visible = m == "rival"
 	tarjetas.visible = m != "nada"
+	ordenes.visible = m == "jugador"
 	b_fin.text = "Fin del turno"
 	if m != "jugador":
 		mostrar_ataque(null, null, {}, "", false)
@@ -538,6 +598,33 @@ func armar_tarjetas(l: Array) -> void:
 				sonar.emit("clic")
 				tarjeta.emit(f.id))
 		tarjetas.add_child(t)
+
+
+## Un botón por cada orden que sabe dar el general.
+func armar_ordenes(l: Array) -> void:
+	for x in ordenes.get_children():
+		ordenes.remove_child(x)
+		x.queue_free()
+	for k: String in l:
+		var b := Button.new()
+		b.name = k
+		b.icon = ICONOS[k]
+		b.add_theme_constant_override("icon_max_width", 34)
+		b.pressed.connect(func(): orden.emit(k))
+		_animar(b)
+		ordenes.add_child(b)
+
+
+## trabas: por cada orden, por qué no se puede dar ahora, o "". usadas: las que ya no vuelven en esta batalla.
+func mostrar_ordenes(trabas: Dictionary, usadas: Array, vale: String) -> void:
+	var i := 0
+	for b: Button in ordenes.get_children():
+		i += 1
+		var k := String(b.name)
+		var h: Dictionary = Habilidades.TODAS[k]
+		b.disabled = trabas[k] != ""
+		b.modulate.a = .45 if k in usadas and k != vale else 1.0
+		b.tooltip_text = "%s (tecla %d)\n%s\n%s" % [h.nombre, i, h.texto, "Vale en este momento" if k == vale else (trabas[k] if trabas[k] else "Una vez por batalla")]
 
 
 func anotar(t: String) -> void:
@@ -612,6 +699,8 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 		t = _pintar("Ya atacó", APAGADO)
 	elif q <= 0:
 		t = _pintar("Ya no puede moverse ni atacar", APAGADO)
+	elif f.forma == "cuadro":
+		t = _pintar("En cuadro no se mueve ni carga%s. Para salir, elegí otra formación" % (", pero puede tirar" if f.tiro else ""), DORADO)
 	elif f.tipo == "A":
 		t = _pintar("Puede mover una casilla o disparar", DORADO)
 	elif f.frenada:
@@ -645,6 +734,10 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 		u.barra.quizas = float(lados[i][3]) / f.inicial
 		u.barra.queue_redraw()
 		var t := "[b]%d[/b] hombres\n" % f.hombres
+		if p.pelean[i] < f.hombres and (i == 0 or p.contesta):
+			t += _pintar("Pelean %d" % p.pelean[i], DORADO) + "\n"
+		if i == 1 and p.contesta and p.seguida:
+			t += _pintar("Ya la atacaron: contesta menos", VERDE) + "\n"
 		t += "%s [b]%s[/b]" % ["Perdés" if i == 0 else "Pierde", rango(lados[i][2], lados[i][3])]
 		if lados[i][5]:
 			t += "\n" + _pintar("Huye" if lados[i][4] else "Puede huir", COLORADO if i == 0 else VERDE)
@@ -654,14 +747,15 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 			t += ("%s [b]%d[/b]\n" % [x[0], x[1]]) if t == "" else (_pintar("%s [b]%+d[/b]" % [x[0], x[1]], VERDE if x[1] > 0 else COLORADO) + "\n")
 		u.lista.text = t.strip_edges()
 	var pie := ""
-	var gana: float = (p.min + p.max) / float(b.hombres)
+	# Contra una más grande se comparan los hombres que cae cada uno: es la suma de varios ataques la que la vence
+	var gana: float = (p.min + p.max) / float(mini(a.hombres, b.hombres))
 	var pierde: float = (p.resp_min + p.resp_max) / float(a.hombres)
 	if not p.contesta:
 		pie = _pintar("Por la espalda no te pueden contestar." if p.espalda else "No pueden contestar.", VERDE)
 	elif gana > pierde * 1.5:
 		pie = _pintar("Te conviene.", VERDE)
 	elif gana < pierde:
-		pie = _pintar("No te conviene: buscale el costado o la espalda.", COLORADO)
+		pie = _pintar("No te conviene: buscale la espalda o atacala con varias.", COLORADO)
 	else:
 		pie = _pintar("Está parejo: puede ganar cualquiera.", DORADO)
 	_a.pie.text = "[center]%s\n%s[/center]" % [pie, _pintar("Clic para acercarte y atacar" if se_mueve else "Clic para atacar", APAGADO)]
@@ -718,6 +812,7 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		r.add_theme_font_size_override("bold_font_size", 23)
 		r.text = cuerpo
 		v.add_child(r)
+		_que_entre.call_deferred(r, p)
 	var h: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 12)
@@ -754,6 +849,21 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		v.add_child(t)
 	p.modulate.a = 0
 	p.create_tween().tween_property(p, "modulate:a", 1.0, .15)
+
+
+## Si el texto es tan largo que los botones quedarían fuera de la pantalla, se lo recorre con la rueda.
+func _que_entre(r: RichTextLabel, p: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(r) or not is_instance_valid(p):
+		return
+	var sobra := p.size.y + 24 - raiz.size.y
+	if sobra > 0:
+		var alto := r.size.y - sobra
+		r.fit_content = false
+		r.scroll_active = true
+		r.mouse_filter = Control.MOUSE_FILTER_STOP
+		r.custom_minimum_size.y = alto
+		p.reset_size()
 
 
 ## Lista de partidas para cargar; la usan el menú y el mapa. En el mapa avisa que se deja la actual.

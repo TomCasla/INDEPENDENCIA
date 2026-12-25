@@ -2,13 +2,15 @@
 
 Juegazo: batallas por turnos en 3D en las guerras de independencia sudamericanas. Hecho con Godot 4.8.
 
-Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del norte, la batalla personalizada y Cómo jugar, con figuras simples.
+Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del norte, la batalla personalizada y Cómo jugar.
 
-Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso con una flecha, y seis páginas con imágenes que explican la campaña.
+Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso con una flecha, y siete páginas con imágenes que explican la campaña.
 
 En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
 
 La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 8 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí.
+
+Cada combate da experiencia, y con ella el general del jugador aprende diez habilidades, en un árbol de 1, 2, 4 y 3. Cuatro valen siempre y seis son órdenes que se dan en la batalla. Con cada habilidad, los realistas mandan un 7 % más de gente en su territorio (`FAMA`, en `scripts/campania.gd`).
 
 En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de las dos entradas del fondo o si derrota a todos; el que defiende, si aguanta. Las casas dan altura y reparo, las barricadas frenan, y los cañones rompen las dos cosas.
 
@@ -19,7 +21,8 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 
 ## Ajustar
 
-- `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo.
+- `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo. `FRENTE` es cuántas veces los hombres de la otra unidad entran a pelear, y `RESPUESTA_SEGUIDA`, cuánto contesta una unidad por cada ataque que ya recibió en el turno: son los que equilibran grandes contra chicas.
+- `scripts/reglas.gd`, `FORMAS` y los `B_` que siguen: las formaciones (línea, columna y cuadro). `formas` dice cuáles tiene cada bando en una pelea. Cuándo las usa el rival está en `scripts/rival.gd` (`CAMBIAR`, `PREPARAR`, `FRENA`), y cómo se acomodan los hombres, en `_lugares` de `scripts/regimiento.gd`.
 - `scripts/campania.gd`: lugares, caminos, días, plata, grados, contratos, expediciones, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
 - `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
 - `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos de la campaña (8 x 7, cuatro por terreno) y los grandes (12 x 11, dos por terreno).
@@ -27,6 +30,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
 - `scripts/reglas.gd`, `CIUDADES`: los tableros de las ciudades, con casas, barricadas y entradas.
 - `scripts/campania.gd`, desde `PRIMER_SITIO`: cada cuánto hay sitios, tamaño de las columnas, si cae la ciudad, precio de las defensas y premios por conquistar.
+- `scripts/habilidades.gd`: el árbol del general: costos, experiencia por combate y textos. Los puntos que da cada orden están en `scripts/reglas.gd` (`B_ORDEN`).
 - `scripts/personalizada.gd`: batalla personalizada: topes, regimientos de cada bando y pantalla. Al cambiar un campo o cómo se ve, rehacer las fotos de `imagenes/campos/` con `herramientas/sacar_campos.gd`.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal.
@@ -34,7 +38,11 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
-- `scripts/figuras.gd`: modelos y animaciones provisorios, cuadro por cuadro, a reemplazar por los realistas.
+- `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
+- `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`).
+- `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
+- `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.
+- `imagenes/terreno/`: texturas; se rehacen con `herramientas/armar_texturas.py`.
 
 ## Probar y exportar
 
@@ -42,8 +50,12 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 godot --headless --import --path .
 godot --headless --path . --script res://pruebas/prueba_reglas.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
+godot --headless --path . --script res://pruebas/prueba_formaciones.gd -- 40
+godot --path . --script res://pruebas/prueba_formaciones.gd -- pantalla carpeta
 godot --headless --path . --script res://pruebas/prueba_asalto.gd
 godot --headless --path . --script res://pruebas/prueba_guerra.gd
+godot --headless --path . --script res://pruebas/prueba_habilidades.gd
+godot --path . --script res://pruebas/prueba_general.gd -- carpeta
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
 godot --path . --script res://pruebas/prueba_historia.gd -- carpeta
 godot --path . --script res://pruebas/prueba_expedicion.gd -- carpeta
@@ -62,10 +74,14 @@ godot --path . --resolution 1280x720 --script res://herramientas/sacar_campos.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_paginas.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_historia.gd
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
+godot --path . --fixed-fps 30 --write-movie cuadro.avi --script res://pruebas/filmar_formaciones.gd -- cuadro
+godot --path . --script res://pruebas/muestrario.gd -- foto.png muertes
+godot --path . --script res://pruebas/prueba_muertes.gd -- foto.png lomas lomadas
+godot --path . --script res://pruebas/prueba_vistas.gd -- carpeta monte vado tarde
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_historia`, el comienzo con cada final de la batalla del valle, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_habilidades` revisa el árbol y cada habilidad (con un número y una lista, mide cuánto se gana con ellas); `prueba_general` las recorre con clics; `prueba_formaciones` revisa las formaciones y mide cuánto pesan (con `pantalla`, las prueba con clics); `prueba_mapa` recorre la campaña con clics, `prueba_historia`, el comienzo con cada final de la batalla del valle, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics. `muestrario` muestra las figuras (con `muertes`, las caídas), `prueba_muertes`, una fila de caídos sobre el terreno, y `prueba_vistas`, un campo desde varios ángulos.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 
@@ -82,6 +98,6 @@ El mapa de la campaña se rehace con `python herramientas/dibujar_mapa.py datos 
 
 Música de combate propia (`herramientas/armar_musica.py`, banco FluidR3, MIT). Música del menú de Alexander Zhelanov y Stian Grenborgen (FreeCol, CC BY 4.0) y efectos armados con muestras de Freedoom (BSD de 3 cláusulas) y MegaGlest (CC BY-SA 3.0), con `herramientas/armar_sonidos.py`. El detalle está en `sonidos/CREDITOS.txt`; la atribución de la música tiene que seguir en el juego.
 
-El mapa usa Natural Earth (dominio público) y Terrain Tiles de Mapzen (SRTM, GMTED2010 y ETOPO1). Las imágenes del menú son propias (`imagenes/CREDITOS.txt`).
+El mapa usa Natural Earth (dominio público) y Terrain Tiles de Mapzen (SRTM, GMTED2010 y ETOPO1). Las imágenes del menú son propias y las texturas del campo de batalla salen de Poly Haven (CC0) (`imagenes/CREDITOS.txt`).
 
 Tipografías IM Fell English SC y Alegreya, con licencia SIL OFL (en `fuentes/`).

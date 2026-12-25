@@ -87,8 +87,35 @@ static func _puertas(est: Reglas, u: Reglas.Ficha) -> Array:
 	return r
 
 
-## Qué hace una ficha: {alcanza, hasta, blanco, choque, romper}. romper es la casilla de una barricada o casa, o (-1, -1).
-static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNumberGenerator) -> Dictionary:
+## Formaciones: lo que cuesta cambiar, y lo que vale dejar lista la línea o la columna para el turno que viene.
+const CAMBIAR := 0.7
+const PREPARAR := 1.5
+const FRENA := .55  # lo que queda del daño de la caballería contra un cuadro
+const IGUAL := "="
+
+
+## Qué hace una ficha: {alcanza, hasta, blanco, choque, romper, antes, despues}. romper es la casilla de una barricada o
+## casa, o (-1, -1). antes y despues son la formación a la que pasa antes o después de moverse, o IGUAL.
+static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNumberGenerator, con_formas := false) -> Dictionary:
+	var azar := {}  # el mismo para cada casilla en todas las formaciones, para no cambiar porque sí
+	var mejor := _decidir(est, u, plan, q, azar, con_formas)
+	if con_formas and u.tipo in ["I", "F"]:
+		var era := u.forma
+		for cual: String in ["", "linea", "columna", "cuadro"]:
+			if not est.puede_formar(u, cual):
+				continue
+			est.formar(u, cual)
+			var otra := _decidir(est, u, plan, q, azar, false)
+			u.forma = era; u.movidos -= 1; u.cambios -= 1
+			if otra.v - CAMBIAR > mejor.v:
+				mejor = otra
+				mejor.v -= CAMBIAR
+				mejor.antes = cual
+	return mejor
+
+
+## La mejor jugada sin cambiar de formación antes de moverse. despues: si puede formar al llegar.
+static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNumberGenerator, azar: Dictionary, despues: bool) -> Dictionary:
 	var riesgo: float = plan.riesgo + 0.02 * est.medio_turno
 	var avance: float = plan.avance + 0.012 * est.medio_turno
 	var enemigos: Array[Reglas.Ficha] = []
@@ -102,8 +129,9 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 	var temor := -maxf(0.15, 1 - riesgo * 0.5) * 0.6 * vu * (1.4 if u.tipo == "G" else 1.0)
 	var alc := est.alcanzables(u)
 	var origen := u.pos
+	var forma := u.forma
 	var movidos := u.movidos
-	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false, romper = Vector2i(-1, -1)}
+	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false, romper = Vector2i(-1, -1), antes = IGUAL, despues = IGUAL, v = 0.0}
 	var asalto := Reglas.DEFIENDE >= 0
 	var puertas := _puertas(est, u) if asalto and u.bando == Reglas.DEFIENDE else []
 	var rompibles: Array[Vector2i] = []
@@ -123,14 +151,26 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 		u.movidos = pasos
 		var cerca := 99
 		var peligro := 0.0
+		var jinetes := 0.0  # la parte del peligro que frena un cuadro
+		var tiros := 0.0
+		u.forma = "" if ter in Reglas.SIN_FORMAR else forma
 		for e in enemigos:
 			var d := Reglas.distancia(c, e.pos)
 			cerca = mini(cerca, Reglas.recorrido(c, e.pos))
 			if e.tiro > 0 and d <= Reglas.alcance_de(e, e.pos) + (0 if e.tipo == "A" else 1):
-				peligro += est.bajas(e, u, false).x
+				var t := est.bajas(e, u, false).x
+				peligro += t
+				tiros += t
 			elif e.choque > 1 and Reglas.pasos_para_chocar(c, e.pos) <= e.pasos:
-				peligro += e.hombres * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
-		var base: float = temor * peligro + q.randf() * plan.ruido
+				var t := Reglas.pelean(e, u) * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
+				if e.tipo == "C":
+					if u.forma == "cuadro":
+						t *= FRENA
+					jinetes += t
+				peligro += t
+		if not azar.has(c):
+			azar[c] = q.randf()
+		var base: float = temor * peligro + azar[c] * plan.ruido
 		if not (u.tipo == "A" and cerca <= 6):
 			base -= avance * cerca
 		if asalto:
@@ -145,12 +185,27 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 					base += 1.5
 		if base > mejor_v:
 			mejor_v = base
-			mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1)
+			mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1); mejor.despues = IGUAL
+		if despues and u.tipo in ["I", "F"] and pasos < u.pasos:
+			for cual: String in ["cuadro", "columna", "linea"]:
+				if not est.puede_formar(u, cual):
+					continue
+				var v := base - CAMBIAR
+				if cual != "linea":
+					# Apiñados caen más por los tiros
+					v += temor * tiros * (float(u.defensa) / maxf(1, u.defensa + Reglas.B_APINADOS) - 1)
+				if cual == "cuadro":
+					v -= temor * jinetes * (1 - FRENA)
+				elif cerca >= 2 and cerca <= (6 if cual == "linea" else 3):
+					v += PREPARAR
+				if v > mejor_v:
+					mejor_v = v
+					mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1); mejor.despues = cual
 		for b in rompibles:
 			var v := base + (ROMPER if Reglas.MAPA[b.y][b.x] == "X" else 1.0)
 			if v > mejor_v and est.puede_romper(u, b, c, pasos):
 				mejor_v = v
-				mejor.hasta = c; mejor.blanco = null; mejor.romper = b
+				mejor.hasta = c; mejor.blanco = null; mejor.romper = b; mejor.despues = IGUAL
 		for e in enemigos:
 			if Reglas.distancia(c, e.pos) > maxi(2, u.alcance + int(asalto)):
 				continue
@@ -169,9 +224,11 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 				v -= 6 * vu
 			if base + v > mejor_v:
 				mejor_v = base + v
-				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque; mejor.romper = Vector2i(-1, -1)
+				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque; mejor.romper = Vector2i(-1, -1); mejor.despues = IGUAL
 	u.pos = origen
 	u.movidos = movidos
+	u.forma = forma
+	mejor.v = mejor_v
 	return mejor
 
 
@@ -196,8 +253,12 @@ static func jugar_fichas(est: Reglas, bando: int, plan: Dictionary, q: RandomNum
 			return
 		if not est.fichas.has(u):
 			continue
-		var d := decidir(est, u, plan, q)
+		var d := decidir(est, u, plan, q, true)
+		if d.antes != IGUAL:
+			est.formar(u, d.antes)
 		est.mover(u, d.alcanza, d.hasta)
+		if d.despues != IGUAL:
+			est.formar(u, d.despues)
 		if est.ganador() >= 0:
 			return
 		if d.blanco:

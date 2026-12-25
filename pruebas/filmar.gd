@@ -1,5 +1,5 @@
 extends SceneTree
-## Filma de cerca las animaciones, cuadro por cuadro: -- <carpeta> <tiro|choque>
+## Filma de cerca las animaciones, cuadro por cuadro: -- <carpeta> <tiro|choque> [distancia]
 const Escenario := preload("res://scripts/escenario.gd")
 var b
 var i := 0
@@ -9,14 +9,14 @@ var listo := false
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	RenderingServer.render_loop_enabled = false
-	b = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	b = load("res://escenas/batalla.tscn").instantiate()
 	root.add_child(b)
 	for k in 5: await process_frame
 	b._ubicar("normal")
 	b.ui.cerrar_cartel()
 	b.fase = "prueba"
 	b.ui.raiz.visible = false
-	b.distancia = 5.0
+	b.distancia = float(a[2]) if a.size() > 2 else 5.0
 	b.pivote = Vector3(0, 0, .2)
 	while b._por_armar: await process_frame
 	var u := {}

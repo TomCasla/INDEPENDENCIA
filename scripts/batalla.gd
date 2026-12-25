@@ -5,6 +5,8 @@ const Reglas := preload("res://scripts/reglas.gd")
 const Rival := preload("res://scripts/rival.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Escenario := preload("res://scripts/escenario.gd")
+const Efectos := preload("res://scripts/efectos.gd")
+const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Regimiento := preload("res://scripts/regimiento.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -12,6 +14,7 @@ const Opciones := preload("res://scripts/opciones.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const Campania := preload("res://scripts/campania.gd")
 const Guia := preload("res://scripts/guia.gd")
+const Habilidades := preload("res://scripts/habilidades.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Historia := preload("res://scripts/historia.gd")
 
@@ -19,10 +22,13 @@ const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8,
 const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
 [b]Peligro:[/b] al apuntar a una casilla verde, un signo de exclamación marca a los enemigos que te podrían atacar ahí.
 [b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno). Además hay azar: entre parejos puede ganar cualquiera.
-[b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
+[b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega apenas más fuerte; por la espalda, mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
+[b]Grandes y chicas:[/b] contra una unidad chica no entran todos a pelear: como mucho, una vez y media los hombres de la otra. Y cada ataque que una unidad ya recibió en el turno le baja la respuesta a la mitad: a una grande conviene atacarla con varias seguidas.
+[b]Formaciones:[/b] se eligen en el panel de la unidad y cambiar cuesta un movimiento. [b]Línea[/b] (fusileros): tira más fuerte, pero avanza de a una casilla por turno. [b]Columna[/b] (infantería): carga más fuerte. [b]Cuadro[/b] (las dos): frena a la caballería y no tiene costado ni espalda, pero no se mueve ni carga. En columna y en cuadro van apiñados: los tiros les pegan más. En los bosques, los escombros y las casas no se puede formar.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
 [b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
-[b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
+[b]Tu general:[/b] en la campaña aprende habilidades. Las que son órdenes tienen su botón abajo a la derecha: una sola por turno, y cada una una vez por batalla. Si tu general huye, no puede dar más.
+[b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar e inclinar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
 const MENU := "res://escenas/menu.tscn"
 const MAPA := "res://escenas/campania.tscn"
@@ -53,11 +59,12 @@ var campo: Node3D
 var pivote := Vector3(0, 0, .75)
 var distancia := 14.8
 var giro := 0.0
+var inclinar := 0.0  # grados que suma el jugador con el botón del medio
 var velocidad := 1.0  # la usan las pruebas
 var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
-var _humo: Texture2D
-var _humos := {}
+var fx: Efectos
+var _de_cerca := true
 var opciones := Opciones.valores
 var cuentas := {}
 var salteando := false
@@ -85,6 +92,7 @@ func _ready() -> void:
 		pivote.z = .4 if Reglas.ANCHO < 12 else .75
 		if Figuras.bandidos:
 			ellos = "los bandidos"
+	distancia *= .94  # la cámara mira más de costado que de arriba
 	esc = Escenario.new()
 	add_child(esc)
 	cam = Camera3D.new()
@@ -99,21 +107,17 @@ func _ready() -> void:
 	ui.fin_turno.connect(_terminar_turno)
 	ui.girar.connect(_girar_elegida)
 	ui.deshacer.connect(_deshacer)
+	ui.formar.connect(_formar_elegida)
 	ui.retirada.connect(_pedir_retirada)
 	ui.pausa.connect(_pausar)
 	ui.rapido.connect(func(): _opcion("rapido", ui.b_rapido.button_pressed))
 	ui.saltear.connect(func(): salteando = fase == "rival")
 	ui.tarjeta.connect(_tarjeta)
 	ui.sonar.connect(son.tocar)
+	ui.orden.connect(_ordenar)
 	_leer_opciones()
-	var g := GradientTexture2D.new()
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(.5, .5)
-	g.fill_to = Vector2(.5, 0)
-	g.gradient = Gradient.new()
-	g.gradient.set_color(0, Color.WHITE)
-	g.gradient.set_color(1, Color(1, 1, 1, 0))
-	_humo = g
+	fx = Efectos.new()
+	add_child(fx)
 	_nueva()
 
 
@@ -122,6 +126,7 @@ func _ready() -> void:
 func _nueva() -> void:
 	partida += 1
 	fase = "menu"
+	fx.limpiar()
 	ocupado = false
 	elegida = null
 	deshacer.clear()
@@ -145,6 +150,8 @@ func _nueva() -> void:
 			_poner(x, 0)
 		for x: Array in Rival.FORMACIONES[azar.randi() % 3]:
 			_poner(x, 1)
+	if Figuras.bandidos or pelea.has("guiada"):
+		est.formas[1] = []
 	esc.limpiar_marcas()
 	ui.borrar_registro()
 	ui.modo("nada")
@@ -155,6 +162,7 @@ func _nueva() -> void:
 	ui.estado.text = "" if suelta else Campania.fecha() if escaramuza and Campania.e else "Enero de 1816"
 	ui.ronda.text = ""
 	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
+	ui.armar_ordenes(Habilidades.ordenes(est.habilidades))
 	_refrescar_todas()
 	if escaramuza and pelea.get("emboscada", false):
 		nivel = pelea.nivel
@@ -278,6 +286,9 @@ func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
 	var r := Regimiento.new()
 	campo.add_child(r)
 	r.armar(f)
+	r.levanta_polvo.connect(func(en: Vector3): fx.nube(en, 2, Efectos.POLVO, .3, 1.5, Vector3(0, .35, 0), 70, .3))
+	r.tira.connect(func(en: Vector3, hacia: Vector3): fx.fusil(en, hacia))
+	_detallar(r.figuras)
 	regs[f.id] = r
 	cuentas[f.id] = {tipo = f.tipo, bando = bando, inicial = f.inicial, hizo = 0, sufrio = 0, huyeron = 0}
 	var e := Interfaz.Etiqueta.new()
@@ -349,6 +360,39 @@ func _turno_jugador() -> void:
 	_marcar()
 
 
+## Las habilidades del general que se pueden usar ahora.
+func _mostrar_ordenes() -> void:
+	var trabas := {}
+	for k in Habilidades.ordenes(est.habilidades):
+		trabas[k] = est.traba_orden(k, elegida)
+	ui.mostrar_ordenes(trabas, est.dadas, est.orden)
+
+
+func _ordenar(cual: String) -> void:
+	if fase != "jugador" or ocupado or ui.hay_cartel():
+		return
+	var traba := est.traba_orden(cual, elegida)
+	if traba:
+		ui.avisar(traba, 1.6)
+		return
+	var h: Dictionary = Habilidades.TODAS[cual]
+	var quienes := est.ordenar(cual, elegida)
+	deshacer.clear()  # si no, se podría acercar al general, dar la orden y volver
+	ui.avisar(h.grito, 1.8)
+	ui.anotar("Tu general da una orden: %s." % h.nombre)
+	if cual == "carga":
+		son.tocar("choque")
+	for f in quienes:
+		_texto(regs[f.id].position, {"arenga": "Moral ↑", "descarga": "+2", "carga": "+2", "firmes": "+2", "redoblado": "+1", "otra": "¡De nuevo!"}[cual], Color("9be86a"))
+	_refrescar_todas()
+	_marcar()
+	var g: Regimiento = regs[est.general(0).id]
+	g.pose("festejo")
+	await _espera(1.2)
+	if is_instance_valid(g) and g._anim == "festejo" and fase != "fin":
+		g.pose("quieto")
+
+
 func _mostrar_ronda() -> void:
 	var tope: int = Reglas.ASALTO if Reglas.DEFIENDE == 1 else est.aguante
 	ui.ronda.text = "Ronda %d" % _ronda() + (" de %d" % tope if tope else "")
@@ -375,8 +419,10 @@ func _marcar() -> void:
 	ui.mostrar_ataque(null, null, {}, "", false)
 	ui.b_girar.disabled = elegida == null or elegida.ataco
 	ui.b_deshacer.disabled = deshacer.is_empty()
+	_mostrar_ordenes()
 	var vista := elegida if elegida else sobre
 	ui.mostrar_ficha(vista, fase == "jugador", _bonos(vista, vista.pos, vista.movidos) if vista else [])
+	_ver_formas()
 	if ocupado or fase == "menu" or fase == "fin":
 		return
 	if fase == "ubicar":
@@ -410,6 +456,7 @@ func _marcar() -> void:
 				esc.marcar(op.desde, "elegida")
 				ui.mostrar_ataque(elegida, sobre, est.prevision(elegida, sobre, op.modo == "choque", op.desde), op.modo, op.desde != elegida.pos)
 			ui.mostrar_ficha(sobre, true, _bonos(sobre, sobre.pos, sobre.movidos))
+			ui.mostrar_formas({}, "")  # el panel muestra al rival: los botones son de la elegida
 		elif desde != elegida.pos:
 			var quienes: Array[String] = []
 			for e in est.peligros(elegida, desde):
@@ -475,14 +522,34 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 		"V": r.append(["en el vado", Reglas.B_VADO])
 	if f.bando == Reglas.DEFIENDE and Reglas.en_ciudad(c):
 		r.append(["defiende la ciudad", Reglas.PLUS])
+	if f.forma and not Reglas.terreno(c) in Reglas.SIN_FORMAR:
+		match f.forma:
+			"linea": r.append(["en línea, al tirar", Reglas.B_LINEA])
+			"columna": r.append(["en columna, al cargar", Reglas.B_COLUMNA])
+			"cuadro": r.append(["en cuadro, contra caballería", Reglas.B_CUADRO])
+		if f.forma != "linea":
+			r.append(["apiñados, contra disparos", Reglas.B_APINADOS])
 	if movidos == 0:
 		r.append(["mantiene posición", Reglas.B_FIRME])
+	if f.bando == 0 and (est.orden in ["firmes", "carga"] or (est.orden == "descarga" and f.tiro)) and (est.orden != "carga" or f.tipo != "A"):
+		r.append([{"firmes": "de defensa", "carga": "al cargar", "descarga": "al tirar"}[est.orden], Reglas.B_ORDEN])
 	return r
 
 
 func _amenaza(f: Reglas.Ficha) -> Dictionary:
+	var r := _amenaza_asi(f, 0)
+	if f.forma:
+		# También puede dejar la formación, que le gasta un movimiento
+		var forma := f.forma
+		f.forma = ""
+		r.merge(_amenaza_asi(f, 1))
+		f.forma = forma
+	return r
+
+
+func _amenaza_asi(f: Reglas.Ficha, gastados: int) -> Dictionary:
 	var r := {}
-	var a := _alcance_nuevo(f)
+	var a := _alcance_nuevo(f, gastados)
 	for c: Vector2i in a:
 		if a[c][0] >= f.pasos or (f.tipo == "A" and a[c][0] > 0):
 			continue
@@ -492,16 +559,16 @@ func _amenaza(f: Reglas.Ficha) -> Dictionary:
 				var d := Reglas.distancia(c, q)
 				if Reglas.MAPA[y][x] in ["R", "X", "W"] or d == 0:
 					continue
-				if (d == 1 and f.tipo != "A") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
+				if (d == 1 and f.tipo != "A" and f.forma != "cuadro") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
 					r[q] = true
 	return r
 
 
-func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
-	var antes := [f.movidos, f.frenada, f.ataco]
-	f.movidos = 0; f.frenada = false; f.ataco = false
+func _alcance_nuevo(f: Reglas.Ficha, gastados := 0) -> Dictionary:
+	var antes := [f.movidos, f.frenada, f.ataco, f.cambios]
+	f.movidos = gastados; f.frenada = false; f.ataco = false; f.cambios = gastados
 	var a := est.alcanzables(f)
-	f.movidos = antes[0]; f.frenada = antes[1]; f.ataco = antes[2]
+	f.movidos = antes[0]; f.frenada = antes[1]; f.ataco = antes[2]; f.cambios = antes[3]
 	return a
 
 
@@ -569,7 +636,7 @@ func _clic(c: Vector2i) -> void:
 			_marcar()
 	elif elegida and alcanza.has(c):
 		var u := elegida
-		deshacer.append({ficha = u, pos = u.pos, mira = u.mira, movidos = u.movidos, frenada = u.frenada})
+		_recordar(u)
 		ocupado = true
 		if not await _mover(u, c):
 			return
@@ -595,13 +662,52 @@ func _mover(u: Reglas.Ficha, c: Vector2i) -> bool:
 	esc.limpiar_marcas()
 	ui.mostrar_ataque(null, null, {}, "", false)
 	await regs[u.id].marchar(camino, desde)
+	if p != partida:
+		return false
+	if regs[u.id].formacion != u.forma:
+		await regs[u.id].formar(u.forma)
 	return p == partida
+
+
+func _recordar(u: Reglas.Ficha) -> void:
+	deshacer.append({ficha = u, pos = u.pos, mira = u.mira, movidos = u.movidos, frenada = u.frenada, forma = u.forma, cambios = u.cambios})
+
+
+## Los botones de formación del panel, solo para la unidad propia elegida.
+func _ver_formas() -> void:
+	var l := {}
+	if fase == "jugador" and not ocupado and elegida and elegida.tipo in ["I", "F"] and est.formas[0]:
+		l[""] = est.puede_formar(elegida, "")
+		for cual: String in est.formas[0]:
+			if elegida.tipo in Reglas.FORMAS[cual].tipos:
+				l[cual] = est.puede_formar(elegida, cual)
+	ui.mostrar_formas(l, elegida.forma if elegida else "")
+
+
+func _formar_elegida(cual: String) -> void:
+	if fase != "jugador" or ocupado or elegida == null or ui.hay_cartel() or not est.puede_formar(elegida, cual):
+		return
+	if guia and not guia.deja_formar():
+		return
+	var u := elegida
+	var p := partida
+	_recordar(u)
+	est.formar(u, cual)
+	ocupado = true
+	esc.limpiar_marcas()
+	_ver_formas()
+	await regs[u.id].formar(cual)
+	if p != partida:
+		return
+	ocupado = false
+	_refrescar(u)
+	_marcar()
 
 
 func _sin_usar() -> Array[Reglas.Ficha]:
 	var r: Array[Reglas.Ficha] = []
 	for f in est.fichas:
-		if f.bando == 0 and f.movidos == 0 and not f.ataco:
+		if f.bando == 0 and f.movidos == 0 and not f.ataco and f.forma != "cuadro":
 			r.append(f)
 	return r
 
@@ -626,6 +732,8 @@ func _por_que_no(a: Reglas.Ficha, b: Reglas.Ficha) -> String:
 		return "Esa unidad ya atacó"
 	if a.movidos >= a.pasos or (a.tipo == "A" and a.movidos > 0):
 		return "Ya no le quedan acciones"
+	if a.forma == "cuadro" and (a.tiro == 0 or d == 1):
+		return "En cuadro no puede cargar"
 	if a.tipo == "A" and d == 1:
 		return "Los cañones no pueden cargar"
 	if a.tiro == 0 or d > Reglas.alcance_de(a, a.pos):
@@ -652,11 +760,13 @@ func _deshacer() -> void:
 		return
 	var d: Dictionary = deshacer.pop_back()
 	var f: Reglas.Ficha = d.ficha
-	f.pos = d.pos; f.mira = d.mira; f.movidos = d.movidos; f.frenada = d.frenada
+	f.pos = d.pos; f.mira = d.mira; f.movidos = d.movidos; f.frenada = d.frenada; f.forma = d.forma; f.cambios = d.cambios
 	var r: Regimiento = regs[f.id]
 	r.position = Escenario.centro(f.pos)
 	r.rotation.y = Regimiento.angulo(f.mira)
 	r.apoyar()
+	if r.formacion != f.forma:
+		r.formar(f.forma)
 	_refrescar(f)
 	_elegir(f)
 
@@ -718,13 +828,24 @@ func _turno_rival() -> void:
 	for u in Rival.orden(est, 1, q):
 		if not est.fichas.has(u):
 			continue
-		var j := Rival.decidir(est, u, d.plan, q)
+		var j := Rival.decidir(est, u, d.plan, q, true)
+		if j.antes != Rival.IGUAL:
+			est.formar(u, j.antes)
+			await _forma_rival(u)
+			if p != partida:
+				return
 		var camino := Reglas.camino(j.alcanza, j.hasta)
 		var desde := u.pos
 		est.mover(u, j.alcanza, j.hasta)
 		if camino:
 			await regs[u.id].marchar(camino, desde)
 			if p != partida or _terminada():
+				return
+		if j.despues != Rival.IGUAL:
+			est.formar(u, j.despues)
+		if regs[u.id].formacion != u.forma:
+			await _forma_rival(u)
+			if p != partida:
 				return
 		if j.blanco:
 			esc.marcar(u.pos, "elegida")
@@ -750,6 +871,12 @@ func _turno_rival() -> void:
 			if _terminada():
 				return
 	_turno_jugador()
+
+
+func _forma_rival(u: Reglas.Ficha) -> void:
+	if u.forma:
+		ui.anotar("%s %s %s." % [_mayus(_nombre(u)), "forman" if u.tipo == "F" else "forma", Reglas.FORMAS[u.forma].dicho])
+	await regs[u.id].formar(u.forma)
 
 
 # --- Ataques ---
@@ -783,15 +910,19 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	await ra.encarar(hacia)
 	if choque:
 		ra.pose("carga")
-		ra.ir(de.lerp(hacia, .42), .55)
+		ra.ir(de.lerp(hacia, .3 if b.forma == "cuadro" else .42), .55)
 		if r.respuesta:
 			await rb.encarar(de, .2)
 		await _espera(.56 if not r.respuesta else .36)
-		ra.pose("pelea")
+		if a.tipo == "C" and b.forma == "cuadro":
+			ra.pose("encabrita", .25)
+		else:
+			ra.pose("pelea")
 		if r.respuesta:
 			rb.pose("pelea")
 		son.tocar("choque")
-		_humear(de.lerp(hacia, .6), 8, Color("b89a70"), .25)
+		fx.nube(de.lerp(hacia, .6), 12, Efectos.POLVO, .4, 2.2, Vector3(0, .5, 0), 80, .4)
+		fx.chispas(de.lerp(hacia, .62) + Vector3(0, .35, 0))
 		await _espera(.8)
 	else:
 		ra.pose("apunta")
@@ -801,16 +932,15 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		var dir := (hacia - de).normalized()
 		var alto := Vector3(0, .42, 0)
 		if a.tipo == "A":
-			_humear(de + dir * .6 + alto, 26, Color("f2efe8"), .5)
-			_humear(hacia + Vector3(0, .1, 0), 14, Color("7b603c"), .4)
-		else:
-			for i in [-1, 0, 1]:
-				_humear(de + dir * .55 + dir.rotated(Vector3.UP, PI / 2) * i * .25 + alto, 9, Color("f2efe8"), .3)
+			fx.canon(de + dir * .6 + alto, dir)
+			fx.bala(de + dir * .5 + alto, hacia + Vector3(azar_vista(), .06, azar_vista()))
+		elif ra.formacion == "linea":
+			await _descarga()
 		await _espera(.45)
 	if r.rompio:
 		ui.anotar("La casa se viene abajo.")
 		_derrumbe(donde, r.rompio)
-	rb.quedan(b.hombres, campo)
+	rb.quedan(b.hombres, campo, "choque" if choque else ("canon" if a.tipo == "A" else "tiro"))
 	_numero(rb.position, r.caidos)
 	_refrescar(b)
 	var linea := "%s %s a %s: caen %d." % [_mayus(_nombre(a)), _verbo(a, choque), _nombre(b), r.caidos]
@@ -834,11 +964,10 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 			await _espera(.55)
 			rb.disparar()
 			son.tocar("fusiles")
-			var vuelta := (de - hacia).normalized()
-			for i in [-1, 0, 1]:
-				_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
+			if rb.formacion == "linea":
+				await _descarga()
 			await _espera(.45)
-		ra.quedan(a.hombres, campo)
+		ra.quedan(a.hombres, campo, "choque" if choque else "tiro")
 		_numero(ra.position, r.respuesta)
 		_refrescar(a)
 	if choque:
@@ -875,7 +1004,18 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if moral.has(f) and f.moral != moral[f]:
 			_texto(regs[f.id].position - Vector3(0, .55, 0), "Moral ↑" if f.moral > moral[f] else "Moral ↓", Color("9be86a") if f.moral > moral[f] else Color("ff8a6d"))
 	_refrescar_todas()
+	# Cierran filas los que quedaron formados
+	for f: Reglas.Ficha in [a, b]:
+		if est.fichas.has(f) and (f.forma or regs[f.id].formacion):
+			regs[f.id].formar(f.forma)
 	await _espera(.35)
+
+
+## La línea tira de una punta a la otra: el ruido la acompaña hasta el final.
+func _descarga() -> void:
+	await _espera(Regimiento.TIRA_LINEA / 2)
+	son.tocar("fusiles")
+	await _espera(Regimiento.TIRA_LINEA / 2)
 
 
 ## Gasta el ataque de una unidad en voltear una barricada o una casa vacía.
@@ -891,7 +1031,9 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 		await _espera(.6)
 		ra.disparar()
 		son.tocar("canon")
-		_humear(de + (hacia - de).normalized() * .6 + Vector3(0, .42, 0), 26, Color("f2efe8"), .5)
+		var dir := (hacia - de).normalized()
+		fx.canon(de + dir * .6 + Vector3(0, .42, 0), dir)
+		fx.bala(de + dir * .5 + Vector3(0, .42, 0), hacia + Vector3(0, .2, 0), .3)
 		await _espera(.35)
 	else:
 		ra.pose("pelea")
@@ -909,7 +1051,8 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 ## Polvo donde pegó y, si se vino abajo, los escombros. El que estaba arriba queda en el suelo.
 func _derrumbe(c: Vector2i, que: String) -> void:
 	var p := Escenario.centro(c)
-	_humear(p + Vector3(0, .25, 0), 24 if que else 12, Color("b89a70"), .5)
+	fx.nube(p + Vector3(0, .25, 0), 30 if que else 12, Color("c2ad8a"), .6, 3.5 if que else 2.0, Vector3(0, .9, 0), 80, .65)
+	fx.terrones(p + Vector3(0, .3, 0), 40 if que else 14, 2.2, Color("cbb488"))
 	if que == "":
 		return
 	esc.edificar(c)
@@ -940,49 +1083,15 @@ func _sacar(f: Reglas.Ficha) -> void:
 		t.queue_free()
 
 
-func _malla_humo(tam: float) -> QuadMesh:
-	if not _humos.has(tam):
-		var m := QuadMesh.new()
-		m.size = Vector2.ONE * tam
-		var mat := StandardMaterial3D.new()
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		# Sin esto, las que todavía no salieron se ven como manchas negras
-		mat.billboard_keep_scale = true
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.vertex_color_use_as_albedo = true
-		mat.albedo_texture = _humo
-		m.material = mat
-		_humos[tam] = m
-	return _humos[tam]
+## Para que las balas no peguen todas en el mismo punto. No usa el azar de la partida.
+func azar_vista() -> float:
+	return randf_range(-.22, .22)
 
 
-func _humear(en: Vector3, cuantas: int, col: Color, tam: float) -> void:
-	var p := CPUParticles3D.new()
-	p.mesh = _malla_humo(tam)
-	p.amount = cuantas
-	p.lifetime = 2.0
-	p.one_shot = true
-	p.explosiveness = .92
-	p.local_coords = true
-	p.direction = Vector3.UP
-	p.spread = 70
-	p.gravity = Vector3(.12, .12, 0)
-	p.initial_velocity_min = .1
-	p.initial_velocity_max = .55
-	p.damping_min = .4
-	p.damping_max = .6
-	p.scale_amount_min = .7
-	p.scale_amount_max = 1.7
-	p.color = Color(col, .6)
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	p.color_ramp = g
-	campo.add_child(p)
-	p.position = en
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+## De lejos alcanza con el modelo simple; al acercar la cámara se pone el completo, también en los caídos.
+func _detallar(cuerpos: Array) -> void:
+	for m: MeshInstance3D in cuerpos:
+		Cuerpos.detallar(m, _de_cerca)
 
 
 func _numero(p: Vector3, n: int) -> void:
@@ -1050,7 +1159,7 @@ func _final(como: String) -> void:
 
 
 func _final_guia(como: String) -> void:
-	var t := "Moviste, disparaste, cargaste y usaste a tu general: con eso ya podés dar cualquier batalla." if como == "gana" else "Esta no salió, pero acá no se pierde nada. Probá de nuevo: conviene tirar primero y cargar de costado."
+	var t := "Moviste, disparaste, cargaste y usaste a tu general: con eso ya podés dar cualquier batalla." if como == "gana" else "Esta no salió, pero acá no se pierde nada. Probá de nuevo: conviene tirar primero y cargar con varias al mismo enemigo."
 	ui.cartel("Ya sabés pelear" if como == "gana" else FINALES_ESCARAMUZA[como], "[center]%s\n\n%d rondas · Te quedan [b]%d[/b] de %d hombres[/center]" % [t, _ronda(), est.hombres_de(0), est.iniciales_de(0)],
 		[["Cómo es la campaña", Paginas.mostrar.bind(ui, _final_guia.bind(como))], ["Jugar de nuevo", _otra_vez], ["Menú principal", _al_menu]], 760, true)
 
@@ -1132,9 +1241,14 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
 		pivote += v.rotated(Vector3.UP, giro) * delta * 7
 		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
-	var inclina := deg_to_rad(lerpf(36, 52, clampf((distancia - 6) / 10, 0, 1)))
+	if (distancia < 9.5) != _de_cerca:
+		_de_cerca = distancia < 9.5
+		_detallar(get_tree().get_nodes_in_group("cuerpos"))
+	var inclina := deg_to_rad(clampf(lerpf(26, 43, clampf((distancia - 6) / 9, 0, 1)) + inclinar, 12, 72))
 	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
+	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)
 	cam.look_at(pivote)
+	esc.ralear(regs.values().map(func(r: Regimiento): return Escenario.casilla(r.position)), Vector2i(Vector2(sin(giro), cos(giro)).round()), delta / Engine.time_scale)
 	for id: int in etqs:
 		var r: Regimiento = regs[id]
 		var alto: float = {"C": 1.05, "G": 1.15}.get(r.tipo, .8)
@@ -1197,12 +1311,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_Z: _deshacer()
 			KEY_ENTER, KEY_KP_ENTER: _terminar_turno()
 			KEY_TAB: _siguiente()
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+				var l := Habilidades.ordenes(est.habilidades)
+				if ev.keycode - KEY_1 < l.size():
+					_ordenar(l[ev.keycode - KEY_1])
 			KEY_F11: _opcion("completa", not opciones.completa)
 			KEY_ESCAPE: _pausar()
 	if ui.hay_cartel():
 		return
 	if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		giro -= ev.relative.x * .006
+		inclinar = clampf(inclinar + ev.relative.y * .15, -22, 30)
 	if ev is InputEventMouseButton and ev.pressed:
 		match ev.button_index:
 			MOUSE_BUTTON_WHEEL_UP: distancia = maxf(6, distancia * .92)

@@ -3,6 +3,7 @@ extends RefCounted
 ## Los valores para ajustar jugando están todos acá arriba. Las reglas salen del doc del mundo abierto.
 
 const Reglas := preload("res://scripts/reglas.gd")
+const Habilidades := preload("res://scripts/habilidades.gd")
 const VERSION := 1
 
 ## lado: de qué lado va el nombre en el mapa (-1 izquierda, 1 derecha).
@@ -100,6 +101,8 @@ const RIVALES := {
 }
 ## Unidades de los rivales que no tienen lista propia: las primeras 3 a 8, según cuántos hombres sean.
 const COLUMNA := ["I", "F", "C", "I", "G", "A", "F", "I"]
+## Cada habilidad del general lo hace más temido: parte de más que mandan los realistas en territorio enemigo, tope incluido.
+const FAMA := .07
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
 const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
@@ -174,6 +177,7 @@ static func nueva(nivel: String) -> void:
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
 		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
 		ciudades = {}, sitio = {}, ataque = 0, noticias = [], espiado = -99, perdida = false, columna = 0,
+		experiencia = 0, habilidades = [],
 	}
 	_fundar(e)
 	# Las dos primeras quedan a un paso de Jujuy, para que haya pelea desde el comienzo
@@ -247,6 +251,9 @@ static func _leer(n: int) -> Dictionary:
 		# De antes de los asedios
 		d.merge({ciudades = {}, sitio = {}, ataque = d.dia + PRIMER_SITIO, noticias = [], espiado = -99, perdida = false, columna = 0})
 		_fundar(d)
+	if not d.has("experiencia"):
+		# De antes de las habilidades: algo por lo que ya peleó
+		d.merge({experiencia = d.victorias * Habilidades.POR_VICTORIA_VIEJA, habilidades = []})
 	return d
 
 
@@ -343,7 +350,8 @@ static func zona_de(camino: int) -> String:
 
 static func cuantos(p: Dictionary) -> int:
 	var r: Dictionary = RIVALES[p.clase]
-	return clampi(roundi(p.k * en_pie()), r.get("piso", 5), r.tope + r.get("crece", 0) * maxi(0, e.grado - 1))
+	var fama: float = 1 + FAMA * e.habilidades.size() if r.has("crece") else 1.0
+	return mini(clampi(roundi(p.k * en_pie() * fama), r.get("piso", 5), roundi((r.tope + r.get("crece", 0) * maxi(0, e.grado - 1)) * fama)), COLUMNA_REALISTA.tope)
 
 
 ## Lo que se cuenta en los pueblos, con un margen de error.
@@ -1178,7 +1186,7 @@ static func preparar_pelea(esperar := false) -> void:
 		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, medida, emboscada), nivel = e.nivel, cansados = cansancio() > 0,
 		propias = propias, rivales = rivales, indices = indices, moral = moral, huye = r.get("huye", Reglas.HUYE),
 		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
-		estilo = "lanzado" if esperar or emboscada else "equilibrado",
+		estilo = "lanzado" if esperar or emboscada else "equilibrado", habilidades = e.habilidades.duplicate(),
 	}
 
 
@@ -1238,6 +1246,8 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 	var antes := hombres()
 	var peleaban := en_pie()
 	var parte := .5 if como == "gana" else .25
+	if "cirujano" in e.habilidades:
+		parte = Habilidades.CURA["gana" if como == "gana" else "pierde"]
 	var pie := 0
 	var huidos := 0
 	var curados := 0
@@ -1289,6 +1299,8 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		t += " Los heridos y los que huyeron pelean de nuevo recién cuando vuelvas de la expedición."
 	if sin_canones:
 		t += "\n\nPerdiste los cañones: los artilleros que quedan pasan a la infantería."
+	var aprende := Habilidades.experiencia(como, ev.hombres, ev.hombres - quedan_rival, ciudad != "", aguanto)
+	e.experiencia += aprende
 	var destino: String = viaje.hasta
 	if como == "gana":
 		e.victorias += 1
@@ -1348,6 +1360,10 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 			t += "\n\n[b]%s está a salvo[/b] y los realistas se vuelven al norte." % LUGARES[ciudad].nombre
 		else:
 			t += "\n\n%s %s%s." % ["Seguiste viaje hasta" if como == "gana" else "Volviste a", LUGARES[e.lugar].nombre, " y terminó la expedición" if en_expedicion else ""]
+	if aprende:
+		t += "\n\nTu general gana [b]%d[/b] de experiencia." % aprende
+		if Habilidades.puede_alguna(e.habilidades, e.experiencia):
+			t += " Tiene [b]%d[/b]: le alcanza para una habilidad nueva." % e.experiencia
 	novedad = {titulo = _titulo(como, ev, aguanto), texto = t}
 	pelea = {}
 	guardar()
@@ -1423,6 +1439,17 @@ static func _acomodar() -> void:
 
 
 # --- El general ---
+
+static func traba_aprender(cual: String) -> String:
+	return Habilidades.traba(cual, e.habilidades, e.experiencia)
+
+
+static func aprender(cual: String) -> void:
+	if traba_aprender(cual) == "":
+		e.experiencia -= Habilidades.costo(cual)
+		e.habilidades.append(cual)
+		guardar()
+
 
 static func traba_jefe() -> String:
 	return "" if hombres() >= PARA_JEFE else "Necesitás %d hombres" % PARA_JEFE

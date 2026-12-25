@@ -11,18 +11,22 @@ const TIPOS := {
 }
 ## Cómo se llama cada ficha cuando el rival son bandidos.
 const BANDIDOS := {"I": "bandidos de a pie", "F": "bandidos con armas", "C": "bandidos a caballo"}
-## Bajas = hombres × (puntos de ataque / puntos de defensa) × factor.
+## Bajas = hombres que pelean × (puntos de ataque / puntos de defensa) × factor.
 const FACTOR_TIRO := 0.27
 const FACTOR_CHOQUE := 0.4
 ## El atacado contesta a la vez, un poco más flojo en el choque y mucho más en el fuego.
 const RESPUESTA_CHOQUE := 0.9
 const RESPUESTA_TIRO := 0.35
+## Contra una unidad más chica no entran todos a pelear: como mucho, tantas veces los hombres de la otra.
+const FRENTE := 1.5
+## Lo que queda de la respuesta por cada ataque que ya recibió en el mismo turno.
+const RESPUESTA_SEGUIDA := 0.5
 ## Bonificadores, en puntos. Se suman al ataque o a la defensa de cada ficha.
 const B_MORAL := [-1, 0, 2]
 const B_GENERAL := 1
 const B_LOMA := 1
 const B_FIRME := 1
-const B_COSTADO := 2
+const B_COSTADO := 1
 const B_ESPALDA := 5
 const B_BOSQUE_TIRO := 3
 const B_BOSQUE_CHOQUE := 1
@@ -35,11 +39,27 @@ const B_BARRICADA := 4
 const B_PIRCA_TIRO := 2
 const B_PIRCA_CHOQUE := 1
 const B_VADO := -1
+## Formaciones: quién las puede usar y cómo se dice. La línea avanza una casilla por turno; el cuadro no se
+## mueve ni carga, y no tiene costado ni espalda. Cambiar cuesta un movimiento.
+const FORMAS := {
+	"linea": {nombre = "Línea", dicho = "en línea", tipos = ["F"]},
+	"columna": {nombre = "Columna", dicho = "en columna", tipos = ["I"]},
+	"cuadro": {nombre = "Cuadro", dicho = "en cuadro", tipos = ["I", "F"]},
+}
+const B_LINEA := 2  # al tirar
+const B_COLUMNA := 2  # al cargar
+const B_CUADRO := 4  # defensa contra la caballería
+const B_APINADOS := -1  # defensa del cuadro y la columna contra los tiros
+const SIN_FORMAR := ["B", "S", "H", "T"]  # ahí no se puede formar, y al entrar se deshace
 const GOLPES_CASA := 2  # cañonazos que aguanta una casa
 const ASALTO := 15  # rondas que tiene el atacante para tomar la ciudad
 const HUYE := 0.25
 const AZAR := 0.3
 const RADIO_GENERAL := 2
+## Habilidades del general (ver habilidades.gd): una orden por turno y cada una una sola vez por batalla.
+const Habilidades := preload("res://scripts/habilidades.gd")
+const B_ORDEN := 2  # puntos de Descarga cerrada, A la carga y Ni un paso atrás
+const RADIO_ARENGA := 3
 
 ## Los tableros. B bosque, L loma, R roca, W agua, V vado, U puente, P pirca, H casa. El lado realista
 ## es el patriota dado vuelta.
@@ -372,6 +392,9 @@ class Ficha:
 	var movidos := 0
 	var frenada := false
 	var ataco := false
+	var cambios := 0  # veces que cambió de formación
+	var recibidos := 0  # ataques que le hicieron en el turno que corre, de cualquier bando
+	var forma := ""  # la formación, o "" si es la normal
 	var huye := HUYE  # con qué parte de sus hombres huye
 
 	func copia() -> Ficha:
@@ -379,7 +402,8 @@ class Ficha:
 		n.id = id; n.tipo = tipo; n.nombre = nombre; n.bando = bando; n.pos = pos; n.mira = mira
 		n.hombres = hombres; n.inicial = inicial; n.tiro = tiro; n.choque = choque
 		n.defensa = defensa; n.alcance = alcance; n.pasos = pasos; n.moral = moral
-		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.huye = huye
+		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.recibidos = recibidos; n.huye = huye
+		n.forma = forma; n.cambios = cambios
 		return n
 
 
@@ -389,6 +413,12 @@ var escaramuza := false
 var _iniciales: Array[int] = [0, 0]
 var aguante := 0  # rondas que tiene que resistir el jugador para ganar; 0 es una pelea común
 var imaginada := false  # una copia del rival para pensar: no derrumba nada de verdad
+## Qué formaciones tiene cada bando. Los bandidos no usan ninguna.
+var formas := [["linea", "columna", "cuadro"], ["linea", "columna", "cuadro"]]
+var habilidades: Array = []  # las del general del jugador
+var dadas: Array = []  # las órdenes que ya dio en esta batalla
+var orden := ""  # la que vale ahora
+var dio_orden := false  # en este turno
 var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
@@ -427,7 +457,12 @@ func copia() -> RefCounted:
 	n.escaramuza = escaramuza
 	n.imaginada = true
 	n.cansados = cansados
+	n.formas = formas
 	n.aguante = aguante
+	n.habilidades = habilidades
+	n.dadas = dadas.duplicate()
+	n.orden = orden
+	n.dio_orden = dio_orden
 	n._iniciales = _iniciales.duplicate()
 	for f in fichas:
 		n.fichas.append(f.copia())
@@ -451,6 +486,7 @@ func armar(p: Dictionary) -> void:
 	escaramuza = true
 	cansados = p.cansados
 	aguante = p.get("aguante", 0)
+	habilidades = p.get("habilidades", [])
 	var emboscada: bool = p.get("emboscada", false)
 	for bando in 2:
 		var l: Array = p.propias if bando == 0 else p.rivales
@@ -480,6 +516,10 @@ func armar(p: Dictionary) -> void:
 			else:
 				if cansados:
 					f.moral = 0
+				if "leyenda" in habilidades and f.tipo in ["G", "I"]:
+					f.moral += 1
+				if "veteranos" in habilidades:
+					f.huye = Habilidades.HUYE_VETERANOS
 				if emboscada:
 					f.mira = 1  # iban en marcha: los atacan de costado
 
@@ -610,25 +650,94 @@ func rival_perdido() -> bool:
 ## Devuelve las fichas a las que el general les levantó el ánimo.
 func empezar_turno(bando: int) -> Array[Ficha]:
 	medio_turno += 1
+	_vence_orden(bando)
 	var g := general(bando)
 	var animadas: Array[Ficha] = []
 	for f in fichas:
+		f.recibidos = 0
 		if f.bando != bando:
 			continue
 		f.movidos = 0
 		f.frenada = false
 		f.ataco = false
-		if f.moral == 0 and g and not (cansados and bando == 0) and distancia(f.pos, g.pos) <= RADIO_GENERAL:
+		f.cambios = 0
+		if f.moral == 0 and g and not (cansados and bando == 0) and distancia(f.pos, g.pos) <= radio(bando):
 			f.moral = 1
 			animadas.append(f)
 	return animadas
 
 
+## Hasta cuántas casillas ayuda el general de ese bando.
+func radio(bando: int) -> int:
+	return Habilidades.RADIO_VOZ if bando == 0 and "voz" in habilidades else RADIO_GENERAL
+
+
+## Las órdenes de ataque y de marcha valen por el turno del jugador; la de aguantar, hasta el siguiente.
+func _vence_orden(bando: int) -> void:
+	if bando == 0:
+		dio_orden = false
+	elif orden == "firmes":
+		return
+	if orden == "redoblado":
+		for f in fichas:
+			if f.bando == 0:
+				f.pasos -= 1
+	orden = ""
+
+
+## Por qué el general no puede dar esa orden ahora, o "" si puede. f es la unidad elegida.
+func traba_orden(cual: String, f: Ficha = null) -> String:
+	if cual in dadas:
+		return "Ya la usaste en esta batalla"
+	if general(0) == null:
+		return "Tu general ya no está en el campo"
+	if dio_orden:
+		return "Solo una orden por turno"
+	if cual == "otra" and (f == null or not fichas.has(f) or f.bando != 0 or not f.ataco):
+		return "Elegí antes una unidad que ya haya atacado"
+	if cual == "arenga" and _al_alcance_de_la_arenga().is_empty():
+		return "Los que están cerca ya tienen la moral alta"
+	return ""
+
+
+func _al_alcance_de_la_arenga() -> Array[Ficha]:
+	var g := general(0)
+	return fichas.filter(func(f: Ficha): return f.bando == 0 and f.moral < 2 and distancia(f.pos, g.pos) <= RADIO_ARENGA)
+
+
+## El general da una orden. Devuelve las unidades a las que les cambia algo.
+func ordenar(cual: String, f: Ficha = null) -> Array[Ficha]:
+	var r: Array[Ficha] = []
+	if traba_orden(cual, f):
+		return r
+	dadas.append(cual)
+	dio_orden = true
+	match cual:
+		"arenga":
+			r = _al_alcance_de_la_arenga()
+			for x in r:
+				x.moral += 1
+		"otra":
+			f.ataco = false
+			f.movidos = 0
+			f.frenada = false
+			f.cambios = 0
+			r.append(f)
+		_:
+			orden = cual
+			r = fichas.filter(func(x: Ficha): return x.bando == 0 and (cual != "descarga" or x.tiro > 0) and (cual != "carga" or x.tipo != "A"))
+			if cual == "redoblado":
+				for x in r:
+					x.pasos += 1
+	return r
+
+
 ## Casillas a las que llega con lo que le queda: casilla -> [pasos, frena, anterior]. Incluye la propia.
 func alcanzables(f: Ficha) -> Dictionary:
 	var r := {f.pos: [f.movidos, f.frenada, f.pos]}
-	if f.ataco:
+	if f.ataco or f.forma == "cuadro":
 		return r
+	var tope := mini(f.pasos, f.pasos - 1 + f.cambios) if f.forma == "linea" else f.pasos
 	var ocupadas := {}
 	for o in fichas:
 		if o != f:
@@ -639,7 +748,7 @@ func alcanzables(f: Ficha) -> Dictionary:
 		var c := cola[i]
 		i += 1
 		var e: Array = r[c]
-		if e[0] >= f.pasos or e[1]:
+		if e[0] >= tope or e[1]:
 			continue
 		for d: Vector2i in PASOS:
 			var q := c + d
@@ -677,6 +786,26 @@ func mover(f: Ficha, r: Dictionary, hasta: Vector2i) -> void:
 	f.pos = hasta
 	f.movidos = e[0]
 	f.frenada = e[1]
+	_desarmar(f)
+
+
+## En el bosque, los escombros y las casas no hay lugar para estar formados.
+static func _desarmar(f: Ficha) -> void:
+	if terreno(f.pos) in SIN_FORMAR:
+		f.forma = ""
+
+
+## Si puede pasar a esa formación ("" es la normal) ahora mismo.
+func puede_formar(f: Ficha, cual: String) -> bool:
+	if f.ataco or f.movidos >= f.pasos or f.forma == cual:
+		return false
+	return cual == "" or (cual in formas[f.bando] and f.tipo in FORMAS[cual].tipos and not terreno(f.pos) in SIN_FORMAR)
+
+
+func formar(f: Ficha, cual: String) -> void:
+	f.forma = cual
+	f.movidos += 1
+	f.cambios += 1
 
 
 ## Línea de vista. Si pasa justo por el borde de dos casillas alcanza con que una deje ver,
@@ -711,7 +840,7 @@ func ataque_posible(a: Ficha, b: Ficha, desde: Vector2i, movidos: int) -> String
 		return ""
 	var d := distancia(desde, b.pos)
 	if pegadas(desde, b.pos):
-		return "" if a.tipo == "A" else "choque"
+		return "" if a.tipo == "A" or a.forma == "cuadro" else "choque"
 	if a.tiro == 0 or d > alcance_de(a, desde):
 		return ""
 	for e in fichas:
@@ -740,7 +869,7 @@ func alcance_de_tiro(a: Ficha, desde: Vector2i, movidos: int) -> Dictionary:
 ## Desde dónde golpea alguien parado en "desde": las tres casillas de adelante son frente,
 ## la de atrás es espalda y el resto, con las diagonales de atrás, es costado.
 static func lado(b: Ficha, desde: Vector2i) -> String:
-	if es_casa(b.pos):
+	if es_casa(b.pos) or b.forma == "cuadro":
 		return "frente"
 	var d := desde - b.pos
 	var m: Vector2i = DIR[b.mira]
@@ -751,7 +880,7 @@ static func lado(b: Ficha, desde: Vector2i) -> String:
 
 ## Lo mismo para los disparos, que pueden venir de lejos.
 static func por_la_espalda(b: Ficha, desde: Vector2i, choque: bool) -> bool:
-	if es_casa(b.pos):
+	if es_casa(b.pos) or b.forma == "cuadro":
 		return false
 	if choque:
 		return b.pos - DIR[b.mira] == desde
@@ -763,7 +892,7 @@ static func por_la_espalda(b: Ficha, desde: Vector2i, choque: bool) -> bool:
 
 func general_cerca(f: Ficha) -> bool:
 	var g := general(f.bando)
-	return g != null and g != f and distancia(f.pos, g.pos) <= RADIO_GENERAL
+	return g != null and g != f and distancia(f.pos, g.pos) <= radio(f.bando)
 
 
 ## Puntos de cada lado cuando a ataca a b, como listas de [motivo, puntos]. El primero es el valor propio.
@@ -784,9 +913,17 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 		at.append(["Loma", B_LOMA])
 	if tb == "L" and ta != "L":
 		de.append(["Loma", B_LOMA])
+	if a.bando == 0 and orden == ("carga" if choque else "descarga"):
+		at.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
+	if b.bando == 0 and orden == "firmes":
+		de.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
 	if b.movidos == 0:
 		de.append(["Mantiene posición", B_FIRME])
 	if choque:
+		if a.forma == "columna":
+			at.append(["En columna", B_COLUMNA])
+		if b.forma == "cuadro" and a.tipo == "C":
+			de.append(["En cuadro", B_CUADRO])
 		if a.tipo == "C" and (ta in ["B", "S"] or tb in ["B", "S"]):
 			at.append(["Caballería en bosque" if "B" in [ta, tb] else "Caballería en escombros", B_BOSQUE_CABALLERIA])
 		elif tb in ["B", "S"]:
@@ -808,6 +945,11 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 		de.append(["Tras la pirca", B_PIRCA_TIRO])
 	elif tras_barricada(b.pos, a.pos):
 		de.append(["Tras la barricada", B_BARRICADA])
+	if not choque:
+		if a.forma == "linea":
+			at.append(["En línea", B_LINEA])
+		if b.forma in ["cuadro", "columna"]:
+			de.append(["Apiñados", B_APINADOS])
 	if tb == "V":
 		de.append(["En el vado", B_VADO])
 	if b.bando == DEFIENDE and en_ciudad(b.pos):
@@ -828,7 +970,7 @@ func puede_romper(a: Ficha, c: Vector2i, desde: Vector2i, movidos: int) -> bool:
 		return false
 	var t: String = MAPA[c.y][c.x]
 	if a.tipo == "I":
-		return t == "X" and pegadas(desde, c)
+		return t == "X" and pegadas(desde, c) and a.forma != "cuadro"
 	if a.tipo != "A" or movidos > 0 or not t in ["X", "H", "T"] or distancia(desde, c) > a.alcance or not ve(desde, c):
 		return false
 	var o := en(c)
@@ -886,18 +1028,24 @@ func contesta(a: Ficha, b: Ficha, choque: bool) -> bool:
 	return true
 
 
+## Cuántos hombres de f llegan a pelear contra otra.
+static func pelean(f: Ficha, otra: Ficha) -> float:
+	return minf(f.hombres, otra.hombres * FRENTE)
+
+
 ## Bajas de los dos lados sin azar ni redondeo: x las de b, y las de a.
 func bajas(a: Ficha, b: Ficha, choque: bool) -> Vector2:
 	var p := puntos(a, b, choque)
 	var at := float(sumar(p.ataque))
 	var de := float(sumar(p.defensa))
-	var r := Vector2(a.hombres * at / de * (FACTOR_CHOQUE if choque else FACTOR_TIRO), 0)
+	var r := Vector2(pelean(a, b) * at / de * (FACTOR_CHOQUE if choque else FACTOR_TIRO), 0)
 	if contesta(a, b, choque):
+		var n := pelean(b, a) * pow(RESPUESTA_SEGUIDA, b.recibidos)
 		if choque:
-			r.y = b.hombres * de / at * FACTOR_CHOQUE * RESPUESTA_CHOQUE
+			r.y = n * de / at * FACTOR_CHOQUE * RESPUESTA_CHOQUE
 		else:
 			var q := puntos(b, a, false)
-			r.y = b.hombres * float(sumar(q.ataque)) / sumar(q.defensa) * FACTOR_TIRO * RESPUESTA_TIRO
+			r.y = n * float(sumar(q.ataque)) / sumar(q.defensa) * FACTOR_TIRO * RESPUESTA_TIRO
 	return r
 
 
@@ -912,12 +1060,15 @@ static func huiria(f: Ficha, hombres: int) -> bool:
 ## Lo que se muestra antes de confirmar un ataque. Se puede probar desde otra casilla.
 func prevision(a: Ficha, b: Ficha, choque: bool, desde: Vector2i) -> Dictionary:
 	var antes := a.pos
+	var forma := a.forma
 	a.pos = desde
+	_desarmar(a)
 	var k := bajas(a, b, choque)
 	var r := {
 		min = redondear(k.x * (1 - AZAR), b.hombres), max = redondear(k.x * (1 + AZAR), b.hombres),
 		resp_min = 0, resp_max = 0, contesta = k.y > 0, puntos = puntos(a, b, choque),
-		espalda = por_la_espalda(b, desde, choque),
+		espalda = por_la_espalda(b, desde, choque), seguida = b.recibidos > 0,
+		pelean = [floori(pelean(a, b)), floori(pelean(b, a))],
 	}
 	if r.contesta:
 		r.resp_min = redondear(k.y * (1 - AZAR), a.hombres)
@@ -927,6 +1078,7 @@ func prevision(a: Ficha, b: Ficha, choque: bool, desde: Vector2i) -> Dictionary:
 	r.propia_huye = huiria(a, a.hombres - r.resp_min)
 	r.propia_puede_huir = huiria(a, a.hombres - r.resp_max)
 	a.pos = antes
+	a.forma = forma
 	return r
 
 
@@ -937,6 +1089,7 @@ func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
 	if modo != "":
 		return {desde = a.pos, modo = modo}
 	var antes := a.pos
+	var forma := a.forma
 	var mejor := {}
 	var mejor_v := -INF
 	for c: Vector2i in alc:
@@ -944,6 +1097,8 @@ func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
 		if modo == "":
 			continue
 		a.pos = c
+		a.forma = forma
+		_desarmar(a)
 		var k := bajas(a, b, modo == "choque")
 		var v: float = minf(k.x, b.hombres) - 0.3 * minf(k.y, a.hombres) - 0.01 * alc[c][0]
 		if modo == "tiro":
@@ -952,6 +1107,7 @@ func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
 			mejor_v = v
 			mejor = {desde = c, modo = modo}
 	a.pos = antes
+	a.forma = forma
 	return mejor
 
 
@@ -963,14 +1119,16 @@ func peligros(f: Ficha, c: Vector2i) -> Array[Ficha]:
 	for e in fichas:
 		if e.bando == f.bando:
 			continue
-		var g := [e.movidos, e.frenada, e.ataco]
-		e.movidos = 0; e.frenada = false; e.ataco = false
-		var alc := alcanzables(e)
-		for q: Vector2i in alc:
-			if ataque_posible(e, f, q, alc[q][0]) != "":
+		var g := [e.movidos, e.frenada, e.ataco, e.cambios, e.forma]
+		# Como está, o dejando antes la formación, que le gasta un movimiento
+		for deja in ([0, 1] if e.forma else [0]):
+			e.movidos = deja; e.frenada = false; e.ataco = false; e.cambios = deja
+			if deja: e.forma = ""
+			var alc := alcanzables(e)
+			if alc.keys().any(func(q: Vector2i): return ataque_posible(e, f, q, alc[q][0]) != ""):
 				r.append(e)
 				break
-		e.movidos = g[0]; e.frenada = g[1]; e.ataco = g[2]
+		e.movidos = g[0]; e.frenada = g[1]; e.ataco = g[2]; e.cambios = g[3]; e.forma = g[4]
 	f.pos = antes
 	return r
 
@@ -1004,6 +1162,7 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 		r.respuesta = redondear(k.y * rng.randf_range(1 - AZAR, 1 + AZAR), a.hombres)
 	a.mira = rumbo(a.pos, donde)
 	a.ataco = true
+	b.recibidos += 1
 	r.huye = _golpe(a, b, r.caidos)
 	r.atacante_huye = r.respuesta > 0 and _golpe(b, a, r.respuesta)
 	if choque and espalda and not r.huye:
@@ -1013,5 +1172,6 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 	if choque and r.huye and not r.atacante_huye and puede_pisar(a.tipo, donde):
 		a.pos = donde
 		a.movidos = a.pasos
+		_desarmar(a)
 		r.ocupa = true
 	return r
