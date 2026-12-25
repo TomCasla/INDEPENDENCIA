@@ -58,6 +58,7 @@ func _init() -> void:
 	while current_scene == null or current_scene.name != "Batalla": await process_frame
 	await create_timer(.5).timeout
 	await foto("menu-5-batalla")
+	if current_scene.son._musica.stream.resource_path != "res://sonidos/musica-combate.ogg" or not current_scene.son._musica.playing: push_error("no suena la música de combate")
 	await boton("Normal")
 	if current_scene.fase != "ubicar": push_error("no arrancó la batalla")
 	current_scene._pausar()
@@ -66,5 +67,6 @@ func _init() -> void:
 	await boton("Menú principal")
 	await create_timer(1).timeout
 	if paused or current_scene.name != "Menu": push_error("no volvió al menú principal")
+	if not "royal" in current_scene.son._musica.stream.resource_path: push_error("no volvió la música del menú")
 	print("Menú: listo")
 	quit()

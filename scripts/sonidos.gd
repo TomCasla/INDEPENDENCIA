@@ -8,12 +8,16 @@ const EFECTOS := {
 	"clic": [preload("res://sonidos/clic.ogg")],
 	"paso": [preload("res://sonidos/paso.ogg")],
 }
-const TEMAS := [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")]
+const TEMAS := {
+	"menu": [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")],
+	"batalla": [preload("res://sonidos/musica-combate.ogg")],
+}
 
+var lista := "menu"  # qué música suena; se elige antes de agregar el nodo
 var _voces: Array[AudioStreamPlayer] = []
 var _musica: AudioStreamPlayer
-static var _tema := 0
-static var _desde := 0.0  # para que la música siga al cambiar de pantalla
+static var _tema := {}
+static var _desde := {}  # dónde quedó cada lista, para seguir desde ahí al volver
 
 
 func _ready() -> void:
@@ -31,17 +35,17 @@ func _ready() -> void:
 	_musica.bus = "Musica"
 	add_child(_musica)
 	_musica.finished.connect(_siguiente)
-	_musica.stream = TEMAS[_tema]
-	_musica.play(_desde)
+	_musica.stream = TEMAS[lista][_tema.get(lista, 0)]
+	_musica.play(_desde.get(lista, 0.0) if lista == "menu" else 0.0)
 
 
 func _exit_tree() -> void:
-	_desde = _musica.get_playback_position()
+	_desde[lista] = _musica.get_playback_position()
 
 
 func _siguiente() -> void:
-	_tema = (_tema + 1) % TEMAS.size()
-	_musica.stream = TEMAS[_tema]
+	_tema[lista] = (_tema.get(lista, 0) + 1) % TEMAS[lista].size()
+	_musica.stream = TEMAS[lista][_tema[lista]]
 	_musica.play()
 
 
