@@ -19,6 +19,9 @@ const PASO_NORTE := 2.0
 const E := .1  # unidades por píxel
 const V := .00050  # unidades por metro de altura: unas 7 veces lo real, para que se note
 const FOV := 28.0
+const TAM := .78  # tamaño de los pueblos
+const JINETE := .88  # el general, apenas más grande que su tropa
+const SOLDADO := .68
 const LEJOS := 1.2  # con menos zoom que esto se ve el mapa entero y los pueblos son puntos
 
 const SUELO := "
@@ -86,7 +89,7 @@ void vertex() {
 	vec3 w = VERTEX + NORMAL * UV.x * ancho;
 	vec4 v = MODELVIEW_MATRIX * vec4(w, 1.0);
 	// Se acerca un pelo a la cámara, para que el suelo no la tape
-	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.35 / max(-v.z, 1.0)), 1.0);
+	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.16 / max(-v.z, 1.0)), 1.0);
 }
 void fragment() {
 	float x = abs(UV.x) + (texture(ruido, UV * vec2(0.1, 0.35)).r - 0.5) * 0.35;
@@ -178,7 +181,7 @@ varying vec2 w;
 void vertex() {
 	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.2 / max(-v.z, 1.0)), 1.0);
+	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.06 / max(-v.z, 1.0)), 1.0);
 }
 void fragment() {
 	float m = texture(ruido, w * 0.35).r;
@@ -304,7 +307,7 @@ static func en(p: Vector2, sube := 0.0) -> Vector3:
 
 static func radio(l: String) -> float:
 	var d: Dictionary = Campania.LUGARES[l]
-	return 15.0 if d.has("capital") else (13.0 if d.ciudad else (7.5 if d.has("aldea") else 9.0))
+	return TAM * (15.0 if d.has("capital") else (13.0 if d.ciudad else (7.5 if d.has("aldea") else 9.0)))
 
 
 func a_pantalla(p: Vector2, sube := 0.0) -> Vector2:
@@ -564,9 +567,9 @@ func armar(rutas: Array[PackedVector2Array]) -> void:
 	_de_cerca.add_child(_partidas)
 	_tropa = Node3D.new()
 	add_child(_tropa)
-	_general = _figura("C", 0, 1.35, 4)
+	_general = _figura("C", 0, JINETE, 4)
 	_general.reparent(_tropa)
-	_estandarte = _asta(false, 1.9, .62)
+	_estandarte = _asta(false, 1.55, .5)
 	_tropa.add_child(_estandarte)
 	add_child(cam)
 	cam.fov = FOV
@@ -765,6 +768,7 @@ func _pueblo(l: String) -> void:
 	var x := _malla(l)
 	var casas := MeshInstance3D.new()
 	casas.mesh = x[0]
+	casas.scale = Vector3(TAM, .95, TAM)  # casi tan altas como antes, para que se vean de lejos
 	n.add_child(casas)
 	_pueblos[l] = {nodo = n, anillo = anillo, bandera = null, bando = -1, cerco = null, jefe = null, fogones = x[1]}
 
@@ -867,7 +871,7 @@ func actualizar(lugar: String) -> void:
 			if x.bandera:
 				x.bandera.queue_free()
 			var ciudad: bool = Campania.LUGARES[l].ciudad
-			x.bandera = _asta(bando == 1, 1.75 if ciudad else 1.2, .8 if ciudad else .56)
+			x.bandera = _asta(bando == 1, 1.4 if ciudad else 1.0, .66 if ciudad else .48)
 			x.bandera.position = Vector3(r * .62, 0, r * .3) if ciudad else Vector3(r * .55, 0, r * .1)
 			x.nodo.add_child(x.bandera)
 		var aca := l == lugar
@@ -890,7 +894,7 @@ func actualizar(lugar: String) -> void:
 			x.jefe = _campamento(0, 3, .32, x.nodo)
 			x.jefe.position = Vector3(r * 1.15 * lado, 0, -r * .75)
 			x.jefe.position.y = alto(punto(Vector2(Campania.LUGARES[l].lon, Campania.LUGARES[l].lat)) + Vector2(x.jefe.position.x, x.jefe.position.z) / E) - x.nodo.position.y
-			var f := _figura("J", 0, .85)
+			var f := _figura("J", 0, .7)
 			f.reparent(x.jefe, false)
 			f.position = Vector3(0, 0, .1)
 			Cuerpos.posar(f, "firme")
@@ -919,7 +923,7 @@ func _partida(d: Dictionary) -> void:
 	_partidas.add_child(n)
 	var bando := 2 if d.clase == "bandidos" else 1
 	for k in 3:
-		var f := _figura("C" if k == 0 and bando == 2 else ["I", "F", "I"][k], bando, .8, 3)
+		var f := _figura("C" if k == 0 and bando == 2 else ["I", "F", "I"][k], bando, .7, 3)
 		f.reparent(n, false)
 		var a := Vector2(-dir.y, dir.x) * (k - 1) * 2.8 + dir * absf(k - 1) * -2.2
 		f.position = Vector3(a.x * E, alto(sobre(r, .5) + a) - n.position.y, a.y * E)
@@ -1162,16 +1166,16 @@ func _animar_vida() -> void:
 		if Campania.CAMINOS[ruta].terreno in ["llano", "monte", "lomas"]:
 			var c := MeshInstance3D.new()
 			c.mesh = _carreta()
-			c.scale = Vector3.ONE * .42
+			c.scale = Vector3.ONE * .32
 			n.add_child(c)
 		else:
 			for k in 3:
 				var m := MeshInstance3D.new()
 				m.mesh = _bicho("mula")
-				m.scale = Vector3.ONE * .36
+				m.scale = Vector3.ONE * .3
 				m.set_meta("atras", k * 3.2 + 2.4)
 				n.add_child(m)
-			var f := _figura("I", 2, .55)
+			var f := _figura("I", 2, .48)
 			f.reparent(n, false)
 			f.set_meta("atras", 0.0)
 			Cuerpos.detallar(f, false)
@@ -1183,8 +1187,9 @@ func _animar_vida() -> void:
 			p.bola(.09, negro, Vector3.ZERO, Vector3(.7, .6, 2.0), 7)
 			p.bola(.05, Color("e8e0d0"), Vector3(0, .02, .2), Vector3.ONE, 6)
 			for s: float in [-1.0, 1.0]:
-				p.caja(.55, .015, .22, negro, Vector3(s * .3, .05, .02), Vector3(0, 0, s * .14))
-				p.caja(.2, .012, .08, Color("77716a"), Vector3(s * .3, .06, .06), Vector3(0, 0, s * .14)))
+				p.caja(.36, .015, .24, negro, Vector3(s * .2, .04, .02), Vector3(0, 0, s * .1))
+				p.caja(.34, .012, .16, Color("8d8880"), Vector3(s * .2, .055, -.02), Vector3(0, 0, s * .1))
+				p.caja(.34, .015, .15, negro, Vector3(s * .5, .1, -.05), Vector3(0, s * .35, s * .25)))
 		c.scale = Vector3.ONE * .4
 		c.set_meta("centro", punto([Vector2(-65.75, -23.45), Vector2(-65.95, -24.9), Vector2(-65.35, -21.6), Vector2(-66.1, -20.4)][i]))
 		_vida.add_child(c)
@@ -1229,7 +1234,7 @@ func _formar() -> void:
 		m.queue_free()
 	_columna.clear()
 	for i in l.size():
-		var m := _figura(l[i], 0, .8 if l[i] == "C" else .78, i % 5)
+		var m := _figura(l[i], 0, SOLDADO, i % 5)
 		m.reparent(_tropa)
 		Cuerpos.detallar(m, false)
 		_columna.append(m)
@@ -1239,14 +1244,14 @@ func _formar() -> void:
 
 ## Mueve la tropa. p: el lugar o el punto del camino; lado: hacia qué costado del pueblo se para cuando no anda.
 func mover(p: Vector2, anda: bool, lado: int, r: float, delta: float) -> void:
-	var para := Vector2.ZERO if anda else Vector2(-lado * r * 1.25, r * .8)
+	var para := Vector2.ZERO if anda else Vector2(-lado * (r * 1.2 + 4), r * .8)
 	_corrido = _corrido.move_toward(para, delta * 26) if _huella else para
 	var q := p + _corrido
 	if _huella.is_empty() or _huella[0].distance_to(q) > 14:
 		# Recién llega: la columna queda formada atrás, del lado de afuera
 		_huella = [q]
-		for i in 30:
-			_huella.append(q + Vector2(-lado * .85, -.42) * (i + 1) * 2)
+		for i in 55:
+			_huella.append(q + Vector2(-lado * .95, .14) * (i + 1) * 2)
 	elif _huella[0].distance_to(q) > .6:
 		_huella.push_front(q)
 		if _huella.size() > 160:
@@ -1259,12 +1264,12 @@ func _acomodar(anda: bool, q := Vector2.INF) -> void:
 	if q == Vector2.INF:
 		q = _huella[0]
 	# De lejos las figuras crecen, para no perder de vista a la tropa
-	var k := maxf(1.0, 3.0 / zoom)
+	var k := maxf(1.0, 2.6 / zoom)
 	_tropa.visible = zoom >= LEJOS
 	if not _tropa.visible:
 		return
-	_poner_figura(_general, q, _atras(1.5, q), 1.35 * k)
-	_estandarte.position = _general.position + Vector3(-.12, 0, -.1) * k
+	_poner_figura(_general, q, _atras(1.5, q), JINETE * k)
+	_estandarte.position = _general.position + _general.basis.orthonormalized() * Vector3(-.1, 0, -.3) * k
 	_estandarte.scale = Vector3.ONE * k
 	Cuerpos.posar(_general, "marcha" if anda else "quieto", _t * (1.5 if anda else .15))
 	for i in _columna.size():
@@ -1272,12 +1277,12 @@ func _acomodar(anda: bool, q := Vector2.INF) -> void:
 		m.visible = zoom >= LEJOS
 		if not m.visible:
 			continue
-		var d := 6.5 + (i / 2) * 3.4
+		var d := (9.0 + (i / 2) * 3.6) * k
 		var a := _atras(d, q)
-		var b := _atras(d + 1.5, q)
+		var b := _atras(d + 1.5 * k, q)
 		var dir := (a - b).normalized()
-		a += Vector2(-dir.y, dir.x) * (1.3 if i % 2 else -1.3)
-		_poner_figura(m, a, a - dir, .78)
+		a += Vector2(-dir.y, dir.x) * (1.2 if i % 2 else -1.2) * k
+		_poner_figura(m, a, a - dir, SOLDADO * k)
 		Cuerpos.posar(m, "marcha" if anda else "quieto", _t * (1.5 if anda else .15) + i * .13)
 
 
@@ -1327,8 +1332,8 @@ func _process(delta: float) -> void:
 			continue
 		# Adentro del pueblo no se los ve: recién aparecen al salir
 		var c0: Dictionary = Campania.CAMINOS[v.ruta]
-		var desde := radio(c0.a)
-		var hasta := largo - radio(c0.b)
+		var desde := radio(c0.a) + 4
+		var hasta := largo - radio(c0.b) - 4
 		for m: Node3D in v.nodo.get_children():
 			var atras: float = m.get_meta("atras", 0.0)
 			var t: float = v.t - v.va * atras / largo
