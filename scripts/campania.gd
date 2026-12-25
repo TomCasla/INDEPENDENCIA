@@ -70,16 +70,16 @@ const RIVALES := {
 	"bandidos": {de = .45, a = .8, tope = 40, fichas = ["I", "F", "I"], nombre = "Bandidos", huye = .5},
 	"dispersos": {de = .45, a = .8, tope = 40, fichas = ["F", "I", "F"], nombre = "Realistas dispersos", moral = 0},
 	"saqueadores": {de = .7, a = 1.1, tope = 60, fichas = ["I", "F", "C"], nombre = "Saqueadores realistas"},
-	"patrulla": {de = .55, a = .85, piso = 80, tope = 120, nombre = "Patrulla realista", paga = 3},
+	"patrulla": {de = .65, a = 1.0, piso = 80, tope = 120, nombre = "Patrulla realista", paga = 3},
 	"caravana": {de = .25, a = .4, piso = 20, tope = 40, fichas = ["I", "F", "I"], nombre = "Escolta de la caravana", paga = 6},
-	"campamento": {de = .6, a = .9, piso = 60, tope = 140, nombre = "Campamento realista", paga = 3, moral = 0},
-	"emboscada": {de = .6, a = .9, piso = 30, tope = 150, nombre = "Emboscada realista", paga = 3},
+	"campamento": {de = .7, a = 1.0, piso = 60, tope = 140, nombre = "Campamento realista", paga = 3, moral = 0},
+	"emboscada": {de = .7, a = 1.05, piso = 30, tope = 150, nombre = "Emboscada realista", paga = 3},
 	"ejercito": {de = .85, a = 1.25, piso = 120, tope = 240, nombre = "Ejército realista", paga = 3},
 }
 ## Unidades de los rivales que no tienen lista propia: las primeras 3 a 7, según cuántos hombres sean.
 const COLUMNA := ["I", "F", "C", "I", "G", "A", "F"]
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
-const AGUANTE := {false: 8, true: 10}  # rondas a resistir si se los espera en posición, en campo chico y grande
+const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
 const EXPEDICIONES := {
 	"alrededores": {nombre = "Los alrededores", chance = .1, pesos = {"bandidos": 3.0, "dispersos": 2.0, "saqueadores": 1.5, "voluntarios": 1.0}},
@@ -584,15 +584,14 @@ static func volver() -> int:
 	return llegar()
 
 
-## Pierde un día escondida. Devuelve si la tropa pasó inadvertida; si no, hay que enfrentarlos.
-static func esconderse() -> bool:
-	pasar(1)
+## Pierde un día escondida. Devuelve los que desertaron; si la descubren, el ejército deja de estar avistado.
+static func esconderse() -> int:
+	var se_van := pasar(1)
 	if not e.expedicion.is_empty():
 		e.expedicion.dias += 1
 	if dado.randf() < ENCUENTRAN:
 		viaje.evento.avistado = false
-		return false
-	return true
+	return se_van
 
 
 ## Solo una tropa mucho más chica se escurre cuando ya la vieron.
@@ -640,7 +639,7 @@ static func preparar_pelea(esperar := false) -> void:
 		clase = ev.clase, titulo = "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
 		campo = _sortear_campo(viaje.terreno, grande), nivel = e.nivel, cansados = cansancio() > 0,
 		propias = propias, rivales = rivales, indices = indices, moral = r.get("moral", 1), huye = r.get("huye", Reglas.HUYE),
-		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = AGUANTE[grande] if esperar else 0,
+		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = AGUANTE if esperar else 0,
 		estilo = "lanzado" if esperar or emboscada else "equilibrado",
 	}
 
@@ -694,7 +693,16 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
 	if not sigue:
 		_reincorporar()
 	_acomodar()
-	sumar_gente(artilleros)
+	if artilleros:
+		var en_pie_antes: Array = e.ejercito.map(func(f): return f.hombres)
+		sumar_gente(artilleros)
+		if sigue:
+			# Los que se sumaron están heridos o dispersos: pelean recién al volver
+			for i: int in e.ejercito.size():
+				var f: Dictionary = e.ejercito[i]
+				var estaban: int = en_pie_antes[i] if i < en_pie_antes.size() else 0
+				f.fuera = f.get("fuera", 0) + f.hombres - estaban
+				f.hombres = estaban
 	var perdidos := antes - hombres()
 	e.peleas += 1.0 if ev.hombres >= GRANDE else .5
 	var t := "Quedaron en pie [b]%d[/b] de %d hombres. " % [pie, peleaban]
@@ -777,9 +785,14 @@ static func _acomodar() -> void:
 		else:
 			var m := _la_mayor()
 			if m.tipo == "G" or m.hombres < 1:
-				g.hombres = FICHA_MIN
-				break
-			m.hombres -= 1
+				# Nadie más en pie: se levanta un herido de otra unidad
+				var otras: Array = e.ejercito.filter(func(f): return f.get("fuera", 0) > 0)
+				if otras.is_empty():
+					g.hombres = FICHA_MIN
+					break
+				otras[0].fuera -= 1
+			else:
+				m.hombres -= 1
 		g.hombres += 1
 	e.ejercito = e.ejercito.filter(func(f): return de_ficha(f) > 0)
 

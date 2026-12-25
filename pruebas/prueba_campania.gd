@@ -203,7 +203,7 @@ func expediciones() -> void:
 	ok(Campania.pelea.campo.grande and Campania.pelea.titulo == "Batalla", "campo grande")
 	Campania.cerrar_pelea("gana", [{pie = 0, huidos = 4, caidos = 16}, {pie = 20, huidos = 0, caidos = 20}, {pie = 25, huidos = 0, caidos = 0}, {pie = 0, huidos = 5, caidos = 20}, {pie = 0, huidos = 2, caidos = 8}])
 	e = Campania.e
-	ok(Campania.en_pie() == 56 and Campania.hombres() == 88 and e.plata == 320, "en pie %d de %d, plata %d" % [Campania.en_pie(), Campania.hombres(), e.plata])
+	ok(Campania.en_pie() == 50 and Campania.hombres() == 88 and e.plata == 320, "en pie %d de %d, plata %d" % [Campania.en_pie(), Campania.hombres(), e.plata])
 	ok(Campania.cuantas("A") == 0 and e.peleas == 1.0 and e.expedicion.zona == "territorio", "perdió los cañones y sigue")
 	ok(Campania.cargar() and not Campania.e.expedicion.is_empty(), "guardado en plena expedición")
 	e = Campania.e
@@ -219,7 +219,7 @@ func expediciones() -> void:
 	Campania.salir_expedicion("territorio")
 	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "ejercito", k = 1.0, hombres = 200, avistado = true}}
 	Campania.preparar_pelea(true)
-	ok(Campania.pelea.aguante == 10, "aguante")
+	ok(Campania.pelea.aguante == 12, "aguante")
 	Campania.cerrar_pelea("gana", enteras.call(), true)
 	ok(e.plata == 800 and Campania.novedad.titulo == "Resististe", "aguantar: %d" % e.plata)
 	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "patrulla", k = 1.0, hombres = 90}}
@@ -234,6 +234,17 @@ func expediciones() -> void:
 		Campania.cerrar_pelea("pierde", Campania.pelea.propias.map(func(f): return {pie = 0, huidos = 0, caidos = f.hombres}))
 		ok(e.lugar == "salta" and Campania.hombres() == [80, 20][vez], "derrota %d con jefe: %d en %s" % [vez, Campania.hombres(), e.lugar])
 		e.lugar = "humahuaca"
+	# Sin nadie en pie, la escolta sale de los heridos y no de la nada
+	e = capitan()
+	Campania.salir_expedicion("territorio")
+	e.ejercito = [{tipo = "G", hombres = 1}, {tipo = "I", hombres = 0, fuera = 9}]
+	Campania._acomodar()
+	ok(Campania.hombres() == 10 and Campania.en_pie() == 5, "escolta sin inventar hombres")
+	# Escondidos y agotados: se informa a los que desertan
+	e = capitan()
+	e.sin_descanso = 49
+	Campania.viaje = {evento = {clase = "ejercito", hombres = 150, avistado = true}}
+	ok(Campania.esconderse() == 12, "desertores al esconderse")
 	# Las partidas de la beta anterior siguen sirviendo
 	for k in ["grado", "expedicion", "ayuda"]: e.erase(k)
 	e.plata = 10

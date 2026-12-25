@@ -741,7 +741,7 @@ func _marchar(de: float, a: float) -> void:
 	var ruta := _rutas[Campania.viaje.camino]
 	var al_reves: bool = c.a != Campania.viaje.desde
 	var w := create_tween()
-	w.tween_method(func(x: float): _mover_marca(sobre(ruta, 1 - x if al_reves else x)), de, a, (a - de) * (1.0 + .35 * c.dias) / velocidad)
+	w.tween_method(func(x: float): _mover_marca(sobre(ruta, 1 - x if al_reves else x)), de, a, absf(a - de) * (1.0 + .35 * c.dias) / velocidad)
 	await w.finished
 
 
@@ -763,13 +763,13 @@ func _llegar() -> void:
 	_terminar_viaje(Campania.llegar())
 
 
-func _terminar_viaje(se_van: int, en_expedicion := false) -> void:
+func _terminar_viaje(se_van: int, vuelve := false) -> void:
 	viajando = false
 	_marca = _lugar(Campania.e.lugar)
 	actualizar()
-	if en_expedicion:
+	if vuelve:
 		_encuadrar(false)
-	var t := ("Volviste a %s" if en_expedicion else "Llegaste a %s") % Campania.LUGARES[Campania.e.lugar].nombre
+	var t := ("Volviste a %s" if vuelve else "Llegaste a %s") % Campania.LUGARES[Campania.e.lugar].nombre
 	if se_van:
 		t += ". Desertaron %d hombres: la tropa está agotada" % se_van
 	avisar(t)
@@ -843,7 +843,11 @@ func _preguntar(titulo := "La expedición sigue", antes := "") -> void:
 	t += ", más [b]%d[/b] que se reincorporan al volver." % fuera if fuera else "."
 	if Campania.cansancio():
 		t += "\n" + Interfaz._pintar("La tropa está %s." % ("cansada" if Campania.cansancio() == 1 else "agotada"), Interfaz.NARANJA)
-	ui.cartel(titulo, t + "[/center]", [["Seguir buscando", _avanzar], ["Volver a %s, %s" % [Campania.LUGARES[e.lugar].nombre, _dias(Campania.VUELTA)], _volver]], 720)
+	ui.cartel(titulo, t + "[/center]", [["Seguir buscando", _avanzar], ["Volver a %s, %s" % [Campania.LUGARES[e.lugar].nombre, _dias(Campania.VUELTA)], _volver], ["Pausa", _pausa_expedicion]], 720)
+
+
+func _pausa_expedicion() -> void:
+	ui.cartel("Pausa", "", [["Seguir", _preguntar], ["Opciones", _ver_opciones.bind(_pausa_expedicion)], ["Cómo se juega", _ayuda.bind(_pausa_expedicion)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
 
 
 func _volver() -> void:
@@ -857,16 +861,18 @@ func _media_vuelta() -> void:
 		_volver()
 		return
 	await _marchar(.5, 0)
-	_terminar_viaje(Campania.llegar(Campania.viaje.desde))
+	_terminar_viaje(Campania.llegar(Campania.viaje.desde), true)
 
 
 func _esconderse() -> void:
-	if Campania.esconderse():
-		actualizar()
-		avisar("Pasaron de largo sin verlos")
+	var se_van := Campania.esconderse()
+	var t := ". Desertaron %d hombres: la tropa está agotada" % se_van if se_van else ""
+	actualizar()
+	if Campania.viaje.evento.avistado:
+		avisar("Pasaron de largo sin verlos" + t)
 		_seguir()
 	else:
-		actualizar()
+		avisar("Te descubrieron" + t)
 		_evento(Campania.viaje.evento)
 
 
@@ -962,7 +968,7 @@ func _ayuda(volver: Callable) -> void:
 func _pausar() -> void:
 	if viajando:
 		return
-	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones], ["Cómo se juega", _ayuda.bind(_pausar)],
+	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
 		["Créditos", func(): ui.cartel("Créditos", Creditos.TEXTO, [["Volver", _pausar]], 1100)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
 
 
@@ -989,8 +995,8 @@ func _ver_cargar() -> void:
 	ui.cartel_cargar(Campania, func(): get_tree().reload_current_scene.call_deferred(), func(): pass, true)
 
 
-func _ver_opciones() -> void:
-	ui.cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", _pausar]])
+func _ver_opciones(volver: Callable) -> void:
+	ui.cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", volver]])
 
 
 func _opcion(k: String, v: Variant) -> void:
