@@ -11,3 +11,6 @@ mapa.jpg, mapa-norte.webp y regiones.png: dibujados con herramientas/dibujar_map
 - Costas, ríos, lagos y límites: Natural Earth (naturalearthdata.com), dominio público. Las regiones son aproximadas a 1816.
 - Relieve: Terrain Tiles, de Mapzen (registry.opendata.aws/terrain-tiles), con datos SRTM, GMTED2010 y ETOPO1,
   cortesía del U.S. Geological Survey y la NOAA.
+
+historia/: escenas del juego (herramientas/sacar_historia.gd) y retirada.webp, un recorte de mapa.jpg con la ruta aproximada
+(herramientas/dibujar_ruta.py). El recorrido es orientativo.

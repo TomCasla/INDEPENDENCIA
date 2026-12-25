@@ -6,6 +6,7 @@ const Campania := preload("res://scripts/campania.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Arbol := preload("res://scripts/arbol.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
+const Historia := preload("res://scripts/historia.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -47,7 +48,7 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Partidas:[/b] las marcas con sables son bandidos o realistas que se sabe que andan por ahí. Si tomás ese camino, te los cruzás.
 [b]Expediciones:[/b] desde un lugar con realistas cerca podés salir a buscar pelea. Pasan los días hasta que ocurre algo; después de cada pelea, y cada 10 días sin novedad, elegís si seguís o volvés. Los heridos se reincorporan al volver. Con un general podés entrar en territorio realista desde los lugares de frontera: hay más peligro y mejor botín.
 [b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival, 3 en territorio realista y 6 por una caravana. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
-[b]Tu general:[/b] cada pelea ganada da un punto de experiencia por cada hombre del rival; por una ciudad, la mitad más; resistiendo en posición, la mitad. Con esos puntos aprendés habilidades desde el botón «Tu general».
+[b]Tu general:[/b] ganar da un punto de experiencia por cada hombre del rival, y más por una ciudad. Con eso aprendés habilidades en «Tu general».
 [b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
 [b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad, y cobrás 600 pesos para la tropa. Si se vence, no ascendés y el siguiente viene sin esos 600, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, defender una ciudad y conquistarla, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
@@ -814,10 +815,10 @@ func _presentarse() -> void:
 	Campania.firmar()
 	actualizar()
 	var porque: String = {
-		"Güemes": "Güemes no olvida que usted defendió Salta cuando la orden era irse.",
-		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarlo antes que perderlo.",
+		"Güemes": "Güemes tampoco se entendió con Rondeau, y no olvida quién frenó a los realistas cuando la orden era irse.",
+		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarte antes que perderte.",
 	}[Campania.e.jefe]
-	ui.cartel("Capitán, otra vez", "[center][i]%s Lo toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
+	ui.cartel("Capitán, otra vez", "[center][i]%s Te toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
 		porque, _dias(Campania.e.dia), Campania.hombres(), Campania.e.victorias, "victoria" if Campania.e.victorias == 1 else "victorias", Campania.ADELANTO, Campania.tope(), Campania.max_fichas(), _condiciones()], [["Seguir", func(): pass], ["Menú principal", _al_menu]], 800)
 
 
@@ -930,7 +931,7 @@ func _carta(luego := func(): pass) -> bool:
 		ui.cartel("Contrato cumplido", "[center]%s\n\n%s[/center]" % [premio, firma], [["Seguir", luego]], 760)
 	elif e.grado == Campania.GRADOS.size() - 1:
 		son.tocar("fusiles")  # salva de honor
-		ui.cartel("Coronel", "[center][i]Le devuelven el grado que perdió en el valle. El parte dice que el coronel nunca dejó de serlo para los hombres que lo siguieron.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
+		ui.cartel("Coronel", "[center][i]Esta vez la carta de Buenos Aires trae otra cosa: te devuelven el grado que te quitaron por lo del valle. Los treinta que se quedaron con vos nunca dejaron de llamarte coronel.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
 	else:
 		var falta: int = Campania.GRADOS.size() - 1 - e.grado
 		ui.cartel("Ascenso a %s" % Campania.GRADOS[e.grado].nombre.to_lower(), "[center][i]%s[/i]\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nTe %s para volver a ser coronel. %s[/center]" % [
@@ -1434,8 +1435,7 @@ func _novedad() -> void:
 	var n := Campania.novedad
 	Campania.novedad = {}
 	if n.has("inicio"):
-		ui.cartel("La vuelta", "[center][i]Septiembre de 1816. La independencia ya está declarada, pero su nombre sigue manchado: usted desobedeció una orden en el valle, cerca de Salta, y le quitaron el grado.\n\nEn Jujuy, lejos de los que lo juzgaron, lo esperan treinta hombres que no lo abandonaron.[/i]\n\nTenés [b]30 hombres[/b] y [b]20 pesos[/b]. Peleá contra las partidas que andan por los caminos, juntá [b]50 hombres[/b] y presentate ante Güemes, en Salta, o ante Belgrano, en Tucumán.[/center]",
-			[["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(func(): pass)]], 860)
+		Historia.castigo(ui, n.inicio, _la_vuelta)
 	elif n.has("texto"):
 		ui.cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 	elif Campania.e.expedicion:
@@ -1444,8 +1444,12 @@ func _novedad() -> void:
 		_al_dia()
 
 
+func _la_vuelta() -> void:
+	ui.cartel("La vuelta", "[center]%s[/center]" % Historia.VUELTA, [["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(_la_vuelta)]], 900)
+
+
 func _ayuda(volver: Callable) -> void:
-	ui.cartel("La campaña", AYUDA, [["Con imágenes", Paginas.mostrar.bind(ui, _ayuda.bind(volver))], ["Volver", volver]], 1300)
+	ui.cartel("La campaña", AYUDA, [["Con imágenes", Paginas.mostrar.bind(ui, _ayuda.bind(volver))], ["Volver", volver]], 1440)
 
 
 func _pausar() -> void:

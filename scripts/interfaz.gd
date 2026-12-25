@@ -763,6 +763,7 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		r.add_theme_font_size_override("bold_font_size", 23)
 		r.text = cuerpo
 		v.add_child(r)
+		_que_entre.call_deferred(r, p)
 	var h: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 12)
@@ -799,6 +800,21 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		v.add_child(t)
 	p.modulate.a = 0
 	p.create_tween().tween_property(p, "modulate:a", 1.0, .15)
+
+
+## Si el texto es tan largo que los botones quedarían fuera de la pantalla, se lo recorre con la rueda.
+func _que_entre(r: RichTextLabel, p: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(r) or not is_instance_valid(p):
+		return
+	var sobra := p.size.y + 24 - raiz.size.y
+	if sobra > 0:
+		var alto := r.size.y - sobra
+		r.fit_content = false
+		r.scroll_active = true
+		r.mouse_filter = Control.MOUSE_FILTER_STOP
+		r.custom_minimum_size.y = alto
+		p.reset_size()
 
 
 ## Lista de partidas para cargar; la usan el menú y el mapa. En el mapa avisa que se deja la actual.
