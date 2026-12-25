@@ -42,6 +42,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
 - `scripts/adornos.gd`: marcos, cintas, la barra de fuerzas y las fotos de los carteles. Las imágenes de `imagenes/carteles/` se rehacen con `herramientas/sacar_carteles.gd`; para ponerle una a un cartel: `ui.con("nombre").cartel(...)`.
+- `scripts/tropa.gd`: la pantalla «Tu tropa». Las estampas de `imagenes/tropa/` se rehacen con `herramientas/sacar_uniformes.gd` si cambian los uniformes.
 - `scripts/cierre.gd`: el final de la batalla (cámara, general, cartel de victoria o derrota). Sus toques de clarín se rehacen con `herramientas/armar_toques.py`.
 - `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
 - `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`).
@@ -73,6 +74,7 @@ godot --path . --script res://pruebas/prueba_campos.gd -- carpeta
 godot --headless --path . --script res://pruebas/prueba_escenarios.gd -- 10 mediano
 godot --path . --script res://pruebas/prueba_escenarios.gd -- jugar carpeta puente
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
+godot --path . --script res://pruebas/prueba_tropa.gd -- carpeta
 godot --path . --script res://pruebas/prueba_cierre.gd -- carpeta gana
 godot --path . --windowed --resolution 480x270 --script res://pruebas/prueba_tirones.gd
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta

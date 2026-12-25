@@ -64,10 +64,11 @@ func revisar(cond: bool, que: String) -> void:
 	if not cond: push_error("FALLA: " + que)
 
 
-## Un botón por su nombre, adentro de la fila de una unidad.
+## Elige la estampa de una unidad y toca un botón por su nombre.
 func de_fila(i: int, n: String) -> void:
 	await create_timer(.2).timeout
-	await clic(root.get_final_transform() * root.find_children("Ficha%d" % i, "", true, false)[-1].get_node(n).get_global_rect().get_center())
+	for x in ["Ficha%d" % i, n]:
+		await clic(root.get_final_transform() * root.find_children(x, "Button", true, false)[-1].get_global_rect().get_center())
 
 
 func casilla(p: Vector2i) -> void:

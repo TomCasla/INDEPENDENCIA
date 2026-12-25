@@ -7,6 +7,7 @@ const Paginas := preload("res://scripts/paginas.gd")
 const Arbol := preload("res://scripts/arbol.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
 const Categorias := preload("res://scripts/categorias.gd")
+const Tropa := preload("res://scripts/tropa.gd")
 const Historia := preload("res://scripts/historia.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
@@ -66,7 +67,6 @@ var ui: Interfaz
 var son: Sonidos
 var zoom := 2.2
 var centro := Vector2.ZERO  # del mapa, en píxeles de la imagen
-static var _nivel := 0  # la categoría que se está reclutando
 var viajando := false
 var velocidad := 1.0  # la usan las pruebas
 var dibujo: Control
@@ -854,100 +854,11 @@ func _que_entre_lugar(cielo: Control) -> void:
 # --- En el lugar ---
 
 func _ver_tropa() -> void:
-	var e := Campania.e
-	var v := ui._columna(4)
-	var r := ui._rico(1330)
-	r.text = "[center][b]%d[/b] pesos   ·   [b]%d[/b] voluntarios en %s   ·   [b]%d[/b] de %d hombres y %d de %d unidades[/center]" % [e.plata, e.voluntarios[e.lugar], Campania.LUGARES[e.lugar].nombre, Campania.hombres(), Campania.tope(), e.ejercito.size(), Campania.max_fichas()]
-	v.add_child(r)
-	# Qué categoría se recluta: vale para los botones de sumar y para las unidades nuevas
-	var q := HBoxContainer.new()
-	q.name = "Niveles"
-	q.alignment = BoxContainer.ALIGNMENT_CENTER
-	q.add_theme_constant_override("separation", 8)
-	v.add_child(q)
-	var que := Label.new()
-	que.text = "Reclutar:"
-	q.add_child(que)
-	for c in Categorias.TODAS.size():
-		var b := _boton(q, Categorias.TODAS[c].nombre, func(): _nivel = c; _ver_tropa())
-		b.name = "Nivel%d" % c
-		b.toggle_mode = true
-		b.set_pressed_no_signal(c == _nivel)
-		b.tooltip_text = "Por hombre: infantería %d pesos, fusileros %d, caballería %d, artilleros %d" % ["I", "F", "C", "A"].map(func(t): return Campania.costo(t, c))
-		if c == _nivel:
-			ui._principal(b)
-	for i in e.ejercito.size():
-		_fila_tropa(v, i)
-	var g := HBoxContainer.new()
-	g.alignment = BoxContainer.ALIGNMENT_CENTER
-	g.add_theme_constant_override("separation", 12)
-	v.add_child(g)
-	var nueva := Label.new()
-	nueva.text = "Nueva unidad de 5:"
-	g.add_child(nueva)
-	for t: String in ["I", "F", "C", "A"] if e.grado else ["I", "F"]:
-		_boton(g, "%s, %d pesos" % [Reglas.TIPOS[t].nombre, Campania.costo_formar(t, _nivel)], func(): Campania.formar(t, _nivel); _cambio_tropa(), Campania.traba_formar(t, _nivel), t)
-	var pie := ui._rico(1330)
-	pie.text = "[center]%s[/center]" % Interfaz._pintar("Pelear da experiencia. Los que caen se la llevan, y los novatos bajan el promedio de la unidad. " + ("Máximo: 2 de caballería y una batería de 20." if e.grado else "Caballería, cañones y profesionales, recién con un general."), Interfaz.APAGADO)
-	v.add_child(pie)
-	ui.con("tropa", 100).cartel("Tu tropa", v, [["Listo", func(): pass]], 1330)
-
-
-## Una unidad: qué es, cuánta experiencia tiene y lo que se puede hacer con ella.
-func _fila_tropa(v: Container, i: int) -> void:
-	var f: Dictionary = Campania.e.ejercito[i]
-	var general: bool = f.tipo == "G"
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	h.name = "Ficha%d" % i
-	v.add_child(h)
-	h.add_child(ui._icono(f.tipo, 34))
-	var g := Interfaz.Galones.new(0 if general else f.cat)
-	h.add_child(g)
-	var n := ui._rico(300)
-	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	n.add_theme_font_size_override("normal_font_size", 19)
-	n.add_theme_font_size_override("bold_font_size", 21)
-	n.add_theme_constant_override("line_separation", -4)
-	h.add_child(n)
-	if general:
-		n.text = "[b]Tu unidad[/b]\n" + Interfaz._pintar("Mejora con tus habilidades", Interfaz.APAGADO)
-	else:
-		var falta := "" if f.cat == Categorias.ELITE else "  ·  %s de %d" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]
-		n.text = "[b]%s[/b]\n%s%s" % [Reglas.TIPOS[f.tipo].nombre, Interfaz._pintar(Categorias.TODAS[f.cat].nombre, Interfaz.DORADO), Interfaz._pintar(falta, Interfaz.APAGADO)]
-		n.mouse_filter = Control.MOUSE_FILTER_PASS
-		n.tooltip_text = "Experiencia: %s de las %d que pide el ascenso" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])] if falta else "No hay una categoría mejor"
-	var c := ui._titulo(str(f.hombres), 32)
-	c.custom_minimum_size.x = 56
-	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	h.add_child(c)
-	for k in [1, 5]:
-		var b := _boton(h, "+%d  (%d)" % [k, k * Campania.costo(f.tipo, _nivel)], func(): Campania.reclutar(i, k, _nivel); _cambio_tropa(), Campania.traba_reclutar(f.tipo, f.hombres, k, _nivel))
-		b.name = "Mas%d" % k
-		b.custom_minimum_size.x = 122
-		if not general and not b.disabled:
-			var luego := f.duplicate()
-			Categorias.mezclar(luego, Campania.de_ficha(f), k, _nivel, Categorias.DESDE[_nivel])
-			if luego.cat < f.cat:
-				b.add_theme_color_override("font_color", Interfaz.NARANJA)
-				b.tooltip_text = "Con esta gente la unidad baja a %s" % Categorias.TODAS[luego.cat].nombre.to_lower()
-	if general:
-		return
-	var sube := _boton(h, "Ascender" if f.cat == Categorias.ELITE else "Ascender (%d)" % Campania.costo_ascender(i), func(): Campania.ascender(i); son.tocar("clic"); _cambio_tropa(), Campania.traba_ascender(i))
-	sube.name = "Ascender"
-	sube.custom_minimum_size.x = 190
-	if not sube.disabled:
-		sube.add_theme_color_override("font_color", Interfaz.VERDE)
-		sube.tooltip_text = "Pasa a %s por %d pesos" % [Categorias.TODAS[f.cat + 1].nombre.to_lower(), Campania.costo_ascender(i)]
-	_boton(h, "Dividir", func(): Campania.dividir(i); _cambio_tropa(), "" if Campania.puede_dividir(i) else "Hacen falta 10 hombres y lugar para otra unidad")
-	_boton(h, "Juntar", func(): Campania.juntar(i); _cambio_tropa(), "" if Campania.puede_juntar(i) else "No hay otra unidad igual con la que sume 50 o menos")
-	_boton(h, "Pasar 1", func(): Campania.pasar_uno(i); _cambio_tropa(), "" if Campania.puede_pasar(i) else "No hay otra unidad igual, o quedarían menos de 5")
-
-
-func _cambio_tropa() -> void:
-	Campania.guardar()
-	actualizar()
-	_ver_tropa()
+	var t := Tropa.new(ui)
+	t.cambio.connect(func():
+		Campania.guardar()
+		actualizar())
+	ui.cartel("Tu tropa", t, [["Listo", func(): pass]], 1250)
 
 
 ## El árbol de habilidades.
