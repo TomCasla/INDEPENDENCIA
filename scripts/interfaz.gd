@@ -645,6 +645,10 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 		u.barra.quizas = float(lados[i][3]) / f.inicial
 		u.barra.queue_redraw()
 		var t := "[b]%d[/b] hombres\n" % f.hombres
+		if p.pelean[i] < f.hombres and (i == 0 or p.contesta):
+			t += _pintar("Pelean %d" % p.pelean[i], DORADO) + "\n"
+		if i == 1 and p.contesta and p.seguida:
+			t += _pintar("Ya la atacaron: contesta menos", VERDE) + "\n"
 		t += "%s [b]%s[/b]" % ["Perdés" if i == 0 else "Pierde", rango(lados[i][2], lados[i][3])]
 		if lados[i][5]:
 			t += "\n" + _pintar("Huye" if lados[i][4] else "Puede huir", COLORADO if i == 0 else VERDE)
@@ -654,14 +658,15 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 			t += ("%s [b]%d[/b]\n" % [x[0], x[1]]) if t == "" else (_pintar("%s [b]%+d[/b]" % [x[0], x[1]], VERDE if x[1] > 0 else COLORADO) + "\n")
 		u.lista.text = t.strip_edges()
 	var pie := ""
-	var gana: float = (p.min + p.max) / float(b.hombres)
+	# Contra una más grande se comparan los hombres que cae cada uno: es la suma de varios ataques la que la vence
+	var gana: float = (p.min + p.max) / float(mini(a.hombres, b.hombres))
 	var pierde: float = (p.resp_min + p.resp_max) / float(a.hombres)
 	if not p.contesta:
 		pie = _pintar("Por la espalda no te pueden contestar." if p.espalda else "No pueden contestar.", VERDE)
 	elif gana > pierde * 1.5:
 		pie = _pintar("Te conviene.", VERDE)
 	elif gana < pierde:
-		pie = _pintar("No te conviene: buscale el costado o la espalda.", COLORADO)
+		pie = _pintar("No te conviene: buscale la espalda o atacala con varias.", COLORADO)
 	else:
 		pie = _pintar("Está parejo: puede ganar cualquiera.", DORADO)
 	_a.pie.text = "[center]%s\n%s[/center]" % [pie, _pintar("Clic para acercarte y atacar" if se_mueve else "Clic para atacar", APAGADO)]
