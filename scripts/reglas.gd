@@ -74,6 +74,25 @@ const ESCARAMUZAS := {
 		["........", "B..R....", ".B.LL.B."],
 	],
 }
+## Los de las peleas grandes de la campaña, de 12 x 11. Se escriben de la tercera a la sexta fila.
+const BATALLAS := {
+	"lomas": [
+		[".B..LL......", "....L....BB.", "...........L", "R....LL....R"],
+		["..LL....B...", ".......R.LL.", "B..R........", "....B..B...."],
+	],
+	"quebrada": [
+		["RR.......LRR", "R..B.......R", "R.....R.L..R", "R..L....L..R"],
+		["R....L....RR", "RR......B..R", "R..RL......R", "R....RR....R"],
+	],
+	"monte": [
+		["B..B....BB..", ".BB...B...B.", "B....BB..B..", "..BB....BB.."],
+		["...BB....B..", "BB....B..BB.", ".B..R.....B.", "B...BLLB...B"],
+	],
+	"llano": [
+		["............", "..BB....L...", "........LL..", "R..........R"],
+		["....B.......", ".L.......BB.", "..R.........", ".....BB....."],
+	],
+}
 static var MAPA: Array = VALLE
 static var ANCHO := 12
 static var ALTO := 11
@@ -89,6 +108,17 @@ static func usar_escaramuza(terreno_: String, cual: int, espejo := false) -> voi
 	var t: Array = ESCARAMUZAS[terreno_][cual]
 	var m := ["........", t[0], t[1], t[2], t[1].reverse(), t[0].reverse(), "........"]
 	_usar(m.map(func(f: String): return f.reverse()) if espejo else m, terreno_)
+
+
+## campo: {terreno, cual, espejo, grande}. Los grandes son de 12 x 11.
+static func usar_campo(c: Dictionary) -> void:
+	if not c.get("grande", false):
+		usar_escaramuza(c.terreno, c.cual, c.espejo)
+		return
+	var t: Array = BATALLAS[c.terreno][c.cual]
+	var nada := "............"
+	var m := [nada, nada, t[0], t[1], t[2], t[3], t[2].reverse(), t[1].reverse(), t[0].reverse(), nada, nada]
+	_usar(m.map(func(f: String): return f.reverse()) if c.espejo else m, c.terreno)
 
 
 static func _usar(m: Array, terreno_: String) -> void:
@@ -140,6 +170,7 @@ var fichas: Array[Ficha] = []
 var medio_turno := 0
 var escaramuza := false
 var _iniciales: Array[int] = [0, 0]
+var aguante := 0  # rondas que tiene que resistir el jugador para ganar; 0 es una pelea común
 var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
@@ -177,6 +208,7 @@ func copia() -> RefCounted:
 	n.medio_turno = medio_turno
 	n.escaramuza = escaramuza
 	n.cansados = cansados
+	n.aguante = aguante
 	n._iniciales = _iniciales.duplicate()
 	for f in fichas:
 		n.fichas.append(f.copia())
@@ -193,6 +225,56 @@ func agregar(tipo: String, bando: int, pos: Vector2i, hombres := 0) -> Ficha:
 	fichas.append(f)
 	_iniciales[bando] += f.hombres
 	return f
+
+
+## Pone las fichas de una pelea de la campaña (ver Campania.preparar_pelea). Las propias van primero.
+func armar(p: Dictionary) -> void:
+	escaramuza = true
+	cansados = p.cansados
+	aguante = p.get("aguante", 0)
+	var emboscada: bool = p.get("emboscada", false)
+	for bando in 2:
+		var l: Array = p.propias if bando == 0 else p.rivales
+		var lugares: Array[Vector2i] = []
+		if emboscada and bando == 0:
+			lugares = _en_fila(l.size())
+		for i in l.size():
+			# Del medio hacia afuera: 4, 3, 5, 2, 6. En la emboscada, la mitad de los rivales viene de cada lado
+			var k: int = i / 2 if emboscada else i
+			var x: int = ANCHO / 2 + (k + 1) / 2 * (-1 if k % 2 else 1)
+			var abajo: bool = bando == 0 or (emboscada and i % 2 == 1)
+			var c := Vector2i(x if abajo else ANCHO - 1 - x, ALTO - 2 if abajo else 1)
+			var f := agregar(l[i].tipo, bando, lugares[i] if lugares else c, l[i].hombres)
+			if bando == 1:
+				f.huye = p.get("huye", HUYE)
+				f.moral = p.get("moral", 1)
+				if p.get("descuidados", false):
+					f.mira = i % 4
+				elif abajo:
+					f.mira = 0
+			else:
+				if cansados:
+					f.moral = 0
+				if emboscada:
+					f.mira = 1  # iban en marcha: los atacan de costado
+
+
+## Las casillas libres más cercanas al medio, para los emboscados.
+static func _en_fila(n: int) -> Array[Vector2i]:
+	var m := Vector2i(ANCHO / 2, ALTO / 2)
+	var r: Array[Vector2i] = []
+	for y in ALTO:
+		for x in ANCHO:
+			if MAPA[y][x] != "R":
+				r.append(Vector2i(x, y))
+	var lejos := func(c: Vector2i): return absi(c.y - m.y) * 100 + absi(c.x - m.x) * 2 + int(c.x > m.x)
+	r.sort_custom(func(a, b): return lejos.call(a) < lejos.call(b))
+	return r.slice(0, n)
+
+
+## Terminó la última ronda que había que resistir.
+func aguanto() -> bool:
+	return aguante > 0 and medio_turno >= aguante * 2 and cantidad(0) > 0
 
 
 func en(c: Vector2i) -> Ficha:

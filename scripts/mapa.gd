@@ -42,9 +42,10 @@ const ZONAS := {"frontera": ["Frontera", Interfaz.COLORADO], "cercana": ["Zona c
 const ANCHO_PANEL := 408
 const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo en el panel. Cada camino lleva unos días y puede pasar algo.
 [b]Partidas:[/b] las marcas con sables son bandidos o realistas que se sabe que andan por ahí. Si tomás ese camino, te los cruzás.
-[b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
-[b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades.
-[b]Descansar:[/b] con 6 escaramuzas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
+[b]Expediciones:[/b] desde un lugar con realistas cerca podés salir a buscar pelea. Pasan los días hasta que ocurre algo; después de cada pelea, y cada 10 días sin novedad, elegís si seguís o volvés. Los heridos se reincorporan al volver. Con un general podés entrar en territorio realista desde Humahuaca y Orán: hay más peligro y mejor botín.
+[b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival, 3 en territorio realista y 6 por una caravana. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
+[b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
+[b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
 [b]El objetivo:[/b] juntar 50 hombres y presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán.
 [b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
 
@@ -111,6 +112,10 @@ func _ready() -> void:
 	_armar_jinete()
 	_armar_paneles()
 	_marca = _lugar(Campania.e.lugar)
+	if Campania.e.expedicion:
+		# Se vuelve de una pelea, o se cargó una partida en plena expedición
+		viajando = true
+		_marca = _afuera()
 	_encuadrar(false)
 	actualizar()
 	_novedad()
@@ -181,7 +186,7 @@ static func sobre(r: PackedVector2Array, t: float) -> Vector2:
 # --- Cámara ---
 
 func _encuadrar(entero: bool) -> void:
-	var a := punto(Vector2(-79.5, -10.5)) if entero else punto(Vector2(-67.7, -22.7))
+	var a := punto(Vector2(-79.5, -10.5)) if entero else punto(Vector2(-67.7, -21.4 if Campania.e.expedicion.get("zona") == "territorio" else -22.7))
 	var b := punto(Vector2(-60.5, -37.5)) if entero else punto(Vector2(-63.3, -27.3))
 	var v := get_viewport_rect().size - Vector2(ANCHO_PANEL, 0)
 	var z := minf(v.x / (b.x - a.x), v.y / (b.y - a.y))
@@ -571,7 +576,7 @@ func actualizar() -> void:
 	var e := Campania.e
 	_estado.fecha.text = Campania.fecha()
 	var c := Campania.cansancio()
-	var t := "[b]%d[/b] pesos   ·   [b]%d[/b] de %d hombres\n" % [e.plata, Campania.hombres(), Campania.TOPE]
+	var t := "[b]%d[/b] pesos   ·   [b]%d[/b] de %d hombres\n" % [e.plata, Campania.hombres(), Campania.tope()]
 	t += "Tropa [b]%s[/b]" % Interfaz._pintar(["descansada" if e.peleas == 0 and e.sin_descanso == 0 else "en condiciones", "cansada: pelea con moral baja", "agotada: moral baja y desertores"][c], [Interfaz.VERDE, Interfaz.NARANJA, Interfaz.COLORADO][c])
 	if c == 0 and e.sin_descanso > 0:
 		t += "   ·   %s sin descansar" % _dias(e.sin_descanso)
@@ -583,7 +588,7 @@ func actualizar() -> void:
 		var q := Interfaz.Tarjeta.new()
 		q.tipo = f.tipo
 		q.hombres = f.hombres
-		q.inicial = f.hombres
+		q.inicial = maxi(1, Campania.de_ficha(f))
 		q.tooltip_text = "Tu unidad" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre
 		_tropa.add_child(q)
 	_armar_lugar()
@@ -615,6 +620,8 @@ func _armar_lugar() -> void:
 			a.text = Interfaz._pintar("%s para que %s te tome." % [traba, l.jefe], Interfaz.APAGADO)
 			a.add_theme_font_size_override("normal_font_size", 18)
 			v.add_child(a)
+	if Campania.zonas_de_expedicion():
+		_boton(v, "Ir de expedición", _elegir_expedicion, "", "batalla").name = "Expedicion"
 	v.add_child(ui._titulo("Viajar a", 27))
 	for s: Array in Campania.salidas(e.lugar):
 		var d: Dictionary = Campania.LUGARES[s[1]]
@@ -634,7 +641,7 @@ func _ver_tropa() -> void:
 	var e := Campania.e
 	var v := ui._columna(10)
 	var r := ui._rico(1010)
-	r.text = "[center][b]%d[/b] pesos   ·   [b]%d[/b] voluntarios en %s   ·   [b]%d[/b] de %d hombres[/center]" % [e.plata, e.voluntarios[e.lugar], Campania.LUGARES[e.lugar].nombre, Campania.hombres(), Campania.TOPE]
+	r.text = "[center][b]%d[/b] pesos   ·   [b]%d[/b] voluntarios en %s   ·   [b]%d[/b] de %d hombres[/center]" % [e.plata, e.voluntarios[e.lugar], Campania.LUGARES[e.lugar].nombre, Campania.hombres(), Campania.tope()]
 	v.add_child(r)
 	for i in e.ejercito.size():
 		var f: Dictionary = e.ejercito[i]
@@ -662,10 +669,13 @@ func _ver_tropa() -> void:
 	g.alignment = BoxContainer.ALIGNMENT_CENTER
 	g.add_theme_constant_override("separation", 12)
 	v.add_child(g)
-	for t: String in ["I", "F"]:
-		_boton(g, "Nueva unidad de %s: 5 hombres, %d pesos" % [Reglas.TIPOS[t].nombre.to_lower(), 5 * Campania.COSTO[t]], func(): Campania.formar(t); _cambio_tropa(), Campania.traba_formar(t), t)
+	var nueva := Label.new()
+	nueva.text = "Nueva unidad de 5:"
+	g.add_child(nueva)
+	for t: String in ["I", "F", "C", "A"] if e.grado else ["I", "F"]:
+		_boton(g, "%s, %d pesos" % [Reglas.TIPOS[t].nombre, Campania.costo_formar(t)], func(): Campania.formar(t); _cambio_tropa(), Campania.traba_formar(t), t)
 	var pie := ui._rico(1010)
-	pie.text = "[center]%s[/center]" % Interfaz._pintar("Hasta %d unidades y %d hombres mientras no tengas jefe. Caballería y cañones, recién con un general." % [Campania.FICHAS, Campania.TOPE], Interfaz.APAGADO)
+	pie.text = "[center]%s[/center]" % Interfaz._pintar(("%s: hasta %d unidades y %d hombres. " % [Campania.GRADOS[e.grado].nombre, Campania.max_fichas(), Campania.tope()]) + ("Como máximo, 2 de caballería y una batería de 20 artilleros." if e.grado else "Caballería y cañones, recién con un general."), Interfaz.APAGADO)
 	v.add_child(pie)
 	ui.cartel("Tu tropa", v, [["Listo", func(): pass]])
 
@@ -690,8 +700,8 @@ func _presentarse() -> void:
 		"Güemes": "Güemes no olvida que usted defendió Salta cuando la orden era irse.",
 		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarlo antes que perderlo.",
 	}[Campania.e.jefe]
-	ui.cartel("Capitán, otra vez", "[center][i]%s Lo toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nHasta acá llega la campaña beta. Los contratos, la caballería, los cañones y las campañas contra los realistas vienen en la próxima etapa. Podés seguir recorriendo el norte.[/center]" % [
-		porque, _dias(Campania.e.dia), Campania.hombres(), Campania.e.victorias, "victoria" if Campania.e.victorias == 1 else "victorias"], [["Seguir recorriendo", func(): pass], ["Menú principal", _al_menu]], 800)
+	ui.cartel("Capitán, otra vez", "[center][i]%s Lo toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.[/center]" % [
+		porque, _dias(Campania.e.dia), Campania.hombres(), Campania.e.victorias, "victoria" if Campania.e.victorias == 1 else "victorias", Campania.ADELANTO, Campania.tope(), Campania.max_fichas()], [["Seguir", func(): pass], ["Menú principal", _al_menu]], 800)
 
 
 # --- Viajar ---
@@ -742,19 +752,122 @@ func _mover_marca(p: Vector2) -> void:
 
 
 func _seguir() -> void:
+	if Campania.e.expedicion:
+		_preguntar()
+		return
 	await _marchar(.5, 1)
 	_llegar()
 
 
-func _llegar(extra := "") -> void:
-	var se_van := Campania.llegar()
+func _llegar() -> void:
+	_terminar_viaje(Campania.llegar())
+
+
+func _terminar_viaje(se_van: int, en_expedicion := false) -> void:
 	viajando = false
 	_marca = _lugar(Campania.e.lugar)
 	actualizar()
-	var t := "Llegaste a %s" % Campania.LUGARES[Campania.e.lugar].nombre
+	if en_expedicion:
+		_encuadrar(false)
+	var t := ("Volviste a %s" if en_expedicion else "Llegaste a %s") % Campania.LUGARES[Campania.e.lugar].nombre
 	if se_van:
 		t += ". Desertaron %d hombres: la tropa está agotada" % se_van
-	avisar(t + extra)
+	avisar(t)
+
+
+# --- Expediciones ---
+
+func _elegir_expedicion() -> void:
+	var l := []
+	var t := "[center]Salís a buscar pelea y pasan los días hasta que ocurre algo. Podés volver cuando quieras: son %s." % _dias(Campania.VUELTA)
+	for z: String in Campania.zonas_de_expedicion():
+		var traba := Campania.traba_expedicion(z)
+		t += "\n\n[b]%s:[/b] %s" % [Campania.EXPEDICIONES[z].nombre, {"alrededores": "bandidos, realistas dispersos y saqueadores.", "territorio": "patrullas, caravanas, campamentos, emboscadas y ejércitos."}[z]]
+		if traba:
+			t += " " + Interfaz._pintar(traba + ".", Interfaz.NARANJA)
+		else:
+			l.append([Campania.EXPEDICIONES[z].nombre, _salir_expedicion.bind(z)])
+	if Campania.cansancio():
+		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: si hay pelea, empieza con la moral baja.", Interfaz.NARANJA)
+	l.append(["Quedarse", func(): pass])
+	ui.cartel("Salir de expedición", t + "[/center]", l, 760)
+
+
+## Dónde se dibuja la tropa mientras anda de expedición.
+func _afuera() -> Vector2:
+	var l: String = Campania.e.lugar
+	var d := Vector2(.16, -.09)
+	if Campania.e.expedicion.zona == "territorio":
+		d = (LEJANAS["Tupiza" if l == "humahuaca" else "Tarija"] - Vector2(Campania.LUGARES[l].lon, Campania.LUGARES[l].lat)) * .3
+	return punto(Vector2(Campania.LUGARES[l].lon, Campania.LUGARES[l].lat) + d)
+
+
+func _andar(hasta: Vector2, tiempo: float) -> void:
+	var w := create_tween()
+	w.tween_method(_mover_marca, _marca, hasta, tiempo / velocidad)
+	await w.finished
+
+
+func _salir_expedicion(zona: String) -> void:
+	Campania.salir_expedicion(zona)
+	viajando = true
+	actualizar()
+	_encuadrar(false)
+	await _andar(_afuera(), .8)
+	_avanzar()
+
+
+func _avanzar() -> void:
+	var r := Campania.avanzar()
+	var c := _afuera()
+	for i in 1 + r.dias / 4:
+		await _andar(c + Vector2.from_angle(randf() * TAU) * 7, .45)
+	actualizar()
+	if r.desertores:
+		avisar("Desertaron %d hombres: la tropa está agotada" % r.desertores)
+	if Campania.viaje:
+		_evento(Campania.viaje.evento)
+	elif r.desgaste:
+		_preguntar("Empieza el desgaste", "Llevan %s sin descansar. Desde ahora la tropa pelea con la moral baja y, si no descansa, van a empezar a desertar." % _dias(Campania.e.sin_descanso))
+	else:
+		_preguntar("Sin novedad", "Pasaron %s y no encontraste a nadie." % _dias(r.dias))
+
+
+## Después de cada cosa que pasa: seguir la expedición o volver.
+func _preguntar(titulo := "La expedición sigue", antes := "") -> void:
+	Campania.viaje = {}
+	actualizar()
+	var e := Campania.e
+	var fuera := Campania.hombres() - Campania.en_pie()
+	var t := "[center]%s%sLlevás [b]%s[/b] de expedición y [b]%d[/b] hombres en pie" % [antes, "\n\n" if antes else "", _dias(e.expedicion.dias), Campania.en_pie()]
+	t += ", más [b]%d[/b] que se reincorporan al volver." % fuera if fuera else "."
+	if Campania.cansancio():
+		t += "\n" + Interfaz._pintar("La tropa está %s." % ("cansada" if Campania.cansancio() == 1 else "agotada"), Interfaz.NARANJA)
+	ui.cartel(titulo, t + "[/center]", [["Seguir buscando", _avanzar], ["Volver a %s, %s" % [Campania.LUGARES[e.lugar].nombre, _dias(Campania.VUELTA)], _volver]], 720)
+
+
+func _volver() -> void:
+	await _andar(_lugar(Campania.e.lugar), .8)
+	_terminar_viaje(Campania.volver(), true)
+
+
+## Media vuelta: solo se puede al avistar un ejército.
+func _media_vuelta() -> void:
+	if Campania.e.expedicion:
+		_volver()
+		return
+	await _marchar(.5, 0)
+	_terminar_viaje(Campania.llegar(Campania.viaje.desde))
+
+
+func _esconderse() -> void:
+	if Campania.esconderse():
+		actualizar()
+		avisar("Pasaron de largo sin verlos")
+		_seguir()
+	else:
+		actualizar()
+		_evento(Campania.viaje.evento)
 
 
 func _evento(ev: Dictionary) -> void:
@@ -775,22 +888,53 @@ func _evento(ev: Dictionary) -> void:
 		"voluntarios":
 			var n := Campania.sumar_gente(5)
 			actualizar()
-			ui.cartel("Voluntarios", "[center]%s[/center]" % ("Unos paisanos oyeron que el coronel del valle anda de vuelta. Se te suman [b]%d[/b] hombres de infantería, sin cobrar." % n if n else "Unos paisanos quieren sumarse, pero ya llevás todos los hombres que podés mandar sin jefe."),
+			ui.cartel("Voluntarios", "[center]%s[/center]" % ("Unos paisanos oyeron que el coronel del valle anda de vuelta. Se te suman [b]%d[/b] hombres de infantería, sin cobrar." % n if n else "Unos paisanos quieren sumarse, pero ya llevás todos los hombres que podés mandar."),
 				[["Seguir viaje", _seguir]], 720)
+		"patrulla":
+			ui.cartel("Una patrulla", "[center]Una patrulla realista de unos [b]%d[/b] hombres recorre la zona. Todavía no te vio.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+				[["Atacarla", _pelear], ["Dejarla pasar", _seguir]], 720)
+		"caravana":
+			ui.cartel("Una caravana", "[center]Mulas cargadas con plata y provisiones para el ejército realista, con [b]%d[/b] hombres de escolta. Paga el doble.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+				[["Atacarla", _pelear], ["Dejarla pasar", _seguir]], 720)
+		"campamento":
+			ui.cartel("Un campamento descuidado", "[center]Unos [b]%d[/b] realistas acampan sin centinelas. Si atacás ahora, los sorprendés desordenados y con la moral baja.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+				[["Atacar", _pelear], ["Dejarlos dormir", _seguir]], 720)
+		"emboscada":
+			if ev.descubierta:
+				ui.cartel("Tu caballería los vio", "[center]Unos [b]%d[/b] realistas te esperan escondidos a los lados del camino, pero tus jinetes los descubrieron a tiempo.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+					[["Atacarlos", _pelear], ["Rodearlos y seguir", _seguir]], 720)
+			else:
+				ui.cartel("¡Emboscada!", "[center]Unos [b]%d[/b] realistas salen de los dos lados del camino. No hay tiempo de formar ni de escapar.\n\n%s[/center]" % [ev.hombres, _balance(ev)], [["Pelear", _pelear]], 720)
+		"ejercito":
+			_ejercito(ev)
 		"mal_tiempo":
 			Campania.mal_tiempo()
 			ui.cartel("Mal tiempo", "[center]Una tormenta borra el camino y crecen los ríos. Perdés un día.[/center]", [["Seguir viaje", _seguir]], 620)
 
 
+func _ejercito(ev: Dictionary) -> void:
+	var t := "[center]%s\n\n%s" % ["Los exploradores avistan un ejército realista de unos [b]%d[/b] hombres. Todavía no te vieron." % ev.hombres if ev.avistado else "Un ejército realista de unos [b]%d[/b] hombres te encontró y viene hacia vos." % ev.hombres, _balance(ev)]
+	var l := []
+	if ev.avistado:
+		t += "\n\nSi los esperás en posición atacan ellos primero, y ganás también si resistís, con la mitad del botín. Si te escondés perdés un día y te pueden encontrar igual."
+		l = [["Atacar", _pelear], ["Esperarlos en posición", _pelear.bind(true)], ["Esconderse un día", _esconderse], ["Dar media vuelta", _media_vuelta]]
+	else:
+		l = [["Pelear", _pelear]]
+		if Campania.puede_escapar():
+			t += "\n\nSon tan pocos que todavía pueden escurrirse."
+			l.append(["Escapar", _media_vuelta])
+	ui.cartel("Un ejército realista", t + "[/center]", l, 900)
+
+
 func _balance(ev: Dictionary) -> String:
-	var t := "Vos llevás [b]%d[/b] hombres. Si ganás, son [b]%d pesos[/b]." % [Campania.hombres(), Campania.PAGA * ev.hombres]
+	var t := "Vos llevás [b]%d[/b] hombres. Si ganás, son [b]%d pesos[/b]." % [Campania.en_pie(), Campania.paga(ev)]
 	if Campania.cansancio():
 		t += "\n" + Interfaz._pintar("Tu tropa está cansada: empieza con la moral baja.", Interfaz.NARANJA)
 	return t
 
 
-func _pelear() -> void:
-	Campania.preparar_pelea()
+func _pelear(esperar := false) -> void:
+	Campania.preparar_pelea(esperar)
 	ui.cartel("Cargando…", "", [])
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -806,7 +950,9 @@ func _novedad() -> void:
 		ui.cartel("La vuelta", "[center][i]Septiembre de 1816. La independencia ya está declarada, pero su nombre sigue manchado: usted desobedeció una orden en el valle, cerca de Salta, y le quitaron el grado.\n\nEn Jujuy, lejos de los que lo juzgaron, lo esperan treinta hombres que no lo abandonaron.[/i]\n\nTenés [b]30 hombres[/b] y [b]20 pesos[/b]. Peleá contra las partidas que andan por los caminos, juntá [b]50 hombres[/b] y presentate ante Güemes, en Salta, o ante Belgrano, en Tucumán.[/center]",
 			[["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(func(): pass)]], 860)
 	elif n.has("texto"):
-		ui.cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", func(): pass]], 720)
+		ui.cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else func(): pass]], 720)
+	elif Campania.e.expedicion:
+		_preguntar()
 
 
 func _ayuda(volver: Callable) -> void:

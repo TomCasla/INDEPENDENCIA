@@ -18,29 +18,9 @@ func _init() -> void:
 	Campania.ARCHIVO = "user://prueba.sav"
 	for t: String in Reglas.ESCARAMUZAS:
 		for c in Reglas.ESCARAMUZAS[t].size():
-			for espejo in [false, true]:
-				Reglas.usar_escaramuza(t, c, espejo)
-				var que := "%s %d" % [t, c]
-				for y in Reglas.ALTO:
-					ok(Reglas.MAPA[y].length() == 8, "ancho " + que)
-					for x in Reglas.ANCHO:
-						ok(Reglas.MAPA[y][x] == Reglas.MAPA[Reglas.ALTO - 1 - y][Reglas.ANCHO - 1 - x], "campo simétrico " + que)
-				ok(not "R" in Reglas.MAPA[1] + Reglas.MAPA[5], "sin rocas donde se ubica la tropa " + que)
-				# De un lado al otro hay al menos dos pasos: tapando cualquier casilla del medio se sigue llegando
-				for tapon in 8:
-					var est := Reglas.new()
-					if Reglas.MAPA[3][tapon] != "R": est.agregar("I", 1, Vector2i(tapon, 3))
-					var f := est.agregar("I", 0, Vector2i(3, 6))
-					f.pasos = 40
-					var r := {f.pos: true}
-					var cola := [f.pos]
-					while cola:
-						f.pos = cola.pop_front()
-						for q: Vector2i in est.alcanzables(f):
-							if not r.has(q):
-								r[q] = true
-								cola.append(q)
-					ok(r.has(Vector2i(4, 0)), "hay dos pasos en " + que)
+			revisar_campo({terreno = t, cual = c, grande = false})
+		for c in Reglas.BATALLAS[t].size():
+			revisar_campo({terreno = t, cual = c, grande = true})
 	for i in 40:
 		Campania.nueva("normal")
 		var antes: Dictionary = Campania._sortear_campo("monte")
@@ -108,41 +88,179 @@ func _init() -> void:
 	ok(Campania.cargar(2) and Campania.e.plata != 999 and Campania.cargar() and Campania.e.plata != 999, "cargar otra partida la vuelve la actual")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(2)))
 	ok(Campania.resumen(2) == "" and not Campania.cargar(2), "partida vacía")
+	expediciones()
 	print("Campaña: ", "todo bien" if fallas == 0 else "%d fallas" % fallas)
 	var args := OS.get_cmdline_user_args()
 	if args:
 		medir(int(args[0]))
+		medir_expedicion(int(args[0]))
 	quit(1 if fallas else 0)
+
+
+## Cada campo es parejo para los dos bandos y no se puede tapar con una sola unidad.
+func revisar_campo(campo: Dictionary) -> void:
+	for espejo in [false, true]:
+		campo.espejo = espejo
+		Reglas.usar_campo(campo)
+		var que := str(campo)
+		ok(Reglas.ANCHO == (12 if campo.grande else 8) and Reglas.ALTO == (11 if campo.grande else 7), "tamaño " + que)
+		for y in Reglas.ALTO:
+			ok(Reglas.MAPA[y].length() == Reglas.ANCHO, "ancho " + que)
+			for x in Reglas.ANCHO:
+				ok(Reglas.MAPA[y][x] == Reglas.MAPA[Reglas.ALTO - 1 - y][Reglas.ANCHO - 1 - x], "campo simétrico " + que)
+		ok(not "R" in Reglas.MAPA[1] + Reglas.MAPA[Reglas.ALTO - 2], "sin rocas donde se ubica la tropa " + que)
+		# De un lado al otro hay al menos dos pasos: tapando cualquier casilla del medio se sigue llegando
+		var medio := Reglas.ALTO / 2
+		for tapon in Reglas.ANCHO:
+			var est := Reglas.new()
+			if Reglas.MAPA[medio][tapon] != "R": est.agregar("I", 1, Vector2i(tapon, medio))
+			var f := est.agregar("I", 0, Vector2i(3, Reglas.ALTO - 1))
+			f.pasos = 40
+			var r := {f.pos: true}
+			var cola := [f.pos]
+			while cola:
+				f.pos = cola.pop_front()
+				for q: Vector2i in est.alcanzables(f):
+					if not r.has(q):
+						r[q] = true
+						cola.append(q)
+			ok(r.has(Vector2i(4, 0)), "hay dos pasos en " + que)
+
+
+## Una tropa de capitán para probar: n hombres repartidos, con jefe.
+func capitan(lugar := "humahuaca") -> Dictionary:
+	Campania.nueva("normal")
+	var e := Campania.e
+	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar
+	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40}, {tipo = "F", hombres = 25}, {tipo = "C", hombres = 25}, {tipo = "A", hombres = 10}]
+	return e
+
+
+func expediciones() -> void:
+	# Al presentarse: plata, grado, caballería y cañones
+	Campania.nueva("normal")
+	var e := Campania.e
+	ok(Campania.traba_formar("C") == "Recién con un general", "sin jefe no hay caballería")
+	ok(Campania.zonas_de_expedicion() == ["alrededores"], "desde Jujuy, los alrededores")
+	e.lugar = "salta"
+	Campania.presentarse()
+	ok(e.grado == 1 and e.plata == 620 and Campania.tope() == 170, "ascenso a capitán")
+	Campania.formar("A")
+	ok(e.plata == 345 and e.ejercito[-1].tipo == "A", "batería: %d" % e.plata)
+	ok(Campania.traba_formar("A") != "" and not Campania.puede_dividir(3), "una sola batería")
+	Campania.formar("C"); Campania.formar("C")
+	ok(e.plata == 225 and Campania.traba_formar("C") != "", "dos de caballería")
+	e.plata = 1000
+	Campania.reclutar(3, 20)
+	ok(e.ejercito[3].hombres == 5, "tope de artilleros")
+	e.lugar = "metan"
+	ok(Campania.traba_reclutar("C", 5, 1) == "Solo en las ciudades" and Campania.zonas_de_expedicion() == [], "Metán")
+	# Días, preguntas y desgaste
+	e = capitan()
+	Campania.dado.seed = 9
+	var eventos := {}
+	var dias := 0
+	for i in 120:
+		e = capitan()
+		Campania.salir_expedicion("territorio")
+		var r := Campania.avanzar()
+		dias += r.dias
+		ok(r.dias <= 10 and e.dia == r.dias and e.expedicion.dias == r.dias, "días")
+		var c: String = Campania.viaje.evento.clase if Campania.viaje else "nada"
+		eventos[c] = eventos.get(c, 0) + 1
+		if c != "nada":
+			var ev: Dictionary = Campania.viaje.evento
+			ok(ev.hombres >= Campania.RIVALES[c].piso and ev.hombres <= Campania.RIVALES[c].tope, "tamaño de " + c)
+			ok(c != "emboscada" or ev.descubierta, "la caballería descubre la emboscada")
+			for esperar in [false, true]:
+				Campania.preparar_pelea(esperar)
+				var n := 0
+				for f: Dictionary in Campania.pelea.rivales:
+					n += f.hombres
+					ok(f.hombres > 0 and f.hombres <= 50 and (f.tipo != "A" or f.hombres <= 20), "ficha rival de %s: %s" % [c, f])
+				ok(n == ev.hombres, "suma de rivales")
+				Reglas.usar_campo(Campania.pelea.campo)
+				for emb in [false, true]:
+					Campania.pelea.emboscada = emb
+					var est := Reglas.new()
+					est.armar(Campania.pelea)
+					var donde := {}
+					for f in est.fichas:
+						ok(Reglas.adentro(f.pos) and Reglas.terreno(f.pos) != "R" and not donde.has(f.pos), "lugar de " + c)
+						donde[f.pos] = true
+	print("Primeros 10 días en territorio realista: ", eventos)
+	e = capitan()
+	e.sin_descanso = 29
+	Campania.salir_expedicion("alrededores")
+	Campania.dado.seed = 3
+	var r := Campania.avanzar()
+	ok(r.desgaste or Campania.viaje, "aviso de desgaste")
+	# Una victoria no termina la expedición: los heridos quedan afuera hasta volver, y se puede guardar en el medio
+	e = capitan()
+	Campania.salir_expedicion("territorio")
+	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "patrulla", k = .8, hombres = 100}}
+	Campania.preparar_pelea()
+	ok(Campania.pelea.campo.grande and Campania.pelea.titulo == "Batalla", "campo grande")
+	Campania.cerrar_pelea("gana", [{pie = 0, huidos = 4, caidos = 16}, {pie = 20, huidos = 0, caidos = 20}, {pie = 25, huidos = 0, caidos = 0}, {pie = 0, huidos = 5, caidos = 20}, {pie = 0, huidos = 2, caidos = 8}])
+	e = Campania.e
+	ok(Campania.en_pie() == 56 and Campania.hombres() == 88 and e.plata == 320, "en pie %d de %d, plata %d" % [Campania.en_pie(), Campania.hombres(), e.plata])
+	ok(Campania.cuantas("A") == 0 and e.peleas == 1.0 and e.expedicion.zona == "territorio", "perdió los cañones y sigue")
+	ok(Campania.cargar() and not Campania.e.expedicion.is_empty(), "guardado en plena expedición")
+	e = Campania.e
+	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "caravana", k = .3, hombres = 30}}
+	Campania.preparar_pelea()
+	ok(Campania.pelea.propias.size() == 3 and Campania.pelea.indices == [0, 1, 2], "la caballería deshecha no pelea: %s" % [Campania.pelea.indices])
+	var enteras := func(): return Campania.pelea.propias.map(func(f): return {pie = f.hombres, huidos = 0, caidos = 0})
+	Campania.cerrar_pelea("gana", enteras.call())
+	ok(e.plata == 500 and Campania.hombres() == 88, "caravana")
+	Campania.volver()
+	ok(Campania.en_pie() == 88 and e.expedicion.is_empty() and e.lugar == "humahuaca" and e.dia == 2, "vuelta")
+	# Resistir paga la mitad; retirarse y perder terminan la expedición
+	Campania.salir_expedicion("territorio")
+	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "ejercito", k = 1.0, hombres = 200, avistado = true}}
+	Campania.preparar_pelea(true)
+	ok(Campania.pelea.aguante == 10, "aguante")
+	Campania.cerrar_pelea("gana", enteras.call(), true)
+	ok(e.plata == 800 and Campania.novedad.titulo == "Resististe", "aguantar: %d" % e.plata)
+	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "patrulla", k = 1.0, hombres = 90}}
+	Campania.preparar_pelea()
+	Campania.cerrar_pelea("retirada", enteras.call())
+	ok(e.expedicion.is_empty() and e.lugar == "humahuaca" and Campania.hombres() == 88, "retirada")
+	for vez in 2:
+		e.peleas = 0.0
+		Campania.salir_expedicion("territorio")
+		Campania.viaje = {desde = e.lugar, hasta = e.lugar, dias = 2, terreno = "quebrada", evento = {clase = "patrulla", k = 1.0, hombres = 90}}
+		Campania.preparar_pelea()
+		Campania.cerrar_pelea("pierde", Campania.pelea.propias.map(func(f): return {pie = 0, huidos = 0, caidos = f.hombres}))
+		ok(e.lugar == "salta" and Campania.hombres() == [80, 20][vez], "derrota %d con jefe: %d en %s" % [vez, Campania.hombres(), e.lugar])
+		e.lugar = "humahuaca"
+	# Las partidas de la beta anterior siguen sirviendo
+	for k in ["grado", "expedicion", "ayuda"]: e.erase(k)
+	e.plata = 10
+	Campania.guardar()
+	ok(Campania.cargar() and Campania.e.grado == 1 and Campania.e.plata == 610 and Campania.e.expedicion.is_empty(), "partida de la beta anterior")
 
 
 ## Juega una escaramuza sola y devuelve [resultado, filas].
 func pelear(semilla: int) -> Array:
 	var p := Campania.pelea
-	Reglas.usar_escaramuza(p.campo.terreno, p.campo.cual, p.campo.espejo)
+	Reglas.usar_campo(p.campo)
 	var est := Reglas.new()
-	est.escaramuza = true
-	est.cansados = p.cansados
-	for bando in 2:
-		var l: Array = p.propias if bando == 0 else p.rivales
-		for i in l.size():
-			var x: int = Reglas.ANCHO / 2 + (i + 1) / 2 * (-1 if i % 2 else 1)
-			var f := est.agregar(l[i].tipo, bando, Vector2i(x if bando == 0 else Reglas.ANCHO - 1 - x, Reglas.ALTO - 2 if bando == 0 else 1), l[i].hombres)
-			if bando == 1 and p.clase == "bandidos": f.huye = .5
-			if (bando == 0 and est.cansados) or (bando == 1 and p.clase == "dispersos"): f.moral = 0
+	est.armar(p)
 	var todas := est.fichas.duplicate()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = semilla
 	while est.ganador() < 0 and est.medio_turno < 120:
-		for bando in 2:
-			if bando == 1 and est.rival_perdido():
-				return ["gana", filas(est, todas, p)]
+		for bando in [1, 0] if p.emboscada or p.aguante else [0, 1]:
+			if bando == 1 and (est.rival_perdido() or est.aguanto()):
+				return ["gana", filas(est, todas, p), not est.rival_perdido(), est.medio_turno / 2]
 			est.empezar_turno(bando)
-			var d := Rival.pensar(est, bando, "normal", "equilibrado", rng)
+			var d := Rival.pensar(est, bando, "normal", p.estilo if bando == 1 else "equilibrado", rng)
 			var q := RandomNumberGenerator.new()
 			q.seed = d.semilla
 			Rival.jugar_fichas(est, bando, d.plan, q, rng)
 			if est.ganador() >= 0: break
-	return ["gana" if est.ganador() == 0 else ("pierde" if est.ganador() == 1 else "retirada"), filas(est, todas, p)]
+	return ["gana" if est.ganador() == 0 else ("pierde" if est.ganador() == 1 else "retirada"), filas(est, todas, p), false, est.medio_turno / 2]
 
 
 func filas(est: Reglas, todas: Array, p: Dictionary) -> Array:
@@ -186,3 +304,23 @@ func medir(n: int) -> void:
 			dias.append([mias, int(e.dia)])
 	dias.sort()
 	print("%d campañas: llegan a 50 hombres %d. Peleas ganadas %d de %d. [peleas, días]: %s" % [n, llegaron, ganadas, peleas, dias])
+
+
+## Peleas de una expedición, cada una con la misma tropa de capitán.
+func medir_expedicion(n: int) -> void:
+	for x: Array in [["patrulla", false], ["campamento", false], ["emboscada", false], ["ejercito", false], ["ejercito", true]]:
+		var ganadas := 0; var perdidos := 0; var plata := 0; var rondas := 0
+		for s in n:
+			var e := capitan(["humahuaca", "oran"][s % 2])
+			Campania.dado.seed = s
+			Campania.salir_expedicion("territorio")
+			var ev := Campania._sortear_evento({x[0]: 1.0})
+			ev.descubierta = false
+			Campania.viaje = {desde = e.lugar, hasta = e.lugar, dias = 2, terreno = Campania.TERRITORIO[e.lugar], evento = ev}
+			Campania.preparar_pelea(x[1])
+			var r := pelear(s)
+			ganadas += int(r[0] == "gana"); rondas += r[3]
+			Campania.cerrar_pelea(r[0], r[1], r[2])
+			plata += e.plata - 20
+			perdidos += 120 - (Campania.hombres() if r[0] != "pierde" else 0)
+		print("%s%s: ganadas %d de %d, %d hombres perdidos y %d pesos por pelea, %d rondas" % [x[0], " esperando" if x[1] else "", ganadas, n, perdidos / n, plata / n, rondas / n])

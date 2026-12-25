@@ -69,14 +69,15 @@ func _ready() -> void:
 	escaramuza = pelea.has("rivales")
 	Figuras.bandidos = pelea.get("clase", "") == "bandidos"
 	if escaramuza:
-		Reglas.usar_escaramuza(pelea.campo.terreno, pelea.campo.cual, pelea.campo.espejo)
+		Reglas.usar_campo(pelea.campo)
 		Escenario.hora = pelea.campo.hora
 	else:
 		Reglas.usar_valle()
 		Escenario.hora = "valle"
 	if escaramuza:
-		distancia = 11.5
-		pivote.z = .4
+		if Reglas.ANCHO < 10:
+			distancia = 11.5
+			pivote.z = .4
 		if Figuras.bandidos:
 			ellos = "los bandidos"
 	esc = Escenario.new()
@@ -131,7 +132,9 @@ func _nueva() -> void:
 	cuentas.clear()
 	salteando = false
 	if escaramuza:
-		_poner_escaramuza()
+		est.armar(pelea)
+		for f in est.fichas:
+			_vestir(f)
 	else:
 		for x: Array in FORMACION:
 			_poner(x, 0)
@@ -144,30 +147,18 @@ func _nueva() -> void:
 	ui.mostrar_ficha(null, false)
 	ui.titulo.text = pelea.titulo if escaramuza else "La batalla del valle"
 	ui.rivales.text = "Bandidos" if Figuras.bandidos else "Realistas"
-	ui.estado.text = "Enero de 1816"
+	ui.estado.text = Campania.fecha() if escaramuza and Campania.e else "Enero de 1816"
 	ui.ronda.text = ""
 	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
 	_refrescar_todas()
-	if escaramuza:
+	if escaramuza and pelea.get("emboscada", false):
+		nivel = pelea.nivel
+		fase = "ubicar"
+		ui.cartel("¡Emboscada!", "[center]Los realistas salen de los dos lados del camino. Juegan primero.[/center]", [["¡A las armas!", _turno_rival]], 560)
+	elif escaramuza:
 		_ubicar(pelea.nivel)
 	else:
 		_inicio()
-
-
-## Las fichas propias, con la del jugador en el medio, y las rivales enfrente.
-func _poner_escaramuza() -> void:
-	est.escaramuza = true
-	est.cansados = pelea.cansados
-	for bando in 2:
-		var l: Array = pelea.propias if bando == 0 else pelea.rivales
-		for i in l.size():
-			# Del medio hacia afuera: 4, 3, 5, 2, 6
-			var x: int = Reglas.ANCHO / 2 + (i + 1) / 2 * (-1 if i % 2 else 1)
-			var f := _poner([l[i].tipo, x if bando == 0 else Reglas.ANCHO - 1 - x, Reglas.ALTO - 2 if bando == 0 else 1], bando, l[i].hombres)
-			if bando == 1 and Figuras.bandidos:
-				f.huye = .5
-			if (bando == 0 and est.cansados) or (bando == 1 and pelea.clase == "dispersos"):
-				f.moral = 0
 
 
 func _a_la_campania() -> void:
@@ -225,7 +216,7 @@ func _pausar() -> void:
 		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]]
 	if escaramuza:
 		l.remove_at(4)
-	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de este viaje" if escaramuza else "")
+	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje" if escaramuza else "")
 
 
 func _ver_opciones(volver: Callable) -> void:
@@ -255,7 +246,12 @@ func _al_menu() -> void:
 
 
 func _poner(x: Array, bando: int, hombres := 0) -> Reglas.Ficha:
-	var f := est.agregar(x[0], bando, Vector2i(x[1], x[2]), hombres)
+	return _vestir(est.agregar(x[0], bando, Vector2i(x[1], x[2]), hombres))
+
+
+## Le pone figuras, etiqueta y cuentas a una ficha.
+func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
+	var bando := f.bando
 	var r := Regimiento.new()
 	campo.add_child(r)
 	r.armar(f)
@@ -274,15 +270,23 @@ func _ubicar(n: String) -> void:
 	nivel = n
 	fase = "ubicar"
 	ui.modo("ubicar")
-	ui.avisar("Ubicá tus unidades en las dos primeras filas")
+	ui.avisar("Ellos atacan primero: ganás si resistís %d rondas" % est.aguante if est.aguante else "Ubicá tus unidades en las dos primeras filas")
 	ui.estado.text = "Clic en una unidad y en una casilla celeste"
 	_marcar()
 
 
 func _empezar_batalla() -> void:
-	if fase != "ubicar":
+	if fase != "ubicar" or ui.hay_cartel():
 		return
-	_turno_jugador()
+	if est.aguante:
+		_turno_rival()
+	else:
+		_turno_jugador()
+
+
+## Dónde se puede ubicar la tropa: dos filas, o tres si se espera al enemigo en posición.
+func _se_ubica(c: Vector2i) -> bool:
+	return Reglas.adentro(c) and c.y >= Reglas.ALTO - (3 if est.aguante else 2) and Reglas.terreno(c) != "R"
 
 
 # --- Turno del jugador ---
@@ -300,13 +304,17 @@ func _turno_jugador() -> void:
 	ui.modo("jugador")
 	salteando = false
 	_confirmar_fin = false
-	ui.ronda.text = "Ronda %d" % _ronda()
+	_mostrar_ronda()
 	ui.estado.text = "Juegan los patriotas"
 	ui.avisar("Tu turno", 1.2)
 	for f in animadas:
 		ui.anotar("Tu general levanta el ánimo de %s." % _nombre(f))
 	_refrescar_todas()
 	_marcar()
+
+
+func _mostrar_ronda() -> void:
+	ui.ronda.text = "Ronda %d" % _ronda() + (" de %d" % est.aguante if est.aguante else "")
 
 
 func _elegir(f: Reglas.Ficha) -> void:
@@ -334,9 +342,10 @@ func _marcar() -> void:
 	if ocupado or fase == "menu" or fase == "fin":
 		return
 	if fase == "ubicar":
-		for y in [Reglas.ALTO - 2, Reglas.ALTO - 1]:
+		for y in Reglas.ALTO:
 			for x in Reglas.ANCHO:
-				esc.marcar(Vector2i(x, y), "ubicar")
+				if _se_ubica(Vector2i(x, y)):
+					esc.marcar(Vector2i(x, y), "ubicar")
 		if elegida:
 			esc.marcar(elegida.pos, "elegida")
 		return
@@ -422,7 +431,7 @@ func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
 func _clic(c: Vector2i) -> void:
 	var f := est.en(c)
 	if fase == "ubicar":
-		if elegida and c.y >= Reglas.ALTO - 2 and Reglas.adentro(c):
+		if elegida and _se_ubica(c):
 			if f and f != elegida:
 				f.pos = elegida.pos
 				regs[f.id].position = Escenario.centro(f.pos)
@@ -580,13 +589,14 @@ func _turno_rival() -> void:
 	fase = "rival"
 	elegida = null
 	ui.modo("rival")
-	if est.rival_perdido():
-		ui.anotar("%s abandonan el campo." % _mayus(ellos))
+	if est.rival_perdido() or est.aguanto():
+		ui.anotar(("%s no pudieron pasar y se retiran." if est.aguanto() else "%s abandonan el campo.") % _mayus(ellos))
 		await _espera(.4)
 		if p == partida:
 			_final("gana")
 		return
 	var animadas := est.empezar_turno(1)
+	_mostrar_ronda()
 	for f in animadas:
 		ui.anotar("El general realista levanta el ánimo de %s." % _nombre(f))
 	_refrescar_todas()
@@ -596,7 +606,7 @@ func _turno_rival() -> void:
 	await _espera(.6)
 	if p != partida:
 		return
-	var d := Rival.pensar(est, 1, nivel, "equilibrado", azar)
+	var d := Rival.pensar(est, 1, nivel, pelea.get("estilo", "equilibrado"), azar)
 	var q := RandomNumberGenerator.new()
 	q.seed = d.semilla
 	for u in Rival.orden(est, 1, q):
@@ -880,12 +890,12 @@ func _final(como: String) -> void:
 ## Le pasa a la campaña cómo quedó cada ficha propia y vuelve al mapa.
 func _cerrar_escaramuza(como: String) -> void:
 	var filas := []
-	for id: int in pelea.propias.size():  # las propias se ponen primero, así que el id es su lugar en el ejército
+	for id: int in pelea.propias.size():  # las propias se ponen primero, así que el id es su lugar en la lista
 		var c: Dictionary = cuentas[id]
 		var queda: int = c.inicial - c.sufrio
 		var vive := est.fichas.any(func(f): return f.id == id)
 		filas.append({pie = queda if vive else 0, huidos = 0 if vive else queda, caidos = c.sufrio})
-	Campania.cerrar_pelea(como, filas)
+	Campania.cerrar_pelea(como, filas, como == "gana" and est.aguanto() and not est.rival_perdido() and est.cantidad(1) > 0)
 	_ir_a(MAPA)
 
 

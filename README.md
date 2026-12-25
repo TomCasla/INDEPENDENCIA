@@ -4,7 +4,7 @@ Juegazo: batallas por turnos en 3D en las guerras de independencia sudamericanas
 
 Tiene el menú principal, la batalla del valle 7 contra 7 y la campaña beta del norte, con figuras simples. Batalla personalizada y Cómo jugar están por hacerse.
 
-La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre 4 ciudades y 4 pueblos, se pelean escaramuzas, se recluta y se llega al final al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. No hay expediciones, asedios ni contratos.
+La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre 4 ciudades y 4 pueblos, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 7 unidades, con caballería y cañones, y expediciones a territorio realista. No hay asedios ni contratos.
 
 ## Jugar
 
@@ -14,9 +14,9 @@ La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre 4 ci
 ## Ajustar
 
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo.
-- `scripts/campania.gd`: lugares, caminos, días, plata, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
+- `scripts/campania.gd`: lugares, caminos, días, plata, grados, expediciones, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
 - `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
-- `scripts/reglas.gd`, `ESCARAMUZAS`: los campos de las escaramuzas, cuatro por terreno. Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
+- `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos (cuatro por terreno) y los grandes de la campaña (dos por terreno). Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal. Para activar un botón desactivado, agregarle su acción en la lista de `_armar_menu`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
@@ -29,6 +29,7 @@ godot --headless --import --path .
 godot --headless --path . --script res://pruebas/prueba_reglas.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
+godot --path . --script res://pruebas/prueba_expedicion.gd -- carpeta
 godot --path . --script res://pruebas/prueba_campos.gd -- carpeta
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta
@@ -36,7 +37,7 @@ godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas; `prueba_mapa` la recorre con clics; `prueba_campos` saca una foto de cada campo; `prueba_pantalla` juega la batalla del valle entera y `prueba_menu` recorre el menú.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas; `prueba_mapa` la recorre con clics y `prueba_expedicion`, las expediciones; `prueba_campos` saca una foto de cada campo; `prueba_pantalla` juega la batalla del valle entera y `prueba_menu` recorre el menú.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 
