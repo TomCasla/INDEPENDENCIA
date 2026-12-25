@@ -16,9 +16,11 @@ func ver(ok: bool, que: String) -> void:
 
 
 func foto(nombre: String) -> void:
+	RenderingServer.render_loop_enabled = true  # solo se dibuja para las fotos, que sin placa de video es lento
 	await create_timer(.25, true, false, true).timeout
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false
 
 
 func clic(p: Vector2) -> void:
