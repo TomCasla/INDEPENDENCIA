@@ -11,6 +11,8 @@ const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const Campania := preload("res://scripts/campania.gd")
+const Guia := preload("res://scripts/guia.gd")
+const Paginas := preload("res://scripts/paginas.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const INTRO := "Enero de 1816. El ejército se retira hacia el sur y la orden es no detenerse. Pero una columna realista baja por el valle, y detrás de usted está Salta. Coronel, sus hombres esperan."
@@ -36,6 +38,7 @@ var est: Reglas
 var pelea := Campania.pelea  # vacía es la batalla del valle suelta; ver Campania.preparar_pelea
 var escaramuza := false
 var suelta := false  # batalla personalizada: con las reglas de las de campaña, pero sin campaña
+var guia: Guia  # solo en la batalla guiada
 var ellos := "los realistas"
 var fase := "menu"  # menu, ubicar, jugador, rival, fin
 var ocupado := false
@@ -70,6 +73,8 @@ var _por_armar: Array[Callable] = Figuras.pendientes()
 
 func _ready() -> void:
 	azar.randomize()
+	if pelea.has("semilla"):
+		azar.seed = pelea.semilla
 	escaramuza = pelea.has("rivales")
 	suelta = pelea.get("suelta", false)
 	Figuras.bandidos = pelea.get("clase", "") == "bandidos"
@@ -166,6 +171,11 @@ func _nueva() -> void:
 			var x: Dictionary = Reglas.ESCENARIOS[pelea.campo.escenario]
 			ui.anotar("%s. %s" % [x.nombre, x.nota])
 		_ubicar(pelea.nivel)
+		if pelea.has("guiada"):
+			ui.avisar("")
+			pivote.z = -.3  # más abajo, que arriba va el panel de la guía
+			guia = Guia.new(self)
+			add_child(guia)
 	else:
 		_inicio()
 
@@ -223,9 +233,9 @@ func _pausar() -> void:
 	ui.al_cerrar(func(): get_tree().paused = false)
 	var l := [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
 		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", _otra_vez if suelta else func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]]
-	if suelta:
+	if suelta and guia == null:
 		l.insert(5, ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)])
-	elif escaramuza:
+	elif escaramuza and not suelta:
 		l.remove_at(4)
 	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje" if escaramuza and not suelta else "")
 
@@ -292,7 +302,7 @@ func _ubicar(n: String) -> void:
 
 
 func _empezar_batalla() -> void:
-	if fase != "ubicar" or ui.hay_cartel():
+	if fase != "ubicar" or ui.hay_cartel() or (guia and not guia.deja_boton(ui.b_batalla)):
 		return
 	if est.aguante:
 		_turno_rival()
@@ -494,6 +504,8 @@ func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
 
 
 func _clic(c: Vector2i) -> void:
+	if guia and fase in ["ubicar", "jugador"] and not guia.deja_clic(c):
+		return
 	var f := est.en(c)
 	if fase == "ubicar":
 		if elegida and _se_ubica(c, elegida):
@@ -594,7 +606,7 @@ func _sin_usar() -> Array[Reglas.Ficha]:
 
 func _siguiente() -> void:
 	var l := _sin_usar()
-	if fase == "jugador" and not ocupado and l:
+	if fase == "jugador" and not ocupado and l and (guia == null or guia.deja_elegir(null)):
 		_elegir(l[(l.find(elegida) + 1) % l.size()])
 
 
@@ -602,7 +614,7 @@ func _tarjeta(id: int) -> void:
 	if ocupado or not fase in ["jugador", "ubicar"]:
 		return
 	for f in est.fichas:
-		if f.id == id:
+		if f.id == id and (guia == null or guia.deja_elegir(f)):
 			_elegir(null if f == elegida else f)
 
 
@@ -627,12 +639,14 @@ func _girar_elegida() -> void:
 
 
 func _mirar(f: Reglas.Ficha, mira: int) -> void:
+	if guia and not guia.deja_girar():
+		return
 	f.mira = mira
 	regs[f.id].girar(mira)
 
 
 func _deshacer() -> void:
-	if fase != "jugador" or ocupado or deshacer.is_empty():
+	if fase != "jugador" or ocupado or deshacer.is_empty() or (guia and not guia.deja_boton(ui.b_deshacer)):
 		return
 	var d: Dictionary = deshacer.pop_back()
 	var f: Reglas.Ficha = d.ficha
@@ -646,16 +660,16 @@ func _deshacer() -> void:
 
 
 func _pedir_retirada() -> void:
-	if fase == "jugador" and not ocupado:
+	if fase == "jugador" and not ocupado and (guia == null or guia.deja_boton(ui.b_retirada)):
 		ui.cartel("¿Ordenar la retirada?", "[center]%s salvás a los %d hombres que te quedan.[/center]" % ["Los realistas se quedan con la ciudad, pero" if Reglas.DEFIENDE == 0 else "Cuenta como derrota, pero", est.hombres_de(0)],
 			[["Seguir peleando", func(): pass], ["Retirarse", _final.bind("retirada")]], 620)
 
 
 func _terminar_turno() -> void:
-	if fase != "jugador" or ocupado or ui.hay_cartel():
+	if fase != "jugador" or ocupado or ui.hay_cartel() or (guia and not guia.deja_boton(ui.b_fin)):
 		return
 	var l := _sin_usar()
-	if opciones.avisar and l and not _confirmar_fin:
+	if opciones.avisar and l and not _confirmar_fin and (guia == null or guia.libre):
 		# La primera vez se marcan; la segunda termina el turno igual
 		_confirmar_fin = true
 		ui.b_fin.text = "¿Terminar igual?"
@@ -677,7 +691,7 @@ func _turno_rival() -> void:
 	fase = "rival"
 	elegida = null
 	ui.modo("rival")
-	if est.rival_perdido() or est.aguanto():
+	if (est.rival_perdido() and (guia == null or guia.libre)) or est.aguanto():
 		ui.anotar(("%s no pudieron pasar y se retiran." if est.aguanto() else "%s abandonan el campo.") % _mayus(ellos))
 		await _espera(.4)
 		if p == partida:
@@ -695,6 +709,8 @@ func _turno_rival() -> void:
 	if p != partida:
 		return
 	var d := Rival.pensar(est, 1, nivel, pelea.get("estilo", "equilibrado"), azar)
+	if guia:
+		d.plan = Guia.PLAN
 	var q := RandomNumberGenerator.new()
 	q.seed = d.semilla
 	for u in Rival.orden(est, 1, q):
@@ -1016,6 +1032,9 @@ func _final(como: String) -> void:
 				pelea.propias[id].get("nombre", "") if escaramuza else ""])
 			if puntos == mejor:
 				mejor = -1
+	if guia:
+		_final_guia(como)
+		return
 	if escaramuza:
 		ui.cartel("La ciudad resistió" if Reglas.DEFIENDE == 1 and como == "retirada" else FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
 			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas),
@@ -1026,6 +1045,12 @@ func _final(como: String) -> void:
 		botones = [["Seguir la historia", _a_la_campania], ["Jugar de nuevo", _nueva]]
 	ui.cartel(FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
 		botones)
+
+
+func _final_guia(como: String) -> void:
+	var t := "Moviste, disparaste, cargaste y usaste a tu general: con eso ya podés dar cualquier batalla." if como == "gana" else "Esta no salió, pero acá no se pierde nada. Probá de nuevo: conviene tirar primero y cargar de costado."
+	ui.cartel("Ya sabés pelear" if como == "gana" else FINALES_ESCARAMUZA[como], "[center]%s\n\n%d rondas · Te quedan [b]%d[/b] de %d hombres[/center]" % [t, _ronda(), est.hombres_de(0), est.iniciales_de(0)],
+		[["Cómo es la campaña", Paginas.mostrar.bind(ui, _final_guia.bind(como))], ["Jugar de nuevo", _otra_vez], ["Menú principal", _al_menu]], 760, true)
 
 
 ## Vuelve a cargar la escena, porque en una ciudad pueden haber quedado casas y barricadas rotas.

@@ -57,6 +57,16 @@ const VALLE := [
 	"............",
 	"............",
 ]
+## El de la batalla guiada de Cómo jugar: abierto, con una loma del lado patriota.
+const GUIADA := [
+	"........",
+	"........",
+	".B....R.",
+	"........",
+	"..LL....",
+	"B.......",
+	"........",
+]
 ## Los de las escaramuzas, de 8 x 7, según el terreno. Se escriben la segunda, la tercera y la cuarta
 ## fila; la primera va vacía y la otra mitad sale de dar vuelta esta. La cuarta tiene que ser capicúa.
 const ESCARAMUZAS := {
@@ -206,6 +216,9 @@ static func campos(terreno_: String, medida_: String) -> Array:
 static func usar_campo(c: Dictionary) -> void:
 	if c.has("valle"):
 		usar_valle()
+		return
+	if c.has("guiada"):
+		_usar(GUIADA, "lomas")
 		return
 	if c.has("ciudad"):
 		var f: Array = CIUDADES[c.ciudad].map(func(t: String):
@@ -455,6 +468,8 @@ func armar(p: Dictionary) -> void:
 			var c := Vector2i(x if abajo else ANCHO - 1 - x, ALTO - 2 + atras if abajo else 1 - atras)
 			var f := agregar(l[i].tipo, bando, lugares[i] if lugares else c, l[i].hombres)
 			f.nombre = l[i].get("nombre", "")
+			f.mira = l[i].get("mira", f.mira)
+			f.pos = l[i].get("pos", f.pos)
 			if bando == 1:
 				f.huye = p.get("huye", HUYE)
 				f.moral = p.get("moral", 1)

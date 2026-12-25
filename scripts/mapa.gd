@@ -3,6 +3,7 @@ extends Node2D
 ## Las cuentas están en campania.gd; el dibujo de fondo sale de herramientas/dibujar_mapa.py.
 
 const Campania := preload("res://scripts/campania.gd")
+const Paginas := preload("res://scripts/paginas.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -1414,7 +1415,7 @@ func _novedad() -> void:
 
 
 func _ayuda(volver: Callable) -> void:
-	ui.cartel("La campaña", AYUDA, [["Volver", volver]], 1300)
+	ui.cartel("La campaña", AYUDA, [["Con imágenes", Paginas.mostrar.bind(ui, _ayuda.bind(volver))], ["Volver", volver]], 1300)
 
 
 func _pausar() -> void:
