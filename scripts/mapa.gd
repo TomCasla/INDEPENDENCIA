@@ -1,6 +1,6 @@
 extends Node2D
 ## El mapa de la campaña: se mira, se elige adónde ir y se maneja la tropa.
-## Las cuentas están en campania.gd; el dibujo de fondo sale de herramientas/dibujar_mapa.py.
+## Las cuentas están en campania.gd y la maqueta en 3D, en maqueta.gd. Acá, un punto (Vector2) son píxeles de imagenes/mapa.jpg.
 
 const Campania := preload("res://scripts/campania.gd")
 const Paginas := preload("res://scripts/paginas.gd")
@@ -11,18 +11,10 @@ const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
-const Figuras := preload("res://scripts/figuras.gd")
+const Maqueta := preload("res://scripts/maqueta.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
-
-## Los mismos números que en dibujar_mapa.py: oeste, norte, este, sur, y píxeles por grado.
-const OESTE := -84.0
-const NORTE := -9.0
-const PPG := 68.0
-const DETALLE_OESTE := -69.5
-const DETALLE_NORTE := -20.6
-const PPG_DETALLE := 190.0
 
 const REGIONES := {
 	2: {nombre = "Alto Perú", en = Vector2(-65.3, -16.6)}, 3: {nombre = "Perú", en = Vector2(-76.0, -16.4)},
@@ -50,12 +42,12 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival, 3 en territorio realista y 6 por una caravana. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
 [b]Tu general:[/b] ganar da un punto de experiencia por cada hombre del rival, y más por una ciudad. Con eso aprendés habilidades en «Tu general».
 [b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
-[b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad, y cobrás 600 pesos para la tropa. Si se vence, no ascendés y el siguiente viene sin esos 600, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, defender una ciudad y conquistarla, sean cuantos sean.
+[b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad, y cobrás 600 pesos para la tropa. Si se vence, no ascendés y el siguiente viene sin esos 600, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, y defender o conquistar una ciudad, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
-[b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad realista (bandera roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas.
+[b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas.
 [b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
-[b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. Si querés ir por más, liberá Tupiza, Tarija y Potosí.
-[b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
+[b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. Si querés ir por más, liberá Tupiza, Tarija y Potosí: en el camino hay pueblos realistas.
+[b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. Con el mouse sobre un lugar ves sus datos. La línea roja es el frente. Si el mapa anda lento, en Opciones se le puede bajar el detalle. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
 
 var ui: Interfaz
 var son: Sonidos
@@ -65,8 +57,7 @@ var viajando := false
 var velocidad := 1.0  # la usan las pruebas
 var dibujo: Control
 var aviso: Label
-var _todo: Sprite2D
-var _detalle: Sprite2D
+var maqueta: Maqueta
 var _regiones: Image
 var _rutas: Array[PackedVector2Array] = []
 var _marca := Vector2.ZERO
@@ -80,9 +71,8 @@ var _estado := {}
 var _panel: PanelContainer
 var _tropa: HBoxContainer
 var _vuelo: Tween
-var _jinete: MeshInstance3D
-var _vista: SubViewport
-var _al_oeste := false  # hacia dónde mira el jinete
+var _info: PanelContainer  # los datos del lugar bajo el mouse
+var _info_de := ""
 
 
 func _ready() -> void:
@@ -90,14 +80,6 @@ func _ready() -> void:
 		Campania.nueva("normal")
 	Campania.dado.randomize()
 	RenderingServer.set_default_clear_color(Color("1c1712"))
-	_todo = Sprite2D.new()
-	_todo.texture = preload("res://imagenes/mapa.jpg")
-	_todo.centered = false
-	add_child(_todo)
-	_detalle = Sprite2D.new()
-	_detalle.texture = preload("res://imagenes/mapa-norte.webp")
-	_detalle.centered = false
-	add_child(_detalle)
 	_regiones = preload("res://imagenes/regiones.png").get_image()
 	var capa := CanvasLayer.new()
 	add_child(capa)
@@ -117,8 +99,12 @@ func _ready() -> void:
 		Opciones.aplicar(k, son, get_window())
 	for c: Dictionary in Campania.CAMINOS:
 		_rutas.append(_curva(c))
-	_armar_jinete()
+	maqueta = Maqueta.new()
+	add_child(maqueta)
+	maqueta.armar(_rutas)
+	maqueta.detallar(Opciones.valores.detalle)
 	_armar_paneles()
+	_armar_info()
 	_marca = _lugar(Campania.e.lugar)
 	if Campania.e.expedicion or Campania.asalto_hoy():
 		# Se vuelve de una pelea, o se cargó una partida en plena expedición
@@ -131,18 +117,15 @@ func _ready() -> void:
 		_marca = _lugar(Campania.viaje.hasta)
 	_encuadrar(false)
 	actualizar()
+	_camara()
 	_novedad()
 
 
 # --- Dónde está cada cosa ---
 
-## De longitud y latitud a píxeles de la imagen (proyección de Mercator).
+## De longitud y latitud a píxeles del mapa.
 static func punto(g: Vector2) -> Vector2:
-	return Vector2(g.x - OESTE, _merc(NORTE) - _merc(g.y)) * PPG
-
-
-static func _merc(lat: float) -> float:
-	return rad_to_deg(asinh(tan(deg_to_rad(lat))))
+	return Maqueta.punto(g)
 
 
 static func _lugar(k: String) -> Vector2:
@@ -155,11 +138,11 @@ static func _donde(k: String) -> Vector2:
 
 
 func a_pantalla(p: Vector2) -> Vector2:
-	return (p - centro) * zoom + _medio()
+	return maqueta.a_pantalla(p)
 
 
 func a_mapa(p: Vector2) -> Vector2:
-	return (p - _medio()) / zoom + centro
+	return maqueta.a_mapa(p)
 
 
 ## El centro de lo que se ve del mapa, sin contar el panel de la derecha.
@@ -184,25 +167,30 @@ static func _curva(c: Dictionary) -> PackedVector2Array:
 
 ## Un punto de la ruta, con t de 0 a 1.
 static func sobre(r: PackedVector2Array, t: float) -> Vector2:
-	var total := 0.0
-	for i in r.size() - 1:
-		total += r[i].distance_to(r[i + 1])
-	var falta := clampf(t, 0, 1) * total
-	for i in r.size() - 1:
-		var d := r[i].distance_to(r[i + 1])
-		if falta <= d:
-			return r[i].lerp(r[i + 1], falta / maxf(d, .0001))
-		falta -= d
-	return r[-1]
+	return Maqueta.sobre(r, t)
 
 
 # --- Cámara ---
 
+## entero: todo el mapa. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
 func _encuadrar(entero: bool) -> void:
-	var a := punto(Vector2(-79.5, -10.5)) if entero else punto(Vector2(-67.7, _norte()))
-	var b := punto(Vector2(-60.5, -37.5)) if entero else punto(Vector2(-63.3, -27.7))
-	var v := get_viewport_rect().size - Vector2(ANCHO_PANEL, 0)
-	var z := minf(v.x / (b.x - a.x), v.y / (b.y - a.y))
+	var a := punto(Vector2(-79.5, -10.5))
+	var b := punto(Vector2(-60.5, -37.5))
+	var margen := Vector2.ZERO
+	if not entero:
+		a = _lugar(Campania.e.lugar)
+		b = a
+		var l := Campania.caminos_de(Campania.e.lugar).map(func(s): return s[1])
+		if Campania.e.expedicion.has("objetivo"):
+			l.append(Campania.e.expedicion.objetivo)
+		for k: String in l:
+			a = a.min(_lugar(k))
+			b = b.max(_lugar(k))
+		margen = Vector2(320, 330)  # para los nombres y los paneles
+	var v := get_viewport_rect().size - Vector2(ANCHO_PANEL, 0) - margen
+	var z := minf(v.x / maxf(1, b.x - a.x), v.y / maxf(1, b.y - a.y))
+	if not entero:
+		z = clampf(z, 1.9, 4.2)
 	if _vuelo:
 		_vuelo.kill()
 	if centro == Vector2.ZERO:
@@ -214,32 +202,35 @@ func _encuadrar(entero: bool) -> void:
 	_vuelo.tween_property(self, "centro", (a + b) / 2, .7)
 
 
-## Hasta dónde se ve hacia el norte: con jefe, las ciudades realistas; si Tupiza ya es patriota, también Potosí.
-func _norte() -> float:
-	if Campania.propia("tupiza") or Campania.e.expedicion.get("objetivo") == "potosi":
-		return -18.5
-	return -20.5 if Campania.e.grado else -22.7
-
-
 func _acercar(k: float, en: Vector2) -> void:
 	if _vuelo:
 		_vuelo.kill()
 	var antes := a_mapa(en)
-	zoom = clampf(zoom * k, .42, 5.0)
+	zoom = clampf(zoom * k, .36, 9.0)
+	_camara()
 	centro += antes - a_mapa(en)
+
+
+func _camara() -> void:
+	centro = centro.clamp(Vector2.ZERO, Vector2(2040, 2270))
+	maqueta.mirar(centro, zoom, _medio(), get_viewport_rect().size)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	var anda: bool = viajando and not ui.hay_cartel()
-	Figuras.posar(_jinete, "marcha" if anda else "quieto", _t * (1.7 if anda else .15))
-	var tam := _todo.texture.get_size()
-	centro = centro.clamp(Vector2.ZERO, tam)
-	_todo.scale = Vector2.ONE * zoom
-	_todo.position = a_pantalla(Vector2.ZERO)
-	_detalle.scale = Vector2.ONE * zoom * PPG / PPG_DETALLE
-	_detalle.position = a_pantalla(punto(Vector2(DETALLE_OESTE, DETALLE_NORTE)))
+	if anda and not _arrastra and not (_vuelo and _vuelo.is_running()) and zoom > Maqueta.LEJOS:
+		# La cámara acompaña a la tropa si se va del medio
+		var d := _marca - centro
+		var suelta := get_viewport_rect().size.y * .16 / zoom
+		if d.length() > suelta:
+			centro += d.normalized() * (d.length() - suelta) * minf(1, delta * 3)
+	_camara()
+	var l: Dictionary = Campania.LUGARES[Campania.e.lugar]
+	maqueta.mover(_marca, viajando, l.lado, Maqueta.radio(Campania.e.lugar), delta)
 	_mirar()
+	maqueta.marcar_caminos("" if viajando else Campania.e.lugar, _encima)
+	_mostrar_info()
 	dibujo.queue_redraw()
 
 
@@ -249,9 +240,9 @@ func _mirar() -> void:
 	if viajando or ui.hay_cartel() or get_viewport().gui_get_hovered_control() != null:
 		return
 	var m := _mouse
-	var cerca := 34.0
+	var cerca := 1.0
 	for k: String in Campania.LUGARES:
-		var d := a_pantalla(_lugar(k)).distance_to(m)
+		var d := a_pantalla(_lugar(k)).distance_to(m) / maxf(30, Maqueta.radio(k) * zoom * 1.25)
 		if d < cerca:
 			cerca = d
 			_encima = k
@@ -301,7 +292,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if _corrio >= 8:
 			if _vuelo:
 				_vuelo.kill()
-			centro -= ev.relative / zoom
+			centro -= ev.relative / zoom / Vector2(1, sin(maqueta.inclinacion()))
 
 
 func _clic() -> void:
@@ -336,27 +327,29 @@ func _ver_todo() -> void:
 
 func _dibujar() -> void:
 	var lejos := zoom < 1.2
-	var k := clampf(zoom / 2.4, .45, 1.35)
 	_dibujar_lejanas(lejos)
-	for i in _rutas.size():
-		_dibujar_ruta(i, k)
 	for p: Dictionary in Campania.e.partidas:
 		if not lejos and not (viajando and Campania.viaje.get("camino", -1) == p.camino):
-			_dibujar_partida(p, k)
-	var vecinos := {}
-	for s: Array in Campania.caminos_de(Campania.e.lugar):
-		vecinos[s[1]] = true
+			_dibujar_partida(p)
+	if not lejos and not viajando:
+		_dibujar_dias()
 	for q: String in Campania.LUGARES:
 		if lejos:
-			# De lejos no entran los dibujos: un punto para cada uno
+			# De lejos no entran las maquetas: un punto para cada uno
 			var c := a_pantalla(_lugar(q))
-			dibujo.draw_circle(c, 5 if Campania.LUGARES[q].ciudad else 3.5, Color("2a1c12"))
-			dibujo.draw_circle(c, 3.5 if Campania.LUGARES[q].ciudad else 2.2, Color("fff0c4") if Campania.propia(q) else Color("e0523f"))
+			var grande: bool = Campania.LUGARES[q].ciudad
+			if Campania.LUGARES[q].has("aldea") and zoom < .8:
+				continue
+			dibujo.draw_circle(c, 5 if grande else 3.5, Color("2a1c12"))
+			dibujo.draw_circle(c, 3.5 if grande else 2.2, Color("fff0c4") if Campania.propia(q) else Color("e0523f"))
 		else:
-			_dibujar_lugar(q, k, vecinos.has(q) and not viajando)
+			_dibujar_lugar(q)
 	if lejos:
-		_texto(a_pantalla(punto(Vector2(-61.0, -24.6))), "Norte", 34, Color("ffe680"), Interfaz.TITULOS)
-	_dibujar_marca(k)
+		# De lejos el jinete no se ve: un anillo marca dónde está la tropa
+		var t := a_pantalla(_marca)
+		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("22160e"), 6, true)
+		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("ffe680"), 3, true)
+		_texto(a_pantalla(punto(Vector2(-57.7, -24.6))), "Campaña del Norte", 32, Color("ffe680"), Interfaz.TITULOS)
 	for id: int in REGIONES:
 		var r: Dictionary = REGIONES[id]
 		var c := Color("f4e3bd") if id == _region else Color("e6d3ab", .92)
@@ -384,175 +377,106 @@ func _dibujar_lejanas(lejos: bool) -> void:
 			_texto(p + Vector2(0, 17), n, 16 if lejos else 19, Color("cdbd9b", .85), Interfaz.TEXTO)
 
 
-func _dibujar_ruta(i: int, k: float) -> void:
-	var r := PackedVector2Array()
-	for p in _rutas[i]:
-		r.append(a_pantalla(p))
-	var c: Dictionary = Campania.CAMINOS[i]
-	var aca: bool = c.a == Campania.e.lugar or c.b == Campania.e.lugar
-	dibujo.draw_polyline(r, Color("2b1a0f", .75), 8 * k, true)
-	dibujo.draw_polyline(r, Color("f3dfa8") if aca else Color("cfa972"), 4 * k, true)
-	if aca and not viajando:
-		var otro: String = c.b if c.a == Campania.e.lugar else c.a
-		if otro == _encima:
-			dibujo.draw_polyline(r, Color("fff3c4"), 6 * k, true)
-		var p := a_pantalla(sobre(_rutas[i], .5))
-		if zoom > 1.2 and Campania.partida_en(i).is_empty():
-			_texto(p + Vector2(34 * k, 0), _dias(c.dias), 19, Color("fff0c4"), Interfaz.NEGRITA)
+## Cuántos días lleva cada camino que sale de acá.
+func _dibujar_dias() -> void:
+	for s: Array in Campania.caminos_de(Campania.e.lugar):
+		if Campania.partida_en(s[0]).is_empty():
+			_texto(a_pantalla(sobre(_rutas[s[0]], .5)) + Vector2(12, 0), _dias(Campania.CAMINOS[s[0]].dias), 18, Color("fff0c4"), Interfaz.NEGRITA, 1)
 
 
 static func _dias(n: int) -> String:
 	return "1 día" if n == 1 else "%d días" % n
 
 
-func _dibujar_partida(d: Dictionary, k: float) -> void:
-	var c: Dictionary = Campania.CAMINOS[d.camino]
-	var p := a_pantalla(sobre(_rutas[d.camino], .52 if c.a == Campania.e.lugar else .48))
-	var r := 17 * maxf(k, .7)
+## La marca de los sables, arriba de las figuras de la partida.
+func _dibujar_partida(d: Dictionary) -> void:
+	var r := clampf(zoom * 4.4, 10, 17)
+	var p := maqueta.a_pantalla(sobre(_rutas[d.camino], .5), 1.35) - Vector2(0, r)
 	dibujo.draw_circle(p + Vector2(1, 2), r + 2, Color(0, 0, 0, .35))
 	dibujo.draw_circle(p, r + 1.5, Color("f0d9a0"))
 	dibujo.draw_circle(p, r, Color("6d4a2c") if d.clase == "bandidos" else Interfaz.ROJO)
 	dibujo.draw_texture_rect(Interfaz.ICONOS.choque, Rect2(p - Vector2.ONE * r * .72, Vector2.ONE * r * 1.44), false)
-	if not viajando and not ui.hay_cartel() and _mouse.distance_to(p) < r + 4:
+	if not viajando and not ui.hay_cartel() and Rect2(p - Vector2(r, r) * 1.3, Vector2(r * 2.6, r * 2.6 + 10 * zoom)).has_point(_mouse) and _encima == "":
 		_texto(p + Vector2(0, -r - 14), Campania.rumor(d), 20, Color("ffe9b8"), Interfaz.NEGRITA)
 
 
-func _dibujar_lugar(q: String, k: float, vecino: bool) -> void:
+## El nombre y lo más importante. La maqueta del pueblo la pone maqueta.gd.
+func _dibujar_lugar(q: String) -> void:
 	var l: Dictionary = Campania.LUGARES[q]
-	var p := a_pantalla(_lugar(q))
 	var aca: bool = q == Campania.e.lugar and not viajando
-	var radio := (25.0 if l.ciudad else 18.0) * k
-	if aca or vecino:
-		var late := 1 + .07 * sin(_t * 3.5) if vecino else 1.0
-		var col := Color("ffe680") if aca else (Color("fff6d8") if q == _encima else Color("fff0c4", .65))
-		dibujo.draw_set_transform(p + Vector2(0, 3 * k), 0, Vector2(1, .62) * late)
-		dibujo.draw_circle(Vector2.ZERO, radio * 1.35, Color(col, .22))
-		dibujo.draw_arc(Vector2.ZERO, radio * 1.35, 0, TAU, 40, col, 2.5, true)
-		dibujo.draw_set_transform(Vector2.ZERO)
-	if l.ciudad:
-		_casa(p + Vector2(-17, 1) * k, 13 * k, 8 * k)
-		_casa(p + Vector2(15, 0) * k, 14 * k, 8 * k)
-		_iglesia(p + Vector2(0, 3) * k, k)
-		_casa(p + Vector2(-11, 11) * k, 14 * k, 8 * k)
-		_casa(p + Vector2(12, 11) * k, 13 * k, 7 * k)
-	else:
-		_casa(p + Vector2(-8, 0) * k, 13 * k, 8 * k)
-		_casa(p + Vector2(8, 1) * k, 12 * k, 7 * k)
-		_casa(p + Vector2(0, 8) * k, 14 * k, 8 * k)
-	var tam := int((27 if l.ciudad else 21) * clampf(k, .62, 1.1))
-	var lado := p + Vector2((34 if l.ciudad else 24) * k * l.lado, -2 * k)
+	var tam := int((27.0 if l.ciudad else (19.0 if l.has("aldea") else 21.0)) * clampf(.62 + zoom * .11, .7, 1.12))
+	var lado := a_pantalla(_lugar(q)) + Vector2((Maqueta.radio(q) * zoom * 1.12 + 6) * l.lado, -2)
 	var mia := Campania.propia(q)
 	_texto(lado, l.nombre, tam, Color("ffe680") if aca else (Color("fff4d6") if mia else Color("ffb3a1")), Interfaz.TITULOS, l.lado)
 	var general := Campania.general_en(q)
-	var sitio := Campania.sitio_en(q)
-	if sitio:
-		_cerco(p, k)
+	if Campania.sitio_en(q):
 		_texto(lado + Vector2(0, tam * .9), "Sitiada: %s" % _dias(Campania.faltan()), int(tam * .75), Interfaz.NARANJA, Interfaz.NEGRITA, l.lado)
 	elif general:
 		_texto(lado + Vector2(0, tam * .9), general, int(tam * .7), Color("a9d3f2"), Interfaz.NEGRITA, l.lado)
-	elif not mia:
+	elif not mia and l.ciudad:
 		_texto(lado + Vector2(0, tam * .9), "Realista", int(tam * .7), Interfaz.COLORADO, Interfaz.NEGRITA, l.lado)
-	if not mia:
-		_bandera(p + Vector2(4, -14) * k, k)
 
 
-## La bandera del rey sobre una ciudad: blanca, con la cruz roja de Borgoña.
-func _bandera(p: Vector2, k: float) -> void:
-	dibujo.draw_line(p, p + Vector2(0, -26) * k, Color("2a190e"), 2.5 * k)
-	var b := Rect2(p + Vector2(0, -26) * k, Vector2(20, 13) * k)
-	dibujo.draw_rect(b.grow(1), Color("2a190e"))
-	dibujo.draw_rect(b, Color("f6efdc"))
-	dibujo.draw_line(b.position, b.end, Color("b0241f"), 2.6 * k)
-	dibujo.draw_line(b.position + Vector2(b.size.x, 0), b.position + Vector2(0, b.size.y), Color("b0241f"), 2.6 * k)
+func _armar_info() -> void:
+	_info = ui._panel()
+	_info.visible = false
+	var r := ui._rico(310)
+	r.add_theme_font_size_override("normal_font_size", 18)
+	r.add_theme_font_size_override("bold_font_size", 18)
+	_info.add_child(r)
+	ui.raiz.add_child(_info)
 
 
-## Las carpas de los sitiadores alrededor de la ciudad.
-func _cerco(p: Vector2, k: float) -> void:
-	dibujo.draw_set_transform(p + Vector2(0, 3 * k), 0, Vector2(1, .62))
-	dibujo.draw_arc(Vector2.ZERO, 44 * k, 0, TAU, 40, Color(Interfaz.COLORADO, .6 + .3 * sin(_t * 3)), 3, true)
-	dibujo.draw_set_transform(Vector2.ZERO)
-	for i in 7:
-		var q := p + Vector2(cos(i * TAU / 7 + .3) * 44, sin(i * TAU / 7 + .3) * 27 + 5) * k
-		dibujo.draw_colored_polygon(PackedVector2Array([q + Vector2(-6, 0) * k, q + Vector2(0, -10) * k, q + Vector2(6, 0) * k]), Color("f0e4c8"))
-		dibujo.draw_colored_polygon(PackedVector2Array([q + Vector2(-2, 0) * k, q + Vector2(0, -7) * k, q + Vector2(2, 0) * k]), Interfaz.ROJO)
+## Al pasar el mouse por un lugar: quién lo tiene, cuántos lo defienden, voluntarios y días de viaje.
+func _mostrar_info() -> void:
+	_info.visible = _encima != "" and not _arrastra
+	if not _info.visible:
+		_info_de = ""
+		return
+	if _info_de != _encima:
+		_info_de = _encima
+		(_info.get_child(0) as RichTextLabel).text = _datos(_encima)
+		_info.reset_size()
+	var p := a_pantalla(_lugar(_encima))
+	var aire := Maqueta.radio(_encima) * zoom
+	var v := get_viewport_rect().size
+	var x := p.x - _info.size.x / 2
+	var y := p.y + aire + 14
+	if y + _info.size.y > v.y - 20:
+		y = p.y - aire * 1.5 - 24 - _info.size.y
+	_info.position = Vector2(clampf(x, 20, v.x - ANCHO_PANEL - _info.size.x), maxf(20, y))
 
 
-## Una casita: p es el medio de la base, w el ancho y h la pared.
-func _casa(p: Vector2, w: float, h: float) -> void:
-	var b := Rect2(p.x - w / 2, p.y - h, w, h)
-	dibujo.draw_rect(Rect2(b.position + Vector2(w * .12, h * .3), b.size), Color(0, 0, 0, .3))
-	dibujo.draw_rect(b, Color("f0e4c8"))
-	dibujo.draw_rect(Rect2(b.position.x + w * .6, b.position.y, w * .4, h), Color("cdb994"))
-	dibujo.draw_rect(Rect2(p.x - w * .28, p.y - h * .62, w * .17, h * .62), Color("4a2f1c"))
-	dibujo.draw_colored_polygon(PackedVector2Array([b.position + Vector2(-w * .1, 0), b.position + Vector2(w * .14, -h * .62), b.position + Vector2(w * .86, -h * .62), b.position + Vector2(w * 1.1, 0)]), Color("b4552f"))
-	dibujo.draw_line(b.position + Vector2(-w * .1, 0), b.position + Vector2(w * 1.1, 0), Color("6b2d18"), 1.0)
+func _datos(q: String) -> String:
+	var l: Dictionary = Campania.LUGARES[q]
+	var c: Dictionary = Campania.e.ciudades[q]
+	var mia := Campania.propia(q)
+	var t := "[b]%s[/b]   ·   %s %s" % [l.nombre, "Ciudad" if l.ciudad else "Pueblo", Interfaz._pintar("patriota", Color("a9d3f2")) if mia else Interfaz._pintar("realista", Interfaz.COLORADO)]
+	if mia:
+		var z: Array = ZONAS[Campania.zona(q)]
+		t += "\n%s   ·   %d vecinos armados" % [Interfaz._pintar(z[0], z[1]), c.guarnicion]
+		if c.barricada or c.canon:
+			t += "\nDefensas: %s" % " y ".join(([_cuantas(c.barricada, "barricada")] if c.barricada else []) + (["un cañón"] if c.canon else []))
+		t += "\n%s" % (_cuantas(Campania.e.voluntarios[q], "voluntario") if Campania.e.voluntarios[q] else "Sin voluntarios por ahora")
+	else:
+		var i := Campania.informe(q)
+		t += "\nGuarnición: [b]%s[/b] hombres\nTomarlo paga %d pesos" % [str(i[0]) if i[0] == i[1] else "%d a %d" % i, Campania.premio(q)]
+	var general := Campania.general_en(q)
+	if general:
+		t += "\nAcá está [b]%s[/b]" % general
+	if Campania.sitio_en(q):
+		t += "\n" + Interfaz._pintar("Sitiada por unos %d realistas" % _redondo(Campania.e.sitio.hombres), Interfaz.NARANJA)
+	if q == Campania.e.lugar:
+		return t + "\n" + Interfaz._pintar("Estás acá", Interfaz.DORADO)
+	for s: Array in Campania.caminos_de(Campania.e.lugar):
+		if s[1] == q:
+			return t + "\n" + Interfaz._pintar("A %s: clic para %s" % [_dias(Campania.CAMINOS[s[0]].dias), "viajar" if mia else "marchar"], Interfaz.DORADO)
+	var d := Campania.distancias(Campania.e.lugar)
+	return t + "\n" + Interfaz._pintar("A %s de viaje, de a un tramo por vez" % _dias(d[q]) if d.has(q) else "Hay que abrirse paso entre los realistas", Interfaz.APAGADO)
 
 
-func _iglesia(p: Vector2, k: float) -> void:
-	_casa(p + Vector2(4, 0) * k, 18 * k, 13 * k)
-	var t := Rect2(p.x - 10 * k, p.y - 26 * k, 9 * k, 26 * k)
-	dibujo.draw_rect(t, Color("f7edd6"))
-	dibujo.draw_rect(Rect2(t.position.x + 6 * k, t.position.y, 3 * k, t.size.y), Color("cdb994"))
-	dibujo.draw_rect(Rect2(t.position + Vector2(2.6, 4) * k, Vector2(3, 5) * k), Color("4a2f1c"))
-	var a := t.position + Vector2(4.5 * k, 0)
-	dibujo.draw_colored_polygon(PackedVector2Array([a + Vector2(-5.5, 0) * k, a + Vector2(0, -8) * k, a + Vector2(5.5, 0) * k]), Color("b4552f"))
-	dibujo.draw_line(a + Vector2(0, -8) * k, a + Vector2(0, -14) * k, Color("3a2415"), 1.5)
-	dibujo.draw_line(a + Vector2(-2, -12) * k, a + Vector2(2, -12) * k, Color("3a2415"), 1.5)
-
-
-## El jinete es el mismo modelo de la batalla, visto de costado y dibujado sobre el mapa.
-func _armar_jinete() -> void:
-	_vista = SubViewport.new()
-	_vista.size = Vector2i(256, 256)
-	_vista.transparent_bg = true
-	_vista.own_world_3d = true
-	_vista.msaa_3d = Viewport.MSAA_4X
-	add_child(_vista)
-	_jinete = MeshInstance3D.new()
-	Figuras.vestir(_jinete, "C", 0, 1)
-	_vista.add_child(_jinete)
-	var cam := Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 2.0
-	_vista.add_child(cam)
-	cam.look_at_from_position(Vector3(-3, 1.9, 1.1), Vector3(0, .86, 0))
-	var luz := DirectionalLight3D.new()
-	luz.light_energy = 1.3
-	_vista.add_child(luz)
-	luz.look_at_from_position(Vector3(-2, 3, 1.5), Vector3.ZERO)
-	var a := Environment.new()
-	a.background_mode = Environment.BG_COLOR
-	a.background_color = Color(0, 0, 0, 0)
-	a.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	a.ambient_light_color = Color("fff0d8")
-	a.ambient_light_energy = .7
-	cam.environment = a
-
-
-## La tropa del jugador: su jinete, con una bandera chica celeste, blanca y celeste.
-func _dibujar_marca(k: float) -> void:
-	k = maxf(k, .6)
-	var l: Dictionary = Campania.LUGARES[Campania.e.lugar]
-	var p := a_pantalla(_marca) + (Vector2(-36 * l.lado, 14) * k if not viajando else Vector2.ZERO)
-	var hacia := -1.0 if _al_oeste else 1.0
-	dibujo.draw_set_transform(p, 0, Vector2(1, .4))
-	dibujo.draw_circle(Vector2.ZERO, 17 * k, Color(0, 0, 0, .35))
-	dibujo.draw_set_transform(p, 0, Vector2(hacia, 1) * k)
-	var asta := Vector2(-6, -18)
-	dibujo.draw_line(asta, asta + Vector2(0, -38), Color("2a190e"), 3)
-	dibujo.draw_line(asta, asta + Vector2(0, -38), Color("a87442"), 1.5)
-	for f in 3:
-		var arriba := PackedVector2Array()
-		var abajo := PackedVector2Array()
-		for i in 7:
-			var x := i / 6.0
-			var onda := sin(_t * 5 - x * 5) * 1.8 * x
-			arriba.append(asta + Vector2(-x * 20, -37 + f * 4.5 + onda))
-			abajo.append(asta + Vector2(-x * 20, -32.5 + f * 4.5 + onda))
-		abajo.reverse()
-		dibujo.draw_colored_polygon(arriba + abajo, Color("7db4dc") if f != 1 else Color("fbf8ee"))
-	dibujo.draw_texture_rect(_vista.get_texture(), Rect2(-34, -61, 68, 68), false)
-	dibujo.draw_set_transform(Vector2.ZERO)
+static func _cuantas(n: int, que: String) -> String:
+	return "%d %s%s" % [n, que, "" if n == 1 else "s"]
 
 
 # --- Paneles ---
@@ -661,6 +585,8 @@ func actualizar() -> void:
 		q.tooltip_text = "Tu unidad" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre
 		_tropa.add_child(q)
 	_armar_lugar()
+	_info_de = ""
+	maqueta.actualizar("" if viajando else e.lugar)
 
 
 func _armar_lugar() -> void:
@@ -960,7 +886,7 @@ func _confirmar(camino: int) -> void:
 	if p:
 		t += "En ese camino andan [b]%s[/b]: te los vas a cruzar." % Campania.rumor(p).to_lower()
 	else:
-		t += "%s: hay %d %% de probabilidad de que pase algo." % [ZONAS[z][0], roundi(Campania.EVENTO[z] * 100)]
+		t += "%s: hay %d %% de probabilidad de que pase algo." % [ZONAS[z][0], roundi(Campania.chance_en(camino) * 100)]
 	if Campania.cansancio():
 		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: si hay pelea, empieza con la moral baja.", Interfaz.NARANJA)
 	ui.cartel(("Socorrer %s" if sitio else "Viajar a %s") % d.nombre, t + "[/center]", [["Salir", _viajar.bind(camino)], ["Quedarse", func(): pass]], 620)
@@ -989,8 +915,6 @@ func _marchar(de: float, a: float) -> void:
 
 
 func _mover_marca(p: Vector2) -> void:
-	if absf(p.x - _marca.x) > .02:
-		_al_oeste = p.x < _marca.x
 	_marca = p
 
 
@@ -1084,8 +1008,7 @@ func _terminar_viaje(se_van: int, vuelve := false) -> void:
 	viajando = false
 	_marca = _lugar(Campania.e.lugar)
 	actualizar()
-	if vuelve:
-		_encuadrar(false)
+	_encuadrar(false)
 	var t := ("Volviste a %s" if vuelve else "Llegaste a %s") % Campania.LUGARES[Campania.e.lugar].nombre
 	if se_van:
 		t += ". Desertaron %d hombres: la tropa está agotada" % se_van
@@ -1101,9 +1024,9 @@ func _confirmar_conquista(camino: int) -> void:
 	var c: Dictionary = Campania.CAMINOS[camino]
 	var l: String = c.b if c.a == Campania.e.lugar else c.a
 	var i := Campania.informe(l)
-	var t := "[center]Son [b]%s[/b] de marcha por territorio realista, con %d %% de probabilidad de que pase algo en el camino.\n\nLos espías calculan entre [b]%d y %d[/b] hombres de guarnición. Vos llevás [b]%d[/b]. Tomarla paga [b]%d pesos[/b], además del botín." % [_dias(c.dias), roundi(Campania.EVENTO.frontera * 100), i[0], i[1], Campania.en_pie(), Campania.premio(l)]
+	var t := "[center]Son [b]%s[/b] de marcha por territorio realista, con %d %% de probabilidad de que pase algo en el camino.\n\nLos espías calculan entre [b]%d y %d[/b] hombres de guarnición. Vos llevás [b]%d[/b]. Tomarla paga [b]%d pesos[/b], además del botín." % [_dias(c.dias), roundi(Campania.chance_en(camino, "frontera") * 100), i[0], i[1], Campania.en_pie(), Campania.premio(l)]
 	if Campania.e.contrato:
-		t += " " + Interfaz._pintar("Cuenta para tu contrato.", Interfaz.VERDE)
+		t += " " + Interfaz._pintar("Cuenta para tu contrato." if not Campania.LUGARES[l].has("aldea") else "Cuenta para tu contrato si tiene %d hombres o más." % Campania.GRANDE, Interfaz.VERDE)
 	t += "\n\n" + Interfaz._pintar("Las calles, las azoteas y las barricadas ayudan al que defiende. Conviene llevar cañones y ser más que ellos.", Interfaz.APAGADO)
 	if Campania.cansancio():
 		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: empieza con la moral baja.", Interfaz.NARANJA)
@@ -1494,6 +1417,8 @@ func _ver_opciones(volver: Callable) -> void:
 func _opcion(k: String, v: Variant) -> void:
 	Opciones.cambiar(k, v)
 	Opciones.aplicar(k, son, get_window())
+	if k == "detalle":
+		maqueta.detallar(v)
 
 
 func _al_menu() -> void:

@@ -907,7 +907,7 @@ func cuerpo_opciones(op: Dictionary, cambiar: Callable) -> Control:
 		if x[0] == "efectos":
 			s.drag_ended.connect(func(_c: bool): sonar.emit("fusiles"))
 		h.add_child(s)
-	for x in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["completa", "Pantalla completa"]]:
+	for x in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["completa", "Pantalla completa"], ["detalle", "Mapa de campaña con todo el detalle"]]:
 		var b := CheckButton.new()
 		b.text = x[1]
 		b.focus_mode = Control.FOCUS_NONE

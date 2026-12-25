@@ -32,21 +32,64 @@ const LUGARES := {
 		texto = "Un valle templado de viñas y montoneros. Sus paisanos pelean por la patria desde el primer día."},
 	"potosi": {nombre = "Potosí", guarnicion = 260, tablero = "capital", realista = true, capital = true, lado = -1, ciudad = true, lon = -65.75, lat = -19.58, voluntarios = 60,
 		texto = "La Villa Imperial, al pie del Cerro Rico. Con su plata el rey paga la guerra."},
+	# Aldeas: pueblos chicos sobre los caminos. Los que quedaban muy juntos están algo corridos, para que se lean.
+	# sigue: de qué lugar dependen, para saber su bando en una partida de antes de que existieran.
+	"purmamarca": {nombre = "Purmamarca", guarnicion = 40, tablero = "quebrada", aldea = true, sigue = "jujuy", lado = -1, ciudad = false, lon = -65.60, lat = -23.84, voluntarios = 8,
+		texto = "Casas de adobe y una capilla vieja al pie de un cerro de siete colores."},
+	"camposanto": {nombre = "Campo Santo", guarnicion = 40, tablero = "monte", aldea = true, sigue = "salta", lado = 1, ciudad = false, lon = -65.02, lat = -24.66, voluntarios = 8,
+		texto = "Cañaverales junto al fuerte de Cobos, en el camino de las carretas."},
+	"sancarlos": {nombre = "San Carlos", guarnicion = 40, tablero = "valle", aldea = true, sigue = "salta", lado = -1, ciudad = false, lon = -65.94, lat = -25.89, voluntarios = 8,
+		texto = "Un pueblo de los valles Calchaquíes donde muchos vecinos tiraban para el rey. Por acá se baja a Tucumán sin pasar por el camino real."},
+	"rosario": {nombre = "Rosario de la Frontera", guarnicion = 40, tablero = "valle", aldea = true, sigue = "metan", lado = 1, ciudad = false, lon = -64.97, lat = -25.86, voluntarios = 8,
+		texto = "Creció junto a un viejo fuerte de la frontera con el Chaco. Tiene baños de agua caliente."},
+	"trancas": {nombre = "Trancas", guarnicion = 40, tablero = "valle", aldea = true, sigue = "tucuman", lado = -1, ciudad = false, lon = -65.24, lat = -26.27, voluntarios = 8,
+		texto = "Posta y villa de estancieros, la última parada antes de Tucumán."},
+	"yavi": {nombre = "Yavi", guarnicion = 60, tablero = "quebrada", realista = true, aldea = true, sigue = "tupiza", lado = -1, ciudad = false, lon = -65.46, lat = -22.40, voluntarios = 8,
+		texto = "El pueblo del marqués de Yavi, que se pasó a los patriotas, en plena Puna. Quien lo tiene vigila la entrada a la Quebrada."},
+	"suipacha": {nombre = "Suipacha", guarnicion = 50, tablero = "quebrada", realista = true, aldea = true, sigue = "tupiza", lado = 1, ciudad = false, lon = -65.54, lat = -21.90, voluntarios = 8,
+		texto = "Acá, junto al río, el Ejército del Norte ganó su primera batalla, en noviembre de 1810."},
+	"cotagaita": {nombre = "Cotagaita", guarnicion = 90, tablero = "quebrada", realista = true, aldea = true, sigue = "potosi", lado = -1, ciudad = false, lon = -65.66, lat = -20.82, voluntarios = 8,
+		texto = "Los realistas la fortificaron en 1810 y frenaron ahí a los patriotas. Es la llave del camino a Potosí."},
+	"vitichi": {nombre = "Vitichi", guarnicion = 60, tablero = "quebrada", realista = true, aldea = true, sigue = "potosi", lado = 1, ciudad = false, lon = -65.49, lat = -20.22, voluntarios = 8,
+		texto = "Un pueblo de arrieros y huertas, donde descansan las tropas que van y vienen de Potosí."},
+	"sanlorenzo": {nombre = "San Lorenzo", guarnicion = 60, tablero = "valle", realista = true, aldea = true, sigue = "tarija", lado = -1, ciudad = false, lon = -64.98, lat = -21.24, voluntarios = 12,
+		texto = "El pago del Moto Méndez, que junta montoneros en el valle aunque los realistas ocupen el pueblo."},
+	"concepcion": {nombre = "Concepción", guarnicion = 50, tablero = "valle", realista = true, aldea = true, sigue = "tarija", lado = 1, ciudad = false, lon = -64.36, lat = -21.72, voluntarios = 8,
+		texto = "Viñas y molinos en un valle templado, al sur de Tarija."},
+	"padcaya": {nombre = "Padcaya", guarnicion = 60, tablero = "monte", realista = true, aldea = true, sigue = "tarija", lado = -1, ciudad = false, lon = -64.72, lat = -22.02, voluntarios = 8,
+		texto = "Donde el camino de Orán sale del monte y empieza a subir hacia Tarija."},
 }
 ## De dónde a dónde, días, terreno de las peleas y por dónde pasa (longitud y latitud).
+## parte: qué parte es de un camino largo cortado por una aldea; reparte la chance de que pase algo.
+## Las partidas guardadas usan el número de cada camino: los nuevos van al final.
 const CAMINOS := [
 	{a = "humahuaca", b = "tilcara", dias = 1, terreno = "quebrada", por = [Vector2(-65.34, -23.34), Vector2(-65.36, -23.46)]},
-	{a = "tilcara", b = "jujuy", dias = 2, terreno = "quebrada", por = [Vector2(-65.40, -23.72), Vector2(-65.47, -23.86), Vector2(-65.44, -24.02), Vector2(-65.37, -24.13)]},
+	{a = "purmamarca", b = "jujuy", dias = 1, parte = .5, terreno = "quebrada", por = [Vector2(-65.47, -23.93), Vector2(-65.43, -24.04), Vector2(-65.36, -24.13)]},
 	{a = "jujuy", b = "salta", dias = 2, terreno = "lomas", por = [Vector2(-65.29, -24.34), Vector2(-65.37, -24.47), Vector2(-65.35, -24.63)]},
 	{a = "jujuy", b = "ledesma", dias = 2, terreno = "monte", por = [Vector2(-65.14, -24.27), Vector2(-64.98, -24.22), Vector2(-64.86, -24.04)]},
 	{a = "ledesma", b = "oran", dias = 3, terreno = "monte", por = [Vector2(-64.66, -23.70), Vector2(-64.52, -23.52), Vector2(-64.40, -23.32)]},
 	{a = "humahuaca", b = "oran", dias = 4, terreno = "quebrada", por = [Vector2(-65.17, -23.16), Vector2(-65.00, -23.22), Vector2(-64.82, -23.10), Vector2(-64.60, -23.17)]},
-	{a = "salta", b = "metan", dias = 3, terreno = "lomas", por = [Vector2(-65.22, -24.80), Vector2(-65.05, -24.94), Vector2(-65.03, -25.18), Vector2(-64.93, -25.34)]},
-	{a = "metan", b = "tucuman", dias = 3, terreno = "llano", por = [Vector2(-64.94, -25.80), Vector2(-65.02, -26.15), Vector2(-65.12, -26.48)]},
-	{a = "humahuaca", b = "tupiza", dias = 4, terreno = "quebrada", por = [Vector2(-65.42, -22.90), Vector2(-65.58, -22.45), Vector2(-65.60, -22.05), Vector2(-65.68, -21.72)]},
-	{a = "oran", b = "tarija", dias = 4, terreno = "monte", por = [Vector2(-64.36, -22.75), Vector2(-64.48, -22.35), Vector2(-64.66, -21.95)]},
-	{a = "tupiza", b = "tarija", dias = 3, terreno = "quebrada", por = [Vector2(-65.40, -21.38), Vector2(-65.05, -21.52)]},
-	{a = "tupiza", b = "potosi", dias = 5, terreno = "quebrada", por = [Vector2(-65.76, -20.95), Vector2(-65.62, -20.45), Vector2(-65.73, -19.98)]},
+	{a = "camposanto", b = "metan", dias = 2, parte = .67, terreno = "lomas", por = [Vector2(-64.99, -24.86), Vector2(-65.02, -25.14), Vector2(-64.93, -25.32)]},
+	{a = "metan", b = "rosario", dias = 1, parte = .33, terreno = "llano", por = [Vector2(-64.94, -25.68)]},
+	{a = "humahuaca", b = "yavi", dias = 2, parte = .5, terreno = "quebrada", por = [Vector2(-65.36, -23.00), Vector2(-65.45, -22.80), Vector2(-65.55, -22.60)]},
+	{a = "oran", b = "padcaya", dias = 3, parte = .75, terreno = "monte", por = [Vector2(-64.36, -22.80), Vector2(-64.48, -22.45), Vector2(-64.60, -22.20)]},
+	{a = "tupiza", b = "sanlorenzo", dias = 2, parte = .67, terreno = "quebrada", por = [Vector2(-65.45, -21.34), Vector2(-65.20, -21.38)]},
+	{a = "tupiza", b = "cotagaita", dias = 2, parte = .4, terreno = "quebrada", por = [Vector2(-65.78, -21.15)]},
+	{a = "tilcara", b = "purmamarca", dias = 1, parte = .5, terreno = "quebrada", por = [Vector2(-65.42, -23.72)]},
+	{a = "salta", b = "camposanto", dias = 1, parte = .33, terreno = "lomas", por = [Vector2(-65.24, -24.79), Vector2(-65.12, -24.71)]},
+	{a = "jujuy", b = "camposanto", dias = 2, terreno = "monte", por = [Vector2(-65.18, -24.33), Vector2(-65.12, -24.50)]},
+	{a = "salta", b = "sancarlos", dias = 3, terreno = "quebrada", por = [Vector2(-65.50, -25.05), Vector2(-65.63, -25.35), Vector2(-65.78, -25.66)]},
+	{a = "sancarlos", b = "tucuman", dias = 4, terreno = "lomas", por = [Vector2(-65.90, -26.20), Vector2(-65.76, -26.55), Vector2(-65.55, -26.84), Vector2(-65.36, -26.90)]},
+	{a = "rosario", b = "trancas", dias = 1, parte = .33, terreno = "llano", por = [Vector2(-65.05, -26.02), Vector2(-65.14, -26.18)]},
+	{a = "trancas", b = "tucuman", dias = 1, parte = .33, terreno = "llano", por = [Vector2(-65.18, -26.52)]},
+	{a = "yavi", b = "suipacha", dias = 1, parte = .25, terreno = "quebrada", por = [Vector2(-65.44, -22.20), Vector2(-65.54, -22.05)]},
+	{a = "suipacha", b = "tupiza", dias = 1, parte = .25, terreno = "quebrada", por = [Vector2(-65.62, -21.72), Vector2(-65.64, -21.56)]},
+	{a = "padcaya", b = "tarija", dias = 1, parte = .25, terreno = "lomas", por = [Vector2(-64.76, -21.80), Vector2(-64.70, -21.65)]},
+	{a = "sanlorenzo", b = "tarija", dias = 1, parte = .33, terreno = "lomas", por = [Vector2(-64.86, -21.36)]},
+	{a = "concepcion", b = "tarija", dias = 1, terreno = "lomas", por = [Vector2(-64.54, -21.60)]},
+	{a = "concepcion", b = "padcaya", dias = 1, terreno = "monte", por = [Vector2(-64.46, -21.88), Vector2(-64.60, -21.94)]},
+	{a = "cotagaita", b = "vitichi", dias = 1, parte = .2, terreno = "quebrada", por = [Vector2(-65.52, -20.55)]},
+	{a = "vitichi", b = "potosi", dias = 2, parte = .4, terreno = "quebrada", por = [Vector2(-65.56, -20.00), Vector2(-65.70, -19.80)]},
 ]
 const INICIO := "jujuy"
 const PLATA := 20
@@ -135,6 +178,9 @@ const CRECE := {0: 2, 1: 5}  # hombres por día que recupera una guarnición, pa
 const RECIEN_TOMADA := 60
 const PREMIO_CIUDAD := 500
 const PREMIO_CAPITAL := 1000
+const PREMIO_ALDEA := 150
+const CODICIA := .3  # qué tanto tienta a los sitiadores una aldea, por floja que esté
+const CERCANA := 8  # hasta a cuántos días de la frontera es zona cercana
 ## En qué se puede gastar para defender una ciudad propia.
 const DEFENSAS := {
 	"barricada": {nombre = "Barricadas", costo = 60, tope = Reglas.BARRICADAS_MAX},
@@ -263,7 +309,9 @@ static func _fundar(d: Dictionary) -> void:
 		if not d.voluntarios.has(k):
 			d.voluntarios[k] = LUGARES[k].voluntarios
 		if not d.ciudades.has(k):
-			d.ciudades[k] = {bando = int(LUGARES[k].has("realista")), guarnicion = LUGARES[k].guarnicion, barricada = 1 if LUGARES[k].has("realista") else 0, canon = 0, viveres = 0}
+			# Una aldea que no existía cuando se guardó es del bando que tenga el lugar del que depende
+			var de: String = LUGARES[k].get("sigue", "")
+			d.ciudades[k] = {bando = int(d.ciudades[de].bando if d.ciudades.has(de) else LUGARES[k].has("realista")), guarnicion = LUGARES[k].guarnicion, barricada = 1 if LUGARES[k].has("realista") else 0, canon = 0, viveres = 0}
 
 
 # --- Cuentas ---
@@ -346,6 +394,11 @@ static func zona_de(camino: int) -> String:
 	var a := zona(CAMINOS[camino].a)
 	var b := zona(CAMINOS[camino].b)
 	return a if EVENTO[a] >= EVENTO[b] else b
+
+
+## La chance de que pase algo en un camino. La de un camino largo se reparte entre sus partes.
+static func chance_en(camino: int, zona := "") -> float:
+	return 1 - pow(1 - EVENTO[zona if zona else zona_de(camino)], CAMINOS[camino].get("parte", 1.0))
 
 
 static func cuantos(p: Dictionary) -> int:
@@ -536,7 +589,7 @@ static func salir(camino: int) -> void:
 		viaje.evento = {clase = p.clase, k = p.k, hombres = cuantos(p), conocida = true}
 		return
 	var zona := zona_de(camino)
-	if dado.randf() >= EVENTO[zona]:
+	if dado.randf() >= chance_en(camino):
 		return
 	var bolsa := {}
 	for k: String in PESOS:
@@ -735,27 +788,38 @@ static func _es_frente(l: String) -> bool:
 	return LUGARES[l].has("capital") or not frentes(l).is_empty()
 
 
-## Tramos hasta los realistas más cercanos.
+## Días de viaje de un lugar a todos los que se llega sin pisar tierra realista.
+static func distancias(l: String) -> Dictionary:
+	var r := {l: 0}
+	var faltan_ := [l]
+	while faltan_:
+		faltan_.sort_custom(func(a, b): return r[a] < r[b])
+		var c: String = faltan_.pop_front()
+		for s: Array in salidas(c):
+			var n: int = r[c] + CAMINOS[s[0]].dias
+			if not r.has(s[1]) or n < r[s[1]]:
+				r[s[1]] = n
+				if not s[1] in faltan_:
+					faltan_.append(s[1])
+	return r
+
+
+## Días hasta la frontera: 0 si está pegado a los realistas o es de ellos.
 static func lejania(l: String) -> int:
+	var n := 99
 	if not propia(l):
 		return 0
-	var vistos := {l: 1}
-	var cola := [l]
-	while cola:
-		var c: String = cola.pop_front()
-		if _es_frente(c):
-			return vistos[c]
-		for s: Array in salidas(c):
-			if not vistos.has(s[1]):
-				vistos[s[1]] = vistos[c] + 1
-				cola.append(s[1])
-	return 99
+	var d := distancias(l)
+	for k: String in d:
+		if d[k] < n and _es_frente(k):
+			n = d[k]
+	return n
 
 
 ## frontera, cercana o retaguardia, según qué tan cerca están los realistas. Cambia cuando cambia de manos una ciudad.
 static func zona(l: String) -> String:
 	var n := lejania(l)
-	return "frontera" if n <= 1 else ("cercana" if n <= 4 else "retaguardia")
+	return "frontera" if n == 0 else ("cercana" if n <= CERCANA else "retaguardia")
 
 
 static func terreno_realista(l: String) -> String:
@@ -802,7 +866,7 @@ static func general_en(l: String) -> String:
 
 
 static func premio(l: String) -> int:
-	return PREMIO_CAPITAL if LUGARES[l].has("capital") else PREMIO_CIUDAD
+	return PREMIO_CAPITAL if LUGARES[l].has("capital") else (PREMIO_ALDEA if LUGARES[l].has("aldea") else PREMIO_CIUDAD)
 
 
 ## El sitio de ese lugar, o vacío.
@@ -850,9 +914,9 @@ static func _guerra() -> void:
 		_empezar_sitio()
 
 
-## Los lugares que empezaron patriotas y ahora son realistas.
+## Los lugares que empezaron patriotas y ahora son realistas, sin contar las aldeas.
 static func ocupados() -> Array:
-	return LUGARES.keys().filter(func(k: String): return not propia(k) and not LUGARES[k].has("realista"))
+	return LUGARES.keys().filter(func(k: String): return not propia(k) and not LUGARES[k].has("realista") and not LUGARES[k].has("aldea"))
 
 
 ## Elige a quién sitiar: un lugar patriota pegado a los realistas donde los superen, más probable cuanto más flojo.
@@ -864,6 +928,8 @@ static func _empezar_sitio() -> void:
 	for k: String in LUGARES:
 		if propia(k) and _es_frente(k):
 			var ventaja := n / float(maxi(1, defensores(k) + (en_pie() if adentro(k) else 0))) - 1
+			if LUGARES[k].has("aldea"):
+				ventaja = minf(ventaja, CODICIA)
 			if ventaja > 0:
 				bolsa[k] = ventaja
 				total += ventaja
@@ -1016,7 +1082,7 @@ static func salir_conquista(camino: int) -> void:
 	var l: String = c.b if c.a == e.lugar else c.a
 	e.expedicion = {zona = "conquista", dias = 0, avisado = true, camino = camino, objetivo = l, sitiando = 0, intimada = false, espias = false, error = dado.randf_range(-1, 1), llego = false}
 	viaje = {desde = e.lugar, hasta = e.lugar, dias = c.dias, terreno = c.terreno, evento = {}}
-	if dado.randf() < EVENTO.frontera:
+	if dado.randf() < chance_en(camino, "frontera"):
 		viaje.evento = _sortear_evento({"patrulla": 2.0, "emboscada": 1.5, "caravana": 1.0, "mal_tiempo": 1.5, "voluntarios": 1.0, "ejercito": .7})
 
 
@@ -1108,7 +1174,7 @@ static func intimar() -> bool:
 	e.plata += premio(l)
 	e.victorias += 1
 	var t := "La guarnición entrega las armas y sale con sus banderas. [b]%s es patriota[/b] y no perdiste a nadie.\n\nLa junta te da [b]%d pesos[/b]." % [LUGARES[l].nombre, premio(l)]
-	if e.contrato:
+	if e.contrato and (not LUGARES[l].has("aldea") or e.ciudades[l].guarnicion >= GRANDE):
 		t += "\n\n" + _sumar_victoria()
 	_tomar(l)
 	viaje = {desde = l, hasta = l, dias = 0, evento = {}}
@@ -1118,7 +1184,7 @@ static func intimar() -> bool:
 
 
 static func asaltar() -> void:
-	viaje.evento = {clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion}
+	viaje.evento = {clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion, aldea = LUGARES[e.expedicion.objetivo].has("aldea")}
 
 
 # --- Pelear ---
@@ -1493,9 +1559,10 @@ static func quedan() -> int:
 	return e.contrato.vence - e.dia
 
 
-## Si ganarle a este rival suma para el contrato: las batallas grandes, y siempre los socorros, las defensas y las conquistas.
+## Si ganarle a este rival suma para el contrato: las batallas grandes, y siempre los socorros, las defensas y las
+## conquistas, salvo las de aldeas con poca guarnición.
 static func cuenta(ev: Dictionary) -> bool:
-	return not e.contrato.is_empty() and (ev.get("hombres", 0) >= GRANDE or ev.clase in ["sitio", "defensa", "asalto"])
+	return not e.contrato.is_empty() and (ev.get("hombres", 0) >= GRANDE or ev.clase in ["sitio", "defensa"] or (ev.clase == "asalto" and not ev.get("aldea", false)))
 
 
 ## Anota una victoria del contrato y, si era la última, da el premio y el ascenso. Devuelve qué decir.
