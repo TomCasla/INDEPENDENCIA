@@ -77,6 +77,7 @@ func casilla(p: Vector2i) -> void:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-unir.sav"
 	Campania.nueva("normal")

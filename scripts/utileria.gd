@@ -252,8 +252,12 @@ static func sombrero() -> ArrayMesh:
 ## Papel doblado con su lacre.
 static func carta() -> ArrayMesh:
 	return Figuras.pedir("carta", func(p: Figuras.Pieza):
-		p.caja(.13, .09, .012, Color("efe4c6"), Vector3.ZERO)
-		p.palo(Vector3(0, 0, .005), Vector3(0, 0, .012), .018, .018, Color("a3231c"), 10))
+		p.caja(.15, .105, .008, Color("c4ae7a"), Vector3.ZERO)
+		p.caja(.15, .05, .004, Color("d6c290"), Vector3(0, .027, .006), Vector3(.05, 0, 0))
+		p.caja(.15, .002, .003, Color("8a7345"), Vector3(0, .001, .008))
+		for i in 3:
+			p.caja(.075 - i * .014, .0025, .002, Color("4a3524"), Vector3(-.025 - i * .006, -.017 - i * .011, .005))
+		p.bola(.013, Color("9c1c16"), Vector3(0, .003, .008), Vector3(1, 1, .45), 12))
 
 
 static func carpa() -> ArrayMesh:

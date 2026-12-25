@@ -74,6 +74,7 @@ func tarjeta(k: String) -> void:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-gen.sav"
 	Campania.nueva("normal")

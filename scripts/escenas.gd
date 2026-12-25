@@ -125,18 +125,19 @@ func tomada(x: Dictionary) -> void:
 	c.vecinos(24, -7.5, -3.5)
 	var z := -6.4
 	var mastil := c.cosa(_palo(), 0, z)
-	mastil.scale = Vector3(1.6, 3.4, 1.6)
+	mastil.scale = Vector3(1.6, 2.65, 1.6)
 	var tela := Utileria.tela(0, 1.35)
 	c.campo.add_child(tela)
+	c._telas.append(tela)
 	var suelo := c.piso(0, z)
 	tela.position = suelo + Vector3(.03, .55, 0)
-	c.create_tween().tween_property(tela, "position:y", suelo.y + 2.86, 3.6 / Cinematica.prisa).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	c.create_tween().tween_property(tela, "position:y", suelo.y + 1.98, 3.6 / Cinematica.prisa).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	for i in 10:
 		var g := c.poner("I" if i % 2 else "F", 0, -1.35 + i * .3, z + .75, 180, "firme", 0, 2)
 		g.fase = 0.0
 	c.poner("J", 0, -.32, z + .1, 60, "venia", 4, 2)
 	c.papelitos(Vector3(0, 3, z + 1))
-	c.mirar(5.6, Vector3(.55, .5, -4.05), Vector3(0, .85, z), Vector3(.95, .75, -2.9), Vector3(0, 2.0, z), 46)
+	c.mirar(5.6, Vector3(.55, .5, -4.05), Vector3(0, .85, z), Vector3(1.0, .8, -2.7), Vector3(.2, 1.72, z), 46)
 	await c.esperar(1.7)
 	c.cinta("%s es patriota" % x.lugar, x.fecha)
 	await c.esperar(4.2)
@@ -349,7 +350,7 @@ func campo(x: Dictionary) -> void:
 	c.bandera(0, -2.0, -1.2, 2.0, .95)
 	for i in 4:  # de a dos: el que ayuda y el herido
 		var z := -1.0 - i * .75
-		var de := 2.6 + i * .5 + (i % 2) * .5
+		var de := 1.45 + i * .42
 		for k in 2:
 			var g := c.poner("D", 1 if i == 2 and k else 0, de + k * .2, z, -90, "herido" if k else "ayuda", 0, 1)
 			c.caminar(g, de + k * .2 - 5, z + .3, .2, "herido" if k else "ayuda", "quieto")
@@ -431,7 +432,7 @@ func cierre(x: Dictionary) -> void:
 	var yo := c.poner("K", 0, -.36, -.9, 0, "quieto", 4, 2)
 	var jefe := c.poner("K", 0, .42, -1.0, 0, "quieto", persona(x.jefe), 2)
 	c.sonar("tambores", -3)
-	c.contar("%s, %s. Formados en la plaza, los dos ejércitos del norte" % [x.lugar, x.fecha])
+	c.contar("Tu tropa y la de %s, formadas en la plaza de %s" % [x.jefe, x.lugar])
 	c.mirar(4.2, Vector3(1.5, 2.3, 3.6), Vector3(0, .6, -3), Vector3(.5, 1.0, 2.0), Vector3(0, .65, -1.6), 44)
 	await c.fundir(false)
 	await c.esperar(3.7)
@@ -477,5 +478,5 @@ func cierre(x: Dictionary) -> void:
 	c.contar("")
 	c.mirar(5.6, Vector3(.4, 1.0, 6.4), Vector3(0, .6, 0), Vector3(.7, 3.0, 8.0), Vector3(0, 1.0, -2), 42)
 	await c.esperar(1.0)
-	c.cinta("Rumbo a los Andes", "Termina el capítulo 1, La Campaña del Norte")
+	c.cinta("A los Andes", "Termina el capítulo 1, La Campaña del Norte")
 	await c.esperar(4.6)

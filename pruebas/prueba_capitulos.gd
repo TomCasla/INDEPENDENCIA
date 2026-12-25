@@ -47,6 +47,7 @@ func dice(t: String) -> bool:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	Campania.ARCHIVO = "user://prueba-capitulos.sav"
 	for n in 4: DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(n)))
 	cuentas()

@@ -44,6 +44,7 @@ func ver(bien: bool, que: String) -> void:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(dir)
 	Campania.ARCHIVO = "user://prueba-tropa.sav"

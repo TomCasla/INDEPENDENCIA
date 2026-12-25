@@ -25,6 +25,7 @@ const TAM := .5  # lo que mide un hombre, igual que en la batalla
 const PASO_VEL := 1.08  # pasos completos por segundo en el desfile
 const ANDA := .38  # y lo que avanzan
 const PASA := .2  # lo que tardan en cambiar de pose
+const VIENTO := deg_to_rad(28.0)  # todas las banderas flamean para el mismo lado
 const LARGO := 26  # de la plaza
 const BORDE := 86.0  # las franjas negras de arriba y abajo
 ## Ciclos por segundo de cada pose, o lo que dura si es de una sola vez.
@@ -62,6 +63,7 @@ var _dice: Label
 var _sigue: Label
 var _respuestas: VBoxContainer
 var _cara: Retrato
+var _telas: Array[Node3D] = []  # las que mueve el viento
 var _volando: Array[Dictionary] = []  # los sombreros que tiraron al aire
 
 
@@ -86,9 +88,8 @@ func _empezar(x: Dictionary) -> void:
 	_titulo.text = x.get("titulo", "")
 	get_viewport().disable_3d = true
 	son.callar(true)
-	# Que se vea el título antes de armar todo
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Que se llegue a leer el título antes de armar todo
+	await esperar(.8)
 	mundo = SubViewport.new()
 	mundo.own_world_3d = true
 	mundo.msaa_3d = get_viewport().msaa_3d
@@ -129,9 +130,6 @@ func lugar(terreno: String, hora: String, plaza: bool, clima := "sol") -> void:
 	Escenario.clima = clima
 	esc = Escenario.new()
 	campo.add_child(esc)
-	for m: MeshInstance3D in esc.find_children("*", "MeshInstance3D", true, false):  # la reja del tablero
-		if m.material_override and m.material_override == esc._materiales.get("reja"):
-			m.visible = false
 	for l: DirectionalLight3D in esc.find_children("*", "DirectionalLight3D", true, false):
 		l.light_energy *= .84  # el blanco de las paredes, de cerca, encandila
 	fx = Efectos.new()
@@ -193,6 +191,7 @@ func bandera(bando: int, x: float, z: float, alto := 1.7, ancho := .8, giro := 0
 	campo.add_child(b)
 	b.position = piso(x, z)
 	b.rotation.y = giro
+	_telas.append(b.get_meta("tela"))
 	return b
 
 
@@ -202,6 +201,8 @@ func bandera(bando: int, x: float, z: float, alto := 1.7, ancho := .8, giro := 0
 func poner(tipo: String, bando: int, x: float, z: float, mira := 0.0, pose := "quieto", pelaje := 0, cat := 1, tam := 1.0) -> Dictionary:
 	var m := MeshInstance3D.new()
 	Figuras.vestir(m, tipo, bando, pelaje, cat)
+	if tipo in ["J", "K"]:
+		m.set_meta("propio", .26)  # la misma cara en todas las escenas
 	m.scale = Vector3.ONE * TAM * tam * azar.randf_range(.97, 1.03)
 	campo.add_child(m)
 	var g := {m = m, tipo = tipo, bando = bando, pelaje = pelaje, cat = cat, pose = pose, antes = pose, llega = 1.0, fase = azar.randf(), va = Vector2.ZERO, desde = 0.0, x = x, z = z, vel = 1.0}
@@ -269,7 +270,7 @@ func formar(ejercito: Array) -> float:
 	yo.yo = true
 	z = .95
 	var abandera: Dictionary = suma.call("D", 0.0, z, "porta_anda", 0, 2)
-	llevar(abandera, Utileria.bandera(0, 3.0, 1.5))
+	llevar(abandera, Utileria.bandera(0, 2.7, 1.25))
 	for x: float in [-.32, .32]:
 		suma.call("T", x, z + .05, "desfila", 0, 2)
 	z += .55
@@ -302,8 +303,9 @@ func formar(ejercito: Array) -> float:
 func llevar(g: Dictionary, que: Node3D) -> void:
 	g.m.add_child(que)
 	que.position = Vector3(-.04, .36, .18)
-	que.rotation = Vector3(.05, -PI / 2, 0)
+	_telas.append(que.get_meta("tela"))
 	if g.pose == "inclina":  # el asta va casi acostada y la tela cuelga
+		_telas.erase(que.get_meta("tela"))
 		var y := Vector3(.1, .12, .25).normalized()
 		var x := (Vector3.DOWN - y * Vector3.DOWN.dot(y)).normalized()
 		que.transform = Transform3D(Basis(x, y, x.cross(y)), Vector3(-.12, .56, .02) - y * .3)
@@ -343,6 +345,9 @@ func _process(delta: float) -> void:
 		else:
 			k = fposmod(_t * VEL.get(g.pose, 1.0) * g.vel + g.fase, 1)
 		Figuras.posar(g.m, g.pose, k, g.llega)
+	for t in _telas:
+		if is_instance_valid(t) and t.is_inside_tree():  # el asta va con quien la lleva; la tela, con el viento
+			t.global_basis = Basis(Vector3.UP, VIENTO).scaled(Vector3.ONE * t.global_basis.y.length())
 	for v in _volando:
 		if v.m.position.y > v.piso or v.vel.y > 0:
 			v.vel.y -= 2.6 * delta
@@ -646,6 +651,7 @@ func sobre_el_hombro(quien: Dictionary, otro: Dictionary, lado := 1.0, cerca := 
 	var b := cara_de(otro)
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 	var p := Vector3(-d.z, 0, d.x) * lado
+	a.y -= .1 if quien.tipo in ["K", "C"] else .02  # más arriba en el cuadro, que abajo va el cartel
 	mirar(12, a + d * cerca + p * .42 + Vector3(0, .05, 0), a - Vector3(0, .13, 0) + d * .08, a + d * (cerca - .13) + p * .36 + Vector3(0, .04, 0), Vector3.INF, 36)
 
 

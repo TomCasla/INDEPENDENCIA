@@ -40,10 +40,10 @@ const GENERALES := {
 const REALISTAS := {
 	"Olañeta": {huye = "¡Este camino lo conozco desde antes que usted naciera! ¡Ya nos vamos a ver!", entrega = {
 		dice = ["Veinte años llevo comerciando por estos caminos. Nunca pensé que en uno iba a dejar la espada."],
-		respuestas = [["Guárdela. Peleó bien.", "No me haga favores, capitán. Los favores se pagan, y yo no pienso pagarle."], ["Los caminos ya no son del rey.", "Eso está por verse. Al rey le queda mucho camino."], ["Llévenlo, y que nadie lo toque.", "Al menos sabe mandar. Es más de lo que esperaba."]],
+		respuestas = [["Guárdela. Peleó bien.", "No me haga favores, señor. Los favores se pagan, y yo no pienso pagarle."], ["Los caminos ya no son del rey.", "Eso está por verse. Al rey le queda mucho camino."], ["Llévenlo, y que nadie lo toque.", "Al menos sabe mandar. Es más de lo que esperaba."]],
 		cierra = "Canjéeme pronto. Tengo asuntos pendientes en Tupiza."}},
 	"La Serna": {huye = "¡Retirada en orden! ¡No les demos el gusto de vernos correr!", entrega = {
-		dice = ["Peleé contra Napoleón, señor. No esperaba terminar así en una quebrada."],
+		dice = ["Peleé contra Napoleón, señor. No esperaba terminar así entre estos cerros."],
 		respuestas = [["Napoleón no peleaba por su casa.", "No. Los que peleábamos por la nuestra éramos nosotros. Ahora lo entiendo un poco mejor."], ["Su tropa se portó con honor.", "Se lo voy a decir. Les va a importar más viniendo de usted que de mí."], ["Queda prisionero hasta el canje.", "Conozco la costumbre. Le pido un médico para los míos."]],
 		cierra = "Tome mi espada. Cuídela, que pienso venir a buscarla."}},
 	"Valdés": {huye = "¡Hoy fue de ustedes! ¡Mañana marchamos el doble!", entrega = {

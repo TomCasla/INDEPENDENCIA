@@ -624,6 +624,8 @@ func _suelo() -> void:
 		var c: Color = paisaje.get(k, Color(.30, .25, .19))
 		m.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
 	m.set_shader_parameter("seco", paisaje.seco)
+	if Reglas.ESCENA:
+		m.set_shader_parameter("cuadricula", 0.0)
 	m.set_shader_parameter("meandro", MEANDRO if _cauces else 0.0)
 	var s := MeshInstance3D.new()
 	s.mesh = malla

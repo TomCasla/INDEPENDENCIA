@@ -90,8 +90,10 @@ class Cartel extends Control:
 			var c := Vector2(410 + s * 335, 80)
 			for r: Array in [[13.0, oro], [7.0, oscuro]]:
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r[0]), c + Vector2(r[0], 0), c + Vector2(0, r[0]), c + Vector2(-r[0], 0)]), r[1])
-		draw_string_outline(Interfaz.TITULOS, Vector2(30, 112), texto, HORIZONTAL_ALIGNMENT_CENTER, 760, 96, 12, Color(0, 0, 0, .5))
-		draw_string(Interfaz.TITULOS, Vector2(30, 112), texto, HORIZONTAL_ALIGNMENT_CENTER, 760, 96, Color.WHITE if gano else Color("d8ccb4"))
+		var tam := mini(96, int(96 * 610 / Interfaz.TITULOS.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x))
+		var y_texto := 80 + tam / 3.0
+		draw_string_outline(Interfaz.TITULOS, Vector2(30, y_texto), texto, HORIZONTAL_ALIGNMENT_CENTER, 760, tam, 12, Color(0, 0, 0, .5))
+		draw_string(Interfaz.TITULOS, Vector2(30, y_texto), texto, HORIZONTAL_ALIGNMENT_CENTER, 760, tam, Color.WHITE if gano else Color("d8ccb4"))
 		draw_string_outline(Interfaz.TEXTO, Vector2(30, 178), pie, HORIZONTAL_ALIGNMENT_CENTER, 760, 25, 9, Color("1a1412"))
 		draw_string(Interfaz.TEXTO, Vector2(30, 178), pie, HORIZONTAL_ALIGNMENT_CENTER, 760, 25, Color("f7e3b0"))
 

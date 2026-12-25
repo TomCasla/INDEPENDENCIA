@@ -73,6 +73,7 @@ func partida(lugar: String) -> Dictionary:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	var args := OS.get_cmdline_user_args()
 	dir = args[0]
 	var que := args[1] if args.size() > 1 else ""

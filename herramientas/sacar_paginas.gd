@@ -34,6 +34,7 @@ func partida(lugar: String) -> Dictionary:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	Campania.ARCHIVO = "user://paginas.sav"
 	DirAccess.make_dir_recursive_absolute("res://imagenes/ayuda")
 	Campania.nueva("normal")
