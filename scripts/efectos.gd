@@ -198,7 +198,7 @@ func preparar(en: Vector3, alguien: Node3D) -> void:
 	var antes := get_children()
 	for tam: float in [.26, .3, .4, .42, .45, .55, .6]:
 		_nube(tam)
-	nube(en, 2, POLVO, .26, .6)
+	nube(en, 2, polvo, .26, .6)
 	terrones(en, 2, .1)
 	chispas(en)
 	_marcar_pozo(en)
