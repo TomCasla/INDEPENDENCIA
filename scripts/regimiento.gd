@@ -11,7 +11,11 @@ const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
 const ANIM := {
 	"marcha": {vel = 2.1, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
 	"huida": {vel = 3.2, suelto = 1.0}, "festejo": {vel = 1.5, suelto = 1.0}, "recarga": {vel = 1.5, suelto = .6}, "dispara": {vel = .4, una_vez = true},
+	"encabrita": {vel = 1.0, una_vez = true}, "redobla": {vel = 1.05, suelto = 0},
 }
+## Formaciones: "" es la normal, de tres filas. La línea tira de una punta a la otra en TIRA_LINEA segundos.
+const FORMA := 1.1  # lo que tardan en cambiar
+const TIRA_LINEA := 1.1
 
 static var _apagado: StandardMaterial3D
 static var _llama: StandardMaterial3D
@@ -29,6 +33,12 @@ var _t := 0.0
 var _esparce := 0.0
 var _recarga := 0.0
 var _total := 0
+var formacion := ""
+var _formando := 0.0
+var _enfrente := 0.0  # en el cuadro, de qué lado viene el que ataca (ángulo propio)
+var _asta: MeshInstance3D
+var _viento := 0.0
+var _tambor: MeshInstance3D
 
 
 func armar(f: Reglas.Ficha) -> void:
@@ -47,10 +57,8 @@ func armar(f: Reglas.Ficha) -> void:
 				lugares.append(Vector2((i % 4 - 1.5) * .22, -.02 - (i / 4) * .24))
 			_bandera()
 		_:
-			var filas := 3
-			var por_fila := 5 if tipo == "I" else 4
-			for i in clampi(ceili(inicial / POR_FIGURA[tipo]), 3, filas * por_fila):
-				lugares.append(Vector2((i % por_fila - (por_fila - 1) / 2.0) * .18, .24 - (i / por_fila) * .24))
+			for l: Dictionary in _lugares("", clampi(ceili(inicial / POR_FIGURA[tipo]), 3, 15 if tipo == "I" else 12)):
+				lugares.append(l.p)
 	for i in lugares.size():
 		var m := MeshInstance3D.new()
 		m.mesh = _malla(i, "quieto", 0)
@@ -79,6 +87,99 @@ func armar(f: Reglas.Ficha) -> void:
 	apoyar()
 
 
+## Dónde va cada figura en una formación: p lugar, r hacia dónde mira, rodilla si se hinca.
+func _lugares(cual: String, n: int) -> Array[Dictionary]:
+	var r: Array[Dictionary] = []
+	for i in n:
+		match cual:
+			"linea":
+				var por := ceili(n / 2.0)
+				var en_fila := por if i < por else n - por
+				r.append({p = Vector2((i % por - (en_fila - 1) / 2.0) * .175, .13 if i < por else -.09), r = 0.0, rodilla = i < por})
+			"columna":
+				r.append({p = Vector2((i % 3 - 1) * .15, .34 - (i / 3) * .175), r = 0.0, rodilla = false})
+			"cuadro":
+				var cara := i % 4
+				var en_cara := (n - cara + 3) / 4
+				var giro := cara * PI / 2
+				r.append({p = Vector2((i / 4 - (en_cara - 1) / 2.0) * .17, .33).rotated(-giro), r = giro, rodilla = (i / 4) % 2 == 0})
+			_:
+				var por_fila := 5 if tipo == "I" else 4
+				r.append({p = Vector2((i % por_fila - (por_fila - 1) / 2.0) * .18, .24 - (i / por_fila) * .24), r = 0.0, rodilla = false})
+	return r
+
+
+## Cada soldado corre a su lugar de la formación nueva. También sirve para cerrar filas tras las bajas.
+func formar(cual: String) -> void:
+	formacion = cual
+	_anim = "quieto"
+	var libres := figuras.duplicate()
+	var orden := figuras.duplicate()
+	orden.clear()
+	_formando = FORMA + .3
+	for l in _lugares(cual, figuras.size()):
+		var va: MeshInstance3D = libres[0]
+		for m: MeshInstance3D in libres:
+			if Vector2(m.position.x, m.position.z).distance_squared_to(l.p) < Vector2(va.position.x, va.position.z).distance_squared_to(l.p):
+				va = m
+		libres.erase(va)
+		orden.append(va)
+		_correr(va, l)
+	figuras.assign(orden)
+	if cual == "cuadro":
+		if not _asta:
+			_asta = _bandera(Vector2.ZERO)
+		_asta.visible = true
+		_asta.scale = Vector3(1, .05, 1)
+		create_tween().tween_property(_asta, "scale", Vector3.ONE, .5).set_delay(FORMA * .7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	elif _asta:
+		_asta.visible = false
+	if cual == "columna":
+		if not _tambor:
+			_tambor = MeshInstance3D.new()
+			_tambor.scale = Vector3.ONE * ESCALA
+			_tambor.mesh = Figuras.soldado("T", bando, "quieto")
+			_tambor.set_meta("d", 0.0)
+			add_child(_tambor)
+		_tambor.position = Vector3(0, 0, -.42)
+		_tambor.visible = true
+		_correr(_tambor, {p = Vector2(-.34, .3), r = 0.0, rodilla = false})
+	elif _tambor:
+		_tambor.visible = false
+	await get_tree().create_timer(_formando, false).timeout
+
+
+func _correr(m: MeshInstance3D, l: Dictionary) -> void:
+	var de := Vector2(m.position.x, m.position.z)
+	m.set_meta("rodilla", l.rodilla)
+	m.set_meta("r", l.r)
+	m.set_meta("corre", true)
+	var tarda := clampf(.35 + de.distance_to(l.p) * 1.6, .4, FORMA)
+	var t := m.create_tween()
+	t.tween_interval(randf_range(0, .15))
+	if de.distance_to(l.p) > .05:
+		t.tween_property(m, "rotation:y", m.rotation.y + wrapf(atan2(l.p.x - de.x, l.p.y - de.y) - m.rotation.y, -PI, PI), .1)
+	t.parallel().tween_property(m, "position:x", l.p.x, tarda)
+	t.parallel().tween_property(m, "position:z", l.p.y, tarda)
+	t.tween_callback(func():
+		m.set_meta("corre", false)
+		m.create_tween().tween_property(m, "rotation:y", m.rotation.y + wrapf(l.r - m.rotation.y, -PI, PI), .15))
+
+
+## Lo que hace cada uno según la formación, cuando el regimiento hace "que".
+func _segun_formacion(m: MeshInstance3D, que: String) -> String:
+	if m.get_meta("corre", false):
+		return "carga"
+	var rodilla: bool = m.get_meta("rodilla", false)
+	if formacion == "cuadro" and que in ["quieto", "pelea"]:
+		if que == "pelea" and cos(m.get_meta("r") - _enfrente) > .6:
+			return "pelea"
+		return "clava" if rodilla else "firme"
+	if formacion == "linea" and rodilla:
+		return {"apunta": "rodilla", "dispara": "rodilla_tira"}.get(que, que)
+	return que
+
+
 func _malla(i: int, que: String, k: float) -> ArrayMesh:
 	match tipo:
 		"C": return Figuras.montado(bando, (i + bando * 2) % 4, "marcha" if que == "carga" else que, k)
@@ -96,7 +197,7 @@ func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
 	_fijos.append(m)
 
 
-func _bandera() -> void:
+func _bandera(en := Vector2(-.36, .28)) -> MeshInstance3D:
 	var p := Figuras.Pieza.new()
 	p.palo(Vector3.ZERO, Vector3(0, 1.05, 0), .012, .01, Figuras.MADERA, 5)
 	var franjas := [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")] if bando == 0 else [Color("f1ead6")]
@@ -107,8 +208,9 @@ func _bandera() -> void:
 		# Cruz de Borgoña
 		for s in [-1, 1]:
 			p.caja(.5, .035, .014, Color("b0241f"), Vector3(.23, .85, 0), Vector3(0, 0, s * .58))
-	_fijo(p.malla(), Vector2(-.36, .28), 1.0)
+	_fijo(p.malla(), en, 1.0)
 	_fijos[-1].material_override = Figuras.material()
+	return _fijos[-1]
 
 
 static func angulo(mira: int) -> float:
@@ -117,12 +219,16 @@ static func angulo(mira: int) -> float:
 
 
 func _process(delta: float) -> void:
-	if marchando:
+	if marchando or _formando > 0:
 		apoyar()
+	if _asta:
+		_viento += delta
+		_asta.rotation.y = .3 * sin(_viento * 2.1 + bando)
 	if tipo == "G" and _fijos:
 		_fijos[0].rotation.y = .18 * sin(Time.get_ticks_msec() * .0021 + bando)
-	if ANIM.has(_anim):
+	if ANIM.has(_anim) or _formando > 0:
 		_t += delta
+		_formando -= delta
 		_pintar()
 	if _recarga > 0:
 		_recarga -= delta
@@ -136,27 +242,39 @@ func _pintar() -> void:
 	for i in figuras.size():
 		var m := figuras[i]
 		var d: float = m.get_meta("d")
+		if formacion == "linea" and _anim == "dispara":
+			d = clampf(.5 - m.position.x, 0, 1)
+		elif formacion == "columna" and _anim == "marcha":
+			d = 0.0  # todos con el mismo pie
 		var que := _anim
 		var k := 0.0
 		if a.has("una_vez"):
 			k = (_t - d * _esparce) / a.vel
 			if k < 0:
 				que = "apunta"
-			elif tipo != "A" and not m.has_meta("tiro"):
+			elif not tipo in ["A", "C"] and not m.has_meta("tiro"):
 				m.set_meta("tiro", true)
-				_fogonazo(m, Vector3(-.02, .87, 1.0), .09)
+				_fogonazo(m, Vector3(-.02, .67 if formacion == "linea" and m.get_meta("rodilla", false) else .87, 1.0), .09)
 			k = clampf(k, 0, .999)
 		elif a:
 			k = fposmod(_t * a.vel + d * a.suelto, 1)
+		if formacion:
+			que = _segun_formacion(m, que)
+		if m.get_meta("corre", false):
+			que = "carga"
+			k = fposmod(_t * ANIM.carga.vel + d, 1)
 		var malla := _malla(i, que, k)
 		if m.mesh != malla:
 			m.mesh = malla
+	if _tambor and _tambor.visible:
+		var anda: bool = _anim in ["marcha", "carga"] or _tambor.get_meta("corre", false)
+		_tambor.mesh = Figuras.soldado("T", bando, "marcha" if anda else "redobla", fposmod(_t * ANIM.marcha.vel * (1.0 if anda else .5), 1))
 
 
 ## Cada figura pisa el terreno donde está parada.
 func apoyar() -> void:
 	var b := Basis(Vector3.UP, rotation.y)
-	for m in figuras + _fijos + [_flecha]:
+	for m in figuras + _fijos + [_flecha] + ([_tambor] if _tambor else []):
 		var g := position + b * Vector3(m.position.x, 0, m.position.z)
 		m.position.y = Escenario.piso(g.x, g.z) - position.y + (.045 if m == _flecha else 0.0)
 
@@ -184,8 +302,9 @@ func disparar() -> void:
 		if _anim == "apunta":
 			pose("quieto")
 		return
-	pose("dispara", .4)
-	await get_tree().create_timer(.9, false).timeout
+	var corrida := TIRA_LINEA if formacion == "linea" else .4
+	pose("dispara", corrida)
+	await get_tree().create_timer(corrida + .5, false).timeout
 	if _anim == "dispara":
 		pose("recarga")
 		_recarga = 2.6
@@ -212,6 +331,10 @@ func _fogonazo(de: Node3D, en: Vector3, radio: float) -> void:
 
 ## Gira hacia un punto exacto, también en diagonal.
 func encarar(p: Vector3, tiempo := .18) -> void:
+	if formacion == "cuadro":
+		# El cuadro no gira: contesta la cara que da para ese lado
+		_enfrente = atan2(p.x - position.x, p.z - position.z) - rotation.y
+		return
 	await _girar_a(atan2(p.x - position.x, p.z - position.z), tiempo)
 
 

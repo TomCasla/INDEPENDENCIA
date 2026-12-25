@@ -89,14 +89,14 @@ static func pedir(clave: String, armar: Callable) -> ArrayMesh:
 
 
 ## Cuántos cuadros tiene cada animación. Las que no están tienen uno solo.
-const CUADROS := {marcha = 12, carga = 12, dispara = 5, recarga = 8, pelea = 10, huida = 12, festejo = 10}
+const CUADROS := {marcha = 12, carga = 12, dispara = 5, recarga = 8, pelea = 10, huida = 12, festejo = 10, rodilla_tira = 5, redobla = 8, encabrita = 12}
 
 
 static func _cuadro(pose: String, k: float) -> int:
 	return clampi(int(k * CUADROS.get(pose, 1)), 0, CUADROS.get(pose, 1) - 1)
 
 
-## tipo: I infantería, F fusilero, J general, S artillero sin fusil. k: avance de la animación, de 0 a 1.
+## tipo: I infantería, F fusilero, J general, S artillero sin fusil, T tambor. k: avance de la animación, de 0 a 1.
 static func soldado(tipo: String, bando: int, pose: String, k := 0.0) -> ArrayMesh:
 	var n := _cuadro(pose, k)
 	if bandidos and bando == 1:
@@ -125,6 +125,20 @@ static func pendientes() -> Array[Callable]:
 				if pose in ["marcha", "pelea", "huida", "festejo"]:
 					for pelo in 4:
 						l.append(montado.bind(b, pelo, pose, k))
+	# Las de las formaciones
+	for b in 2:
+		for n in 12:
+			var k := (n + .5) / 12
+			l.append(soldado.bind("T", b, "marcha", k))
+			for pelo in 4:
+				l.append(montado.bind(b, pelo, "encabrita", k))
+		for n in CUADROS.rodilla_tira:
+			l.append(soldado.bind("F", b, "rodilla_tira", (n + .5) / CUADROS.rodilla_tira))
+		for n in CUADROS.redobla:
+			l.append(soldado.bind("T", b, "redobla", (n + .5) / CUADROS.redobla))
+		for t: String in ["I", "F"]:
+			for pose: String in ["firme", "clava"]:
+				l.append(soldado.bind(t, b, pose))
 	return l
 
 
@@ -158,15 +172,31 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 	if jefe:
 		casaca = casaca.darkened(0.3)
 		vivo = ORO
+	var tambor := tipo == "T"
+	if tambor and not poncho:
+		# Los tambores llevaban los colores del regimiento al revés
+		var c := casaca
+		casaca = vivo; vivo = c
+	var hincado := pose in ["rodilla", "rodilla_tira", "clava"]
 	var g := _golpe(k) if pose == "pelea" else 0.0
-	var inc: float = {"carga": .12, "pelea": .09 + g * .07, "dispara": -.05 * (1 - k) if tipo != "S" else .06, "huida": .16, "festejo": -.03}.get(pose, 0.0)
+	var inc: float = {"carga": .12, "pelea": .09 + g * .07, "dispara": -.05 * (1 - k) if tipo != "S" else .06, "huida": .16, "festejo": -.03, "firme": .08, "clava": .05, "rodilla_tira": -.04 * (1 - k)}.get(pose, 0.0)
 	var o := Vector3(0, .4 if montado else 0.0, 0)
-	if not montado:
+	if hincado:
+		# Una rodilla en tierra y el otro pie adelante
+		o.y = -.2
+		for s: float in [-1.0, 1.0]:
+			var cadera := o + Vector3(s * .055, .46, 0)
+			var pie := Vector3(s * .065, .04, .19) if s < 0 else Vector3(s * .065, .06, -.23)
+			var rod := _rodilla(cadera, pie, .216, 1) if s < 0 else Vector3(s * .06, .05, -.03)
+			p.palo(pie, rod, .046, .05, NEGRO)
+			p.palo(rod, cadera, .05, .058, pantalon)
+			p.caja(.075, .05, .14, NEGRO, pie + Vector3(0, -.015, .03 if s < 0 else -.02))
+	elif not montado:
 		var pies := [Vector2(.04, .01), Vector2(.04, -.01)]
 		match pose:
 			"marcha": pies = [_pisada(k, .15, .1), _pisada(k + .5, .15, .1)]
 			"carga", "huida": pies = [_pisada(k, .25, .2), _pisada(k + .5, .25, .2)]
-			"apunta", "dispara": pies = [Vector2(.04, -.1), Vector2(.04, .1)]
+			"apunta", "dispara", "firme": pies = [Vector2(.04, -.1), Vector2(.04, .1)]
 			"pelea": pies = [Vector2(.04, -.17), Vector2(.04, .1 + maxf(0, g) * .1)]
 		var salto := maxf(0, sin(k * TAU)) * .13
 		if pose == "festejo":
@@ -215,8 +245,8 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 	match pose:
 		"marcha":
 			m2 += Vector3(0, .02, .13 * cos(k * TAU))
-		"apunta", "dispara":
-			var r := (1 - k) if pose == "dispara" else 0.0
+		"apunta", "dispara", "rodilla", "rodilla_tira":
+			var r := (1 - k) if pose in ["dispara", "rodilla_tira"] else 0.0
 			var atras := Vector3(0, .02, -.07) * r
 			g0 = Vector3(-.08, .84, 0) + atras; g1 = Vector3(-.02, .87 + .1 * r, .78) + atras
 			m1 = Vector3(-.06, .8, .14) + atras; m2 = Vector3(-.01, .83 + .04 * r, .42) + atras
@@ -224,7 +254,11 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 			g0 = Vector3(-.02, .06, .2); g1 = Vector3(-.02, .8, .22)
 			m1 = Vector3(-.04, .66, .2); m2 = Vector3(.02, .98 + .13 * sin(k * TAU), .24)
 			p.palo(g1, m2 + Vector3(-.03, .1, 0), .007, .007, ACERO, 4)
-		"carga", "pelea":
+		"clava":
+			# Culata contra el suelo y bayoneta a la altura del pecho del caballo
+			g0 = Vector3(-.12, .26, .02); g1 = Vector3(-.05, .74, .6)
+			m1 = g0.lerp(g1, .3); m2 = g0.lerp(g1, .6)
+		"carga", "pelea", "firme":
 			var va := Vector3(0, .05, .24) * g
 			g0 = Vector3(-.17, .52, -.18) + va; g1 = Vector3(-.03, .74, .66) + va
 			m1 = Vector3(-.14, .55, 0) + va; m2 = Vector3(-.05, .64, .36) + va
@@ -249,6 +283,17 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 			var a := lerpf(-.1, 2.0, (g + .4) / 1.4)
 			m2 = Vector3(.2, .8 + .26 * cos(a), .06 + .26 * sin(a))
 			sable = Vector3(-.03, cos(a), sin(a)) * .47
+	elif tambor:
+		if not pose in ["huida", "festejo"]:
+			# Dos golpes por paso, una mano y la otra
+			m1 = Vector3(-.13, .66 + .09 * maxf(0, sin(k * TAU * 2)), .16)
+			m2 = Vector3(.13, .66 + .09 * maxf(0, -sin(k * TAU * 2)), .16)
+			p.palo(o + m1, o + Vector3(-.03, .61 + (m1.y - .66) * 1.6, .3), .011, .008, MADERA, 4)
+			p.palo(o + m2, o + Vector3(.03, .61 + (m2.y - .66) * 1.6, .3), .011, .008, MADERA, 4)
+		p.palo(o + Vector3(0, .36, .24), o + Vector3(0, .57, .27), .115, .115, vivo, 12)
+		p.palo(o + Vector3(0, .34, .237), o + Vector3(0, .37, .241), .125, .125, ORO, 12)
+		p.palo(o + Vector3(0, .56, .269), o + Vector3(0, .59, .273), .125, .125, ORO, 12)
+		p.palo(o + Vector3(0, .585, .272), o + Vector3(0, .597, .274), .112, .112, BLANCO, 12)
 	elif tipo == "S":
 		if pose == "pelea":
 			# Se defienden a golpes con la baqueta del cañón
@@ -271,7 +316,7 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 		p.bola(.034, PIEL, m, Vector3.ONE, 6)
 	if con_sable:
 		p.palo(o + m2, o + m2 + sable, .015, .005, Color("eef2f5"), 5)
-	elif tipo != "S" and pose != "huida":
+	elif tipo != "S" and not tambor and pose != "huida":
 		g0 += o; g1 += o
 		var d := g1 - g0
 		p.palo(g0, g0 + d * .24, .036, .022, MADERA, 5)
@@ -286,6 +331,10 @@ static func _montado(p: Pieza, bando: int, pelo: int, pose: String, k: float) ->
 		p.base = Transform3D(Basis(Vector3.RIGHT, .08 * sin(k * TAU)), Vector3(0, .03 + .035 * cos(k * TAU), 0))
 	elif pose in ["pelea", "festejo"]:
 		p.base = Transform3D(Basis(Vector3.RIGHT, -.1 - .07 * sin(k * TAU)), Vector3(0, .03, 0))
+	elif pose == "encabrita":
+		# Se para sobre las patas de atrás
+		var sube := .75 * sin(k * PI) + .06 * sin(k * TAU * 3) * sin(k * PI)
+		p.base = Transform3D(Basis.IDENTITY, Vector3(0, .04, -.3)) * Transform3D(Basis(Vector3.RIGHT, -sube), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, 0, .3))
 	var c := Color(["8a5a34", "5c3820", "4a2f1e", "7a4a28"][pelo])
 	var crin := Color("2a1a10")
 	p.palo(Vector3(0, .67, -.26), Vector3(0, .67, .26), .185, .175, c, 10)
@@ -313,13 +362,18 @@ static func _montado(p: Pieza, bando: int, pelo: int, pose: String, k: float) ->
 			pie = Vector3(x, q.x, cadera.z + q.y)
 		elif pose in ["pelea", "festejo"] and delante:
 			pie = Vector3(x, .2 + .08 * sin(k * TAU + i * PI), cadera.z + .16)
+		elif pose == "encabrita":
+			if delante:
+				pie = Vector3(x, .3 + .1 * sin(k * TAU * 3 + i * PI), cadera.z + .22).lerp(pie, 1 - sin(k * PI))
+			else:
+				pie = p.base.affine_inverse() * Vector3(x, .04, -.3)
 		var rod := _rodilla(cadera, pie, .3, 1 if delante else -1)
 		p.palo(rod, cadera, .042, .07, c, 6)
 		p.palo(pie, rod, .03, .04, c, 6)
 		p.palo(pie - Vector3(0, .03, 0), pie + Vector3(0, .03, 0), .042, .036, crin, 6)
 	p.caja(.4, .16, .32, Color(CASACA[bando]), Vector3(0, .77, -.04))
 	p.caja(.41, .03, .33, ORO, Vector3(0, .69, -.04))
-	_soldado(p, "I", bando, pose, k, true)
+	_soldado(p, "I", bando, "carga" if pose == "encabrita" else pose, k, true)
 
 
 static func canon() -> ArrayMesh:
