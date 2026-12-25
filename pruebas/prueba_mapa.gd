@@ -68,6 +68,7 @@ func _init() -> void:
 	if buscar("Continuar"): push_error("ofrece continuar sin partida")
 	await foto("c-1-menu")
 	await boton("Nueva campaña")
+	await boton("Jugar")
 	await foto("c-2-nivel")
 	await boton("Normal")
 	await escena("Batalla")

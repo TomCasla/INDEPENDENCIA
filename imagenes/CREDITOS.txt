@@ -17,3 +17,6 @@ forrest_ground_01, dry_ground_rocks, rock_face_03 y bark_brown_02. Las hojas y e
 
 historia/: escenas del juego (herramientas/sacar_historia.gd) y retirada.webp, un recorte de mapa.jpg con la ruta aproximada
 (herramientas/dibujar_ruta.py). El recorrido es orientativo.
+
+capitulos/: recortes de mapa.jpg con rutas aproximadas (herramientas/dibujar_capitulos.py) y cierre.webp, una escena del juego
+(herramientas/sacar_historia.gd).

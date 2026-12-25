@@ -785,7 +785,7 @@ func hay_cartel() -> bool:
 	return _cartel != null
 
 
-## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos.
+## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos y uno sin acción válida queda apagado.
 func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false, pie := "") -> void:
 	if _cartel:
 		_cartel.queue_free()
@@ -832,6 +832,7 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		if vertical:
 			b.custom_minimum_size.x = 320
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.disabled = not x[1].is_valid()
 		b.pressed.connect(func():
 			_cartel.queue_free()
 			_cartel = null

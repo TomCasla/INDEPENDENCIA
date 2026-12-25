@@ -49,6 +49,8 @@ const CAMINOS := [
 	{a = "tupiza", b = "potosi", dias = 5, terreno = "quebrada", por = [Vector2(-65.76, -20.95), Vector2(-65.62, -20.45), Vector2(-65.73, -19.98)]},
 ]
 const INICIO := "jujuy"
+## El capítulo 1 se cierra cuando todas estas son patriotas a la vez.
+const OBJETIVO := ["tupiza", "potosi"]
 const PLATA := 20
 const FUERZA := 10  # hombres de cada una de las tres fichas del comienzo
 ## Cuántos hombres y unidades se pueden llevar. e.grado es el lugar en esta lista.
@@ -177,7 +179,7 @@ static func nueva(nivel: String) -> void:
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
 		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
 		ciudades = {}, sitio = {}, ataque = 0, noticias = [], espiado = -99, perdida = false, columna = 0,
-		experiencia = 0, habilidades = [],
+		experiencia = 0, habilidades = [], cerrado = 0,
 	}
 	_fundar(e)
 	# Las dos primeras quedan a un paso de Jujuy, para que haya pelea desde el comienzo
@@ -209,7 +211,7 @@ static func resumen(n: int) -> String:
 	var total := 0
 	for f: Dictionary in d.ejercito:
 		total += de_ficha(f)
-	return "%s, %s, %d hombres" % [LUGARES[d.lugar].nombre, fecha(d.dia), total]
+	return "%s, %s, %d hombres%s" % [LUGARES[d.lugar].nombre, fecha(d.dia), total, ", capítulo 1 cumplido" if d.cerrado else ""]
 
 
 static func hay_guardada() -> bool:
@@ -254,7 +256,18 @@ static func _leer(n: int) -> Dictionary:
 	if not d.has("experiencia"):
 		# De antes de las habilidades: algo por lo que ya peleó
 		d.merge({experiencia = d.victorias * Habilidades.POR_VICTORIA_VIEJA, habilidades = []})
+	if not d.has("cerrado"):
+		# De antes de los capítulos: si ya tenía las ciudades, el cierre se cuenta ahora
+		d.cerrado = 0
+		_cerrar_capitulo(d)
 	return d
+
+
+## cerrado es el día en que se cumplió el capítulo, o 0. Se cuenta una sola vez, aunque después caiga una ciudad.
+static func _cerrar_capitulo(d: Dictionary) -> void:
+	if not d.cerrado and d.jefe and OBJETIVO.all(func(k: String): return d.ciudades[k].bando == 0):
+		d.cerrado = maxi(1, d.dia)
+		d.noticias.append({clase = "capitulo", lugar = OBJETIVO[-1]})
 
 
 ## Los lugares que la partida todavía no conoce, con su bando y su guarnición.
@@ -936,6 +949,7 @@ static func _tomar(l: String) -> void:
 	e.partidas = e.partidas.filter(func(p): return CAMINOS[p.camino].a != l and CAMINOS[p.camino].b != l)
 	if LUGARES[l].has("capital"):
 		e.noticias.append({clase = "potosi", lugar = l})
+	_cerrar_capitulo(e)
 
 
 ## La primera noticia que falta mostrar, o vacío. Se lee una sola vez.
