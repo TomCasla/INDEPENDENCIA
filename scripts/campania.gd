@@ -4,6 +4,7 @@ extends RefCounted
 
 const Reglas := preload("res://scripts/reglas.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
+const Categorias := preload("res://scripts/categorias.gd")
 const VERSION := 1
 
 ## lado: de qué lado va el nombre en el mapa (-1 izquierda, 1 derecha).
@@ -65,13 +66,14 @@ const ADELANTO := 600  # pesos al firmar, salvo que el anterior haya vencido
 const CONTRATO := {victorias = 3, dias = 120, premio = 300}
 const SEGUNDA := 100  # hasta cuántos hombres completa la tropa si el anterior venció: sin plata ni gente no se sale más del pozo
 const FICHA_MIN := 5
-const FICHA_MAX := 50
+const FICHA_MAX := Reglas.UNIDAD_MAX
 const PARA_JEFE := 50
-const COSTO := {"I": 5, "F": 8, "C": 12, "A": 5, "G": 5}
+const COSTO_ESCOLTA := 5  # por cada hombre de la unidad del general; los demás precios están en categorias.gd
+const GRADO_ELITE := 3  # desde teniente coronel se puede reclutar élite ya formada
 ## Caballería y cañones: solo con jefe y en las ciudades.
 const DE_CIUDAD := ["C", "A"]
 const BATERIA := 250  # los cañones, además de los hombres
-const CANONES_MAX := 20  # hombres por batería
+const CANONES_MAX := Reglas.BATERIA_MAX  # hombres por batería
 const CUPO := {"C": 2, "A": 1}  # unidades de cada tipo
 const PAGA := 2  # pesos por hombre que tenía el rival; con 4 bastaban dos peleas para llegar a 50
 const REPONE := 30  # días hasta que hay voluntarios de nuevo
@@ -101,8 +103,22 @@ const RIVALES := {
 }
 ## Unidades de los rivales que no tienen lista propia: las primeras 3 a 8, según cuántos hombres sean.
 const COLUMNA := ["I", "F", "C", "I", "G", "A", "F", "I"]
-## Cada habilidad del general lo hace más temido: parte de más que mandan los realistas en territorio enemigo, tope incluido.
-const FAMA := .07
+## Qué categoría tiene cada unidad de los rivales, en el orden de sus fichas y sin contar al general.
+## Una lista por grado del jugador; la última vale para los que siguen.
+const CALIDAD := {
+	"bandidos": [[0]],
+	"dispersos": [[0, 1, 0]],
+	"saqueadores": [[0, 1, 0]],
+	"patrulla": [[1, 0, 1, 0], [1, 1, 0, 1], [1, 1, 1, 0], [1, 1, 1]],
+	"caravana": [[1, 0, 1], [1]],
+	"campamento": [[1, 0, 0], [1, 0, 1], [1, 1, 0]],
+	"emboscada": [[1, 0, 1], [1, 0, 1], [1, 1, 0, 2], [1, 1, 1, 2]],
+	"ejercito": [[1, 1, 0], [1, 1, 0], [1, 1, 0, 2], [1, 2, 1, 0], [2, 1, 1, 0]],
+}
+## Los ejércitos de los jefes principales del rey: mezclados también, con una o dos unidades de élite.
+const CALIDAD_JEFE := [[1, 2, 1, 0], [1, 2, 1, 0], [2, 1, 1, 0, 1, 3, 1], [2, 1, 3, 1, 1, 0, 1], [3, 2, 1, 1, 1, 0, 3]]
+const JEFES := ["Olañeta", "La Serna", "Valdés"]
+const CON_JEFE := .3  # chance de que un ejército o una columna lo mande uno de ellos
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
 const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
@@ -173,7 +189,7 @@ static var dado := RandomNumberGenerator.new()
 static func nueva(nivel: String) -> void:
 	e = {
 		version = VERSION, nivel = nivel, dia = 0, lugar = INICIO, plata = PLATA,
-		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA}, {tipo = "F", hombres = FUERZA}],
+		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA, cat = 0, exp = 0.0}, {tipo = "F", hombres = FUERZA, cat = 0, exp = 0.0}],
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
 		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
 		ciudades = {}, sitio = {}, ataque = 0, noticias = [], espiado = -99, perdida = false, columna = 0,
@@ -254,6 +270,14 @@ static func _leer(n: int) -> Dictionary:
 	if not d.has("experiencia"):
 		# De antes de las habilidades: algo por lo que ya peleó
 		d.merge({experiencia = d.victorias * Habilidades.POR_VICTORIA_VIEJA, habilidades = []})
+	if d.ejercito.any(func(x): return x.tipo != "G" and not x.has("cat")):
+		# De antes de las categorías: la tropa vale lo que valía, y se devuelve lo gastado en el árbol de diez
+		for x: Dictionary in d.ejercito:
+			if x.tipo != "G":
+				x.merge({cat = Categorias.ENLISTADOS, exp = Categorias.DESDE[Categorias.ENLISTADOS]})
+		for k: String in d.habilidades:
+			d.experiencia += Habilidades.COSTO_VIEJO.get(k, 0)
+		d.habilidades = []
 	return d
 
 
@@ -350,8 +374,7 @@ static func zona_de(camino: int) -> String:
 
 static func cuantos(p: Dictionary) -> int:
 	var r: Dictionary = RIVALES[p.clase]
-	var fama: float = 1 + FAMA * e.habilidades.size() if r.has("crece") else 1.0
-	return mini(clampi(roundi(p.k * en_pie() * fama), r.get("piso", 5), roundi((r.tope + r.get("crece", 0) * maxi(0, e.grado - 1)) * fama)), COLUMNA_REALISTA.tope)
+	return clampi(roundi(p.k * en_pie()), r.get("piso", 5), r.tope + r.get("crece", 0) * maxi(0, e.grado - 1))
 
 
 ## Lo que se cuenta en los pueblos, con un margen de error.
@@ -428,12 +451,24 @@ static func descansar() -> void:
 		e.sin_descanso = 0
 
 
-## Por qué no se pueden sumar n hombres a la ficha i, o "" si se puede.
-static func traba_reclutar(tipo: String, tiene: int, n: int) -> String:
+## Pesos por hombre.
+static func costo(tipo: String, cat := Categorias.MILICIA) -> int:
+	return COSTO_ESCOLTA if tipo == "G" else Categorias.PRECIO[tipo][cat]
+
+
+## Por qué no se pueden sumar n hombres de esa categoría a una ficha, o "" si se puede.
+static func traba_reclutar(tipo: String, tiene: int, n: int, cat := Categorias.MILICIA) -> String:
 	if tipo in DE_CIUDAD and e.grado == 0:
 		return "Recién con un general"
 	if tipo in DE_CIUDAD and not LUGARES[e.lugar].ciudad:
 		return "Solo en las ciudades"
+	if tipo != "G" and cat >= Categorias.PROFESIONALES:
+		if e.grado == 0:
+			return "Profesionales, recién con un general"
+		if not LUGARES[e.lugar].ciudad:
+			return "Profesionales y élite, solo en las ciudades"
+		if cat == Categorias.ELITE and e.grado < GRADO_ELITE:
+			return "Élite, desde el grado de %s" % GRADOS[GRADO_ELITE].nombre.to_lower()
 	if hombres() + n > tope():
 		return "%s podés llevar hasta %d hombres" % ["Sin jefe" if e.grado == 0 else "Con tu grado", tope()]
 	var maximo := _maximo(tipo)
@@ -441,43 +476,77 @@ static func traba_reclutar(tipo: String, tiene: int, n: int) -> String:
 		return "Hasta %d hombres por unidad" % maximo
 	if e.voluntarios[e.lugar] < n:
 		return "No quedan voluntarios acá"
-	if e.plata < n * COSTO[tipo]:
+	if e.plata < n * costo(tipo, cat):
 		return "No te alcanza la plata"
 	return ""
 
 
-static func _pagar(tipo: String, n: int) -> void:
-	e.plata -= n * COSTO[tipo]
+static func _pagar(tipo: String, n: int, cat: int) -> void:
+	e.plata -= n * costo(tipo, cat)
 	e.voluntarios[e.lugar] -= n
 	if not e.repone.has(e.lugar):
 		e.repone[e.lugar] = e.dia + REPONE
 
 
-static func reclutar(i: int, n: int) -> void:
+static func reclutar(i: int, n: int, cat := Categorias.MILICIA) -> void:
 	var f: Dictionary = e.ejercito[i]
-	if traba_reclutar(f.tipo, f.hombres, n) == "":
-		_pagar(f.tipo, n)
-		f.hombres += n
+	if traba_reclutar(f.tipo, f.hombres, n, cat) == "":
+		_pagar(f.tipo, n, cat)
+		_sumar(f, n, cat, Categorias.DESDE[cat])
 
 
-static func traba_formar(tipo: String) -> String:
+## Le entran n hombres a una ficha, y su experiencia y su categoría pasan a ser el promedio.
+static func _sumar(f: Dictionary, n: int, cat: int, exp: float) -> void:
+	if f.tipo != "G":
+		Categorias.mezclar(f, de_ficha(f), n, cat, exp)
+	f.hombres += n
+
+
+## Por qué la unidad i no puede subir de categoría, o "" si puede.
+static func traba_ascender(i: int) -> String:
+	var f: Dictionary = e.ejercito[i]
+	if f.tipo == "G":
+		return "Tu general mejora con sus habilidades"
+	if f.cat == Categorias.ELITE:
+		return "Ya es de élite"
+	if f.exp < Categorias.DESDE[f.cat + 1]:
+		return "Le falta experiencia: tiene %s de %d" % [decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]
+	return "No te alcanza la plata" if e.plata < costo_ascender(i) else ""
+
+
+static func costo_ascender(i: int) -> int:
+	var f: Dictionary = e.ejercito[i]
+	return de_ficha(f) * Categorias.ascenso(f.tipo, f.cat)
+
+
+static func ascender(i: int) -> void:
+	if traba_ascender(i) == "":
+		e.plata -= costo_ascender(i)
+		e.ejercito[i].cat += 1
+
+
+static func decimal(x: float) -> String:
+	return ("%.1f" % (floorf(x * 10) / 10)).replace(".0", "").replace(".", ",")
+
+
+static func traba_formar(tipo: String, cat := Categorias.MILICIA) -> String:
 	if e.ejercito.size() >= max_fichas():
 		return "%s podés llevar hasta %d unidades" % ["Sin jefe" if e.grado == 0 else "Con tu grado", max_fichas()]
 	if cuantas(tipo) >= CUPO.get(tipo, FICHA_MAX):
 		return "Ya tenés todas las que podés llevar"
-	var t := traba_reclutar(tipo, 0, FICHA_MIN)
-	return "No te alcanza la plata" if t == "" and e.plata < costo_formar(tipo) else t
+	var t := traba_reclutar(tipo, 0, FICHA_MIN, cat)
+	return "No te alcanza la plata" if t == "" and e.plata < costo_formar(tipo, cat) else t
 
 
-static func costo_formar(tipo: String) -> int:
-	return FICHA_MIN * COSTO[tipo] + (BATERIA if tipo == "A" else 0)
+static func costo_formar(tipo: String, cat := Categorias.MILICIA) -> int:
+	return FICHA_MIN * costo(tipo, cat) + (BATERIA if tipo == "A" else 0)
 
 
-static func formar(tipo: String) -> void:
-	if traba_formar(tipo) == "":
-		_pagar(tipo, FICHA_MIN)
+static func formar(tipo: String, cat := Categorias.MILICIA) -> void:
+	if traba_formar(tipo, cat) == "":
+		_pagar(tipo, FICHA_MIN, cat)
 		e.plata -= BATERIA if tipo == "A" else 0
-		e.ejercito.append({tipo = tipo, hombres = FICHA_MIN})
+		e.ejercito.append({tipo = tipo, hombres = FICHA_MIN, cat = cat, exp = Categorias.DESDE[cat]})
 
 
 ## La siguiente ficha del mismo tipo, o -1.
@@ -499,7 +568,7 @@ static func dividir(i: int) -> void:
 		var f: Dictionary = e.ejercito[i]
 		var n: int = f.hombres / 2
 		f.hombres -= n
-		e.ejercito.insert(i + 1, {tipo = f.tipo, hombres = n})
+		e.ejercito.insert(i + 1, {tipo = f.tipo, hombres = n, cat = f.cat, exp = f.exp})
 
 
 static func puede_juntar(i: int) -> bool:
@@ -510,7 +579,8 @@ static func puede_juntar(i: int) -> bool:
 static func juntar(i: int) -> void:
 	if puede_juntar(i):
 		var j := par(i)
-		e.ejercito[mini(i, j)].hombres += e.ejercito[maxi(i, j)].hombres
+		var va: Dictionary = e.ejercito[maxi(i, j)]
+		_sumar(e.ejercito[mini(i, j)], va.hombres, va.cat, va.exp)
 		e.ejercito.remove_at(maxi(i, j))
 
 
@@ -521,8 +591,9 @@ static func puede_pasar(i: int) -> bool:
 
 static func pasar_uno(i: int) -> void:
 	if puede_pasar(i):
-		e.ejercito[i].hombres -= 1
-		e.ejercito[par(i)].hombres += 1
+		var f: Dictionary = e.ejercito[i]
+		f.hombres -= 1
+		_sumar(e.ejercito[par(i)], 1, f.cat, f.exp)
 
 
 # --- Viajar ---
@@ -563,11 +634,17 @@ static func _sortear_evento(bolsa: Dictionary) -> Dictionary:
 		ev.k = dado.randf_range(RIVALES[clase].de, RIVALES[clase].a)
 		ev.hombres = cuantos(ev)
 	if clase == "ejercito":
+		ev.jefe = _jefe_rival()
 		ev.avistado = dado.randf() < .6
 	if clase == "emboscada":
 		# La caballería explora y los ve antes
 		ev.descubierta = e.ejercito.any(func(f): return f.tipo == "C" and f.hombres > 0)
 	return ev
+
+
+## El jefe principal del rey que manda un ejército, o "" si es un oficial cualquiera. Recién aparecen desde mayor.
+static func _jefe_rival() -> String:
+	return JEFES[dado.randi() % JEFES.size()] if e.grado > 1 and dado.randf() < CON_JEFE else ""
 
 
 ## Lo que piden los bandidos para dejar pasar.
@@ -586,27 +663,28 @@ static func mal_tiempo() -> void:
 		viaje.dias += 1
 
 
-## Suma hombres a la infantería, sin pasarse del tope. Devuelve cuántos entraron.
-static func sumar_gente(n: int) -> int:
+## Suma hombres a la infantería, sin pasarse del tope. Van a la unidad menos fogueada, para no aguar a los veteranos.
+## Devuelve cuántos entraron.
+static func sumar_gente(n: int, cat := Categorias.MILICIA) -> int:
 	n = clampi(n, 0, tope() - hombres())
 	for i in n:
 		var mejor := _con_lugar(["I"])
 		if mejor.is_empty() and e.ejercito.size() < max_fichas() and n - i >= FICHA_MIN:
-			mejor = {tipo = "I", hombres = 0}
+			mejor = {tipo = "I", hombres = 0, cat = cat, exp = Categorias.DESDE[cat]}
 			e.ejercito.append(mejor)
 		if mejor.is_empty():
 			mejor = _con_lugar(["G", "F", "C"])
 		if mejor.is_empty():
 			return i
-		mejor.hombres += 1
+		_sumar(mejor, 1, cat, Categorias.DESDE[cat])
 	return n
 
 
-## La ficha con menos hombres de esos tipos que todavía tenga lugar, o vacío.
+## De esos tipos, la ficha de menor categoría que todavía tenga lugar y, si empatan, la de menos hombres. O vacío.
 static func _con_lugar(tipos: Array) -> Dictionary:
 	var mejor := {}
 	for f: Dictionary in e.ejercito:
-		if f.tipo in tipos and de_ficha(f) < FICHA_MAX and (mejor.is_empty() or de_ficha(f) < de_ficha(mejor)):
+		if f.tipo in tipos and de_ficha(f) < FICHA_MAX and (mejor.is_empty() or [f.get("cat", 0), de_ficha(f)] < [mejor.get("cat", 0), de_ficha(mejor)]):
 			mejor = f
 	return mejor
 
@@ -882,7 +960,7 @@ static func _empezar_sitio() -> void:
 		if x < 0:
 			break
 	e.columna = 0
-	e.sitio = {lugar = cual, hombres = n, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres)}
+	e.sitio = {lugar = cual, hombres = n, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres), jefe = _jefe_rival()}
 	e.noticias.append({clase = "sitio", lugar = cual})
 
 
@@ -991,7 +1069,7 @@ static func enfrentar_sitio(clase: String) -> void:
 		viaje = {desde = l, hasta = l, dias = 0, terreno = t}
 		if clase == "sitio":
 			e.sitio.salio = e.dia
-	viaje.evento = {clase = clase, k = 1.0, hombres = e.sitio.hombres}
+	viaje.evento = {clase = clase, k = 1.0, hombres = e.sitio.hombres, jefe = e.sitio.get("jefe", "")}
 
 
 ## Los días del camino pasan antes de llegar a una ciudad sitiada. Devuelve los desertores.
@@ -1080,7 +1158,7 @@ static func sitiar() -> Dictionary:
 		r.barricada = true
 	_frente_a_la_ciudad()
 	if dado.randf() < SOCORRO_REALISTA:
-		viaje.evento = {clase = "ejercito", k = dado.randf_range(.7, 1.0), avistado = true, socorro = true}
+		viaje.evento = {clase = "ejercito", k = dado.randf_range(.7, 1.0), avistado = true, socorro = true, jefe = _jefe_rival()}
 		viaje.evento.hombres = cuantos(viaje.evento)
 		x.socorro = viaje.evento  # sigue viniendo aunque se corte y se cargue la partida
 	guardar()
@@ -1122,6 +1200,20 @@ static func asaltar() -> void:
 
 
 # --- Pelear ---
+
+## Los rivales de un evento, con la categoría de cada unidad.
+static func rivales_de(ev: Dictionary) -> Array:
+	var r := fichas_rivales(ev.clase, ev.hombres)
+	var jefe: String = ev.get("jefe", "")
+	var listas: Array = CALIDAD_JEFE if jefe or (ev.clase == "asalto" and LUGARES[e.expedicion.objetivo].has("capital")) else CALIDAD.get(ev.clase, CALIDAD.ejercito)
+	var l: Array = listas[mini(e.grado, listas.size() - 1)]
+	var i := 0
+	for f: Dictionary in r:
+		if f.tipo != "G":
+			f.cat = l[i % l.size()]
+			i += 1
+	return r
+
 
 ## Reparte n hombres en fichas: parejo entre 1 y 3 los grupos chicos, y según el tipo las columnas.
 static func fichas_rivales(clase: String, n: int) -> Array:
@@ -1165,8 +1257,8 @@ static func preparar_pelea(esperar := false) -> void:
 	var ev: Dictionary = viaje.evento
 	var r: Dictionary = RIVALES[ev.clase]
 	var indices := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].hombres > 0)
-	var propias := indices.map(func(i: int): return {tipo = e.ejercito[i].tipo, hombres = e.ejercito[i].hombres})
-	var rivales := fichas_rivales(ev.clase, ev.hombres)
+	var propias := indices.map(func(i: int): return {tipo = e.ejercito[i].tipo, hombres = e.ejercito[i].hombres, cat = e.ejercito[i].get("cat", Categorias.ENLISTADOS)})
+	var rivales := rivales_de(ev)
 	var cuantos := 0
 	for f: Dictionary in propias + rivales:
 		cuantos += f.hombres
@@ -1184,10 +1276,12 @@ static func preparar_pelea(esperar := false) -> void:
 	pelea = {
 		clase = ev.clase, titulo = {"defensa": "Defensa de %s", "asalto": "Asalto a %s"}[ev.clase] % LUGARES[ciudad].nombre if ciudad else "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
 		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, medida, emboscada), nivel = e.nivel, cansados = cansancio() > 0,
-		propias = propias, rivales = rivales, indices = indices, moral = moral, huye = r.get("huye", Reglas.HUYE),
+		propias = propias, rivales = rivales, indices = indices, moral = moral, jefe = ev.get("jefe", ""),
 		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
 		estilo = "lanzado" if esperar or emboscada else "equilibrado", habilidades = e.habilidades.duplicate(),
 	}
+	if r.has("huye"):
+		pelea.huye = r.huye
 
 
 ## Los vecinos que pelean al lado del jugador: hasta 50 por unidad, y los artilleros del cañón de plaza.
@@ -1197,10 +1291,10 @@ static func _guarnicion_en_fichas(l: String) -> Array:
 	var r := []
 	var cuantas_ := clampi(ceili(n / 40.0), 1, 3)
 	for i in cuantas_:
-		r.append({tipo = "F" if i == 1 else "I", hombres = n / cuantas_ + int(i < n % cuantas_), milicia = true})
+		r.append({tipo = "F" if i == 1 else "I", hombres = n / cuantas_ + int(i < n % cuantas_), cat = Categorias.MILICIA, milicia = true})
 	r = r.filter(func(f): return f.hombres > 0)
 	if c.canon:
-		r.append({tipo = "A", hombres = ARTILLEROS_PLAZA, milicia = true, plaza = true})
+		r.append({tipo = "A", hombres = ARTILLEROS_PLAZA, cat = Categorias.MILICIA, milicia = true, plaza = true})
 	return r
 
 
@@ -1246,12 +1340,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 	var antes := hombres()
 	var peleaban := en_pie()
 	var parte := .5 if como == "gana" else .25
-	if "cirujano" in e.habilidades:
-		parte = Habilidades.CURA["gana" if como == "gana" else "pierde"]
+	var aprenden := Categorias.gana(como, peleaban, ev.hombres, ev.hombres - quedan_rival, ev.hombres >= GRANDE)
 	var pie := 0
 	var huidos := 0
 	var curados := 0
 	var artilleros := 0
+	var de_los_canones := 0  # su categoría
 	var sin_canones := false
 	var milicia := 0
 	for i in range(pelea.indices.size(), filas.size()):
@@ -1269,17 +1363,20 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 			# La batería queda en el campo y los artilleros pasan a la infantería
 			sin_canones = true
 			artilleros = x.pie + x.huidos + vuelven + f.get("fuera", 0)
+			de_los_canones = f.cat
 			f.hombres = 0
 			f.erase("fuera")
 			continue
 		f.hombres = x.pie
 		f.fuera = f.get("fuera", 0) + x.huidos + vuelven
+		if f.tipo != "G":
+			f.exp = minf(Categorias.TOPE, f.exp + aprenden)
 	if not sigue:
 		_reincorporar()
 	_acomodar()
 	if artilleros:
 		var en_pie_antes: Array = e.ejercito.map(func(f): return f.hombres)
-		sumar_gente(artilleros)
+		sumar_gente(artilleros, de_los_canones)
 		if sigue:
 			# Los que se sumaron están heridos o dispersos: pelean recién al volver
 			for i: int in e.ejercito.size():
@@ -1328,9 +1425,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		# Vencidos o vencedores, no se quedan esperando en el mismo camino
 		var p := partida_en(viaje.camino)
 		e.partidas.erase(p)
+	var listas := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].tipo != "G" and e.ejercito[i].cat < Categorias.ELITE and e.ejercito[i].exp >= Categorias.DESDE[e.ejercito[i].cat + 1])
+	if listas:
+		t += "\n\n%s para ascender en «Tu tropa»." % ("Una unidad tiene experiencia" if listas.size() == 1 else "[b]%d[/b] unidades tienen experiencia" % listas.size())
 	if como == "pierde":
 		var ayuda: bool = e.jefe != "" and e.dia - e.ayuda >= REPONE
-		var n := sumar_gente((PISO_JEFE if ayuda else PISO) - hombres())
+		var n := sumar_gente((PISO_JEFE if ayuda else PISO) - hombres(), Categorias.ENLISTADOS if ayuda else Categorias.MILICIA)
 		if n and ayuda:
 			e.ayuda = e.dia
 			t += "\n\n%s te completa la tropa con [b]%d[/b] hombres de infantería." % [e.jefe, n]
@@ -1484,7 +1584,7 @@ static func firmar() -> void:
 	e.jefe = con
 	e.grado = maxi(e.grado, 1)
 	e.plata += adelanto()
-	sumar_gente(refuerzo())
+	sumar_gente(refuerzo(), Categorias.ENLISTADOS)
 	e.contrato = _contrato(con, e.dia)
 	guardar()
 
