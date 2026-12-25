@@ -54,7 +54,7 @@ func _init() -> void:
 			if not vistos.has(s[1]):
 				vistos[s[1]] = true
 				cola.append(s[1])
-	ok(vistos.size() == 8 and Campania.LUGARES.size() == 11, "todos los lugares patriotas están conectados")
+	ok(vistos.size() == 13 and Campania.LUGARES.size() == 23, "todos los lugares patriotas están conectados")
 	# Reclutar
 	Campania.reclutar(1, 5)
 	ok(Campania.hombres() == 30, "sin plata no se recluta")
@@ -413,6 +413,7 @@ func contratos() -> void:
 	ok(e.jefe == "" and e.plata == 20 and e.contrato.is_empty(), "con 30 hombres no te toman")
 	e.ejercito[1].hombres = 40
 	Campania.firmar()
+	e.ataque = 99999  # sin sitios, que se prueban en prueba_guerra
 	ok(e.contrato == {jefe = "Güemes", victorias = 0, vence = 120} and e.grado == 1 and e.plata == 620, "primer contrato: %s" % e.contrato)
 	Campania.firmar()
 	ok(e.plata == 620 and Campania.puede_firmar() == "", "no se firma dos veces")

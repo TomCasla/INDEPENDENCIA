@@ -180,7 +180,7 @@ const PREMIO_CIUDAD := 500
 const PREMIO_CAPITAL := 1000
 const PREMIO_ALDEA := 150
 const CODICIA := .3  # qué tanto tienta a los sitiadores una aldea, por floja que esté
-const CERCANA := 8  # hasta a cuántos días de la frontera es zona cercana
+const CERCANA := 6  # hasta a cuántos días de la frontera es zona cercana
 ## En qué se puede gastar para defender una ciudad propia.
 const DEFENSAS := {
 	"barricada": {nombre = "Barricadas", costo = 60, tope = Reglas.BARRICADAS_MAX},
@@ -296,7 +296,7 @@ static func _leer(n: int) -> Dictionary:
 	if not d.has("ciudades"):
 		# De antes de los asedios
 		d.merge({ciudades = {}, sitio = {}, ataque = d.dia + PRIMER_SITIO, noticias = [], espiado = -99, perdida = false, columna = 0})
-		_fundar(d)
+	_fundar(d)  # los lugares que no estaban cuando se guardó
 	if not d.has("experiencia"):
 		# De antes de las habilidades: algo por lo que ya peleó
 		d.merge({experiencia = d.victorias * Habilidades.POR_VICTORIA_VIEJA, habilidades = []})
