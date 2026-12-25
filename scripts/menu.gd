@@ -8,6 +8,8 @@ const Opciones := preload("res://scripts/opciones.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const BANDERA := preload("res://scripts/bandera.gdshader")
 const Campania := preload("res://scripts/campania.gd")
+const Guia := preload("res://scripts/guia.gd")
+const Paginas := preload("res://scripts/paginas.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MAPA := "res://escenas/campania.tscn"
 const PERSONALIZADA := "res://escenas/personalizada.tscn"
@@ -171,7 +173,7 @@ func _armar_menu() -> void:
 	aire.custom_minimum_size.y = 6
 	v.add_child(aire)
 	for x: Array in [
-		["Campaña", _campania], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar"],
+		["Campaña", _campania], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar", _como_jugar],
 		["Opciones", _ver_opciones], ["Créditos", _ver_creditos], ["Salir", get_tree().quit],
 	]:
 		var b := Button.new()
@@ -181,20 +183,8 @@ func _armar_menu() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 29)
 		v.add_child(b)
-		if x.size() > 1:
-			b.pressed.connect(x[1])
-			ui._animar(b)
-			continue
-		b.disabled = true
-		b.focus_mode = FOCUS_NONE
-		var l := Label.new()
-		l.text = "Próximamente"
-		l.add_theme_font_size_override("font_size", 18)
-		l.add_theme_color_override("font_color", Interfaz.APAGADO)
-		b.add_child(l)
-		l.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
-		l.grow_horizontal = GROW_DIRECTION_BEGIN
-		l.offset_right = -18
+		b.pressed.connect(x[1])
+		ui._animar(b)
 
 
 func _campania() -> void:
@@ -228,6 +218,16 @@ func _prologo(nivel: String) -> void:
 ## La batalla grande suelta, sin campaña.
 func _valle() -> void:
 	Campania.pelea = {}
+	_ir_a(BATALLA)
+
+
+func _como_jugar() -> void:
+	ui.cartel("Cómo jugar", "[center]La batalla guiada es corta: en unos pocos turnos probás todo.[/center]",
+		[["Batalla guiada", _guiada], ["Cómo es la campaña", Paginas.mostrar.bind(ui, _como_jugar)], ["Volver", func(): pass]], 640, true)
+
+
+func _guiada() -> void:
+	Campania.pelea = Guia.PELEA.duplicate(true)
 	_ir_a(BATALLA)
 
 

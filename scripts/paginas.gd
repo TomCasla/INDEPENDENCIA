@@ -1,0 +1,39 @@
+extends RefCounted
+## Las páginas de Cómo jugar que explican la campaña: una imagen y un texto corto cada una.
+## Las imágenes son del juego y las saca herramientas/sacar_paginas.gd.
+
+const Interfaz := preload("res://scripts/interfaz.gd")
+const FOTOS := "res://imagenes/ayuda/%s.webp"
+const PAGINAS := [
+	["mapa", "Viajar", "Empezás en Jujuy con 30 hombres y sin grado. Hacé [b]clic en un lugar vecino[/b] para viajar: cada camino lleva unos días y puede pasar algo. Las marcas con sables son enemigos que andan por ahí. En las primeras peleas conviene buscar bandidos y partidas chicas."],
+	["tropa", "Juntar tropa", "En cada lugar hay [b]voluntarios[/b]. En «Tu tropa» sumás hombres y armás unidades. La plata sale de ganar peleas. Las bajas quedan, así que conviene cuidar a la gente y [b]descansar[/b] tres días cuando está cansada."],
+	["contrato", "Conseguir un general", "Con [b]50 hombres[/b] presentate ante Güemes, en Salta, o Belgrano, en Tucumán. Te da plata, el grado de capitán, caballería y cañones. Cada [b]contrato[/b] pide 3 victorias contra 80 hombres o más en 120 días, y trae un ascenso. El objetivo es volver a ser [b]coronel[/b]."],
+	["expedicion", "Salir de expedición", "Desde los lugares con realistas cerca podés salir a [b]buscar pelea[/b]. Después de cada encuentro elegís si seguís o volvés. En territorio realista hay más peligro y mejor botín. Los heridos se reincorporan al volver."],
+	["sitio", "Defender ciudades", "Cuando ya tenés jefe, los realistas bajan a [b]sitiar ciudades[/b]. Desde el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla. En «Defensas» se compran barricadas, milicianos, víveres y un cañón. Si caen Salta y Tucumán, perdés la campaña."],
+	["ciudad", "Pelear en una ciudad", "El que ataca tiene [b]15 rondas[/b] para vencer a todos o pisar una de las [b]dos entradas[/b], las del arco y la bandera. En las azoteas entran la infantería y los fusileros, y ahí están a cubierto. Los cañones rompen casas y barricadas. Así también se conquistan Tupiza, Tarija y Potosí."],
+]
+
+
+## volver se llama al cerrar la última o al salir antes.
+static func mostrar(ui: Interfaz, volver: Callable, cual := 0) -> void:
+	var p: Array = PAGINAS[cual]
+	var v := ui._columna(14)
+	var foto := TextureRect.new()
+	foto.texture = load(FOTOS % p[0])
+	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	foto.custom_minimum_size = Vector2(960, 440)
+	v.add_child(foto)
+	var t := ui._rico(960)
+	t.add_theme_font_size_override("normal_font_size", 23)
+	t.add_theme_font_size_override("bold_font_size", 23)
+	t.custom_minimum_size.y = 125  # para que los botones no salten de una página a otra
+	t.text = p[2]
+	v.add_child(t)
+	var botones := []
+	if cual > 0:
+		botones.append(["Anterior", mostrar.bind(ui, volver, cual - 1)])
+	if cual < PAGINAS.size() - 1:
+		botones.append(["Siguiente", mostrar.bind(ui, volver, cual + 1)])
+	botones.append(["Volver" if cual < PAGINAS.size() - 1 else "Listo", volver])
+	ui.cartel(p[1], v, botones, 960, false, "%d de %d" % [cual + 1, PAGINAS.size()])

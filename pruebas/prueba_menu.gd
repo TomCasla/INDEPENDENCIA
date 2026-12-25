@@ -40,10 +40,9 @@ func _init() -> void:
 	await create_timer(1.5).timeout
 	var menu := current_scene
 	await foto("menu-1")
-	for t in ["Cómo jugar"]:
-		if not buscar(t).disabled: push_error(t + " tendría que estar desactivado")
-		await boton(t)
-		if menu.ui.hay_cartel(): push_error(t + " abrió algo")
+	await boton("Cómo jugar")
+	if not menu.ui.hay_cartel(): push_error("no abrió Cómo jugar")
+	await boton("Volver")
 	await boton("Opciones")
 	if not menu.ui.hay_cartel(): push_error("no abrió Opciones")
 	await foto("menu-2-opciones")
