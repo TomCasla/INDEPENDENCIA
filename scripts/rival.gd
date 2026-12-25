@@ -122,7 +122,7 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 		var peligro := 0.0
 		for e in enemigos:
 			var d := Reglas.distancia(c, e.pos)
-			cerca = mini(cerca, d)
+			cerca = mini(cerca, Reglas.recorrido(c, e.pos))
 			if e.tiro > 0 and d <= Reglas.alcance_de(e, e.pos) + (0 if e.tipo == "A" else 1):
 				peligro += est.bajas(e, u, false).x
 			elif e.choque > 1 and Reglas.pasos_para_chocar(c, e.pos) <= e.pasos:

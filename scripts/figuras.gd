@@ -386,6 +386,39 @@ static func rancho() -> ArrayMesh:
 			p.palo(Vector3(1.4 + i * .16, 0, .5), Vector3(1.4 + i * .16, .36, .5), .025, .02, MADERA, 4))
 
 
+## Pared baja de piedra, del largo de una casilla, sobre el eje x.
+static func pirca() -> ArrayMesh:
+	return pedir("pirca", func(p: Pieza):
+		var r := RandomNumberGenerator.new()
+		r.seed = 33
+		for fila in 3:
+			for i in 8 - fila % 2:
+				p.bola(r.randf_range(.065, .08), Color("9a8b78").lerp(Color("6f6358"), r.randf()), Vector3(-.44 + (i + .5 * (fila % 2)) * .125, .04 + fila * .075, r.randf_range(-.015, .015)), Vector3(1.05, .72, .9), 5))
+
+
+## Una casilla de puente de tablones, para cruzar de norte a sur. Las barandas van aparte.
+static func puente() -> ArrayMesh:
+	return pedir("puente", func(p: Pieza):
+		for i in 9:
+			p.caja(1.0, .03, .105, MADERA.lerp(Color("9a7248"), .35 + .35 * (i * 7 % 5) / 4.0), Vector3(0, .012, -.6 + i * .15)))
+
+
+static func baranda() -> ArrayMesh:
+	return pedir("baranda", func(p: Pieza):
+		for z: float in [-.6, -.2, .2, .6]:
+			p.palo(Vector3(0, 0, z), Vector3(0, .24, z), .028, .025, MADERA, 5)
+		p.palo(Vector3(0, .22, -.64), Vector3(0, .22, .64), .022, .022, Color("7a5533"), 5))
+
+
+## Mata de juncos para las orillas.
+static func junco() -> ArrayMesh:
+	return pedir("junco", func(p: Pieza):
+		for i in 9:
+			var a := i * 2.4
+			var o := Vector3(cos(a), 0, sin(a)) * .02 * sqrt(i)
+			p.palo(o, o * 2.2 + Vector3(0, .24 + .05 * (i % 4), 0), .009, .003, Color("7d8c43") if i % 3 else Color("a89a55"), 3))
+
+
 const ADOBE := [Color("e9dcc0"), Color("dcc7a0"), Color("e3d2c0"), Color("d3b892")]
 const PISO_CASA := .5  # altura de la azotea, donde se para la tropa
 

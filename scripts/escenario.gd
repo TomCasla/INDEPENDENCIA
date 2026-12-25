@@ -47,6 +47,30 @@ void fragment() {
 	ALBEDO = borde ? color.rgb : fondo.rgb;
 	ALPHA = b > 0.93 ? 0.0 : (borde ? color.a : fondo.a);
 }"
+## El agua sale de una máscara con un punto por casilla: rojo, agua; verde, vado. Así la orilla queda redondeada.
+const AGUA := "
+shader_type spatial;
+render_mode blend_mix, depth_draw_never;
+uniform sampler2D mascara : filter_linear, repeat_disable;
+uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
+uniform vec2 lados;
+varying vec3 p;
+void vertex() { p = VERTEX; }
+void fragment() {
+	vec4 m = texture(mascara, p.xz / lados + 0.5);
+	float borde = m.r + (texture(ruido, p.xz * 0.11).r - 0.5) * 0.45;
+	if (borde < 0.44) discard;
+	float hondo = smoothstep(0.5, 0.95, borde) * (1.0 - 0.75 * m.g);
+	float o1 = texture(ruido, p.xz * 0.16 + vec2(TIME * 0.018, TIME * 0.006)).r;
+	float o2 = texture(ruido, p.xz * 0.31 - vec2(TIME * 0.012, -TIME * 0.015)).r;
+	vec3 col = mix(vec3(0.30, 0.27, 0.17), vec3(0.055, 0.15, 0.17), hondo);
+	col += vec3(0.35, 0.38, 0.36) * smoothstep(0.58, 0.75, (o1 + o2) * 0.5 + 0.10 * m.g) * 0.28;
+	ALBEDO = mix(vec3(0.27, 0.20, 0.11), col, smoothstep(0.46, 0.52, borde));
+	ALPHA = smoothstep(0.44, 0.48, borde) * mix(0.9, 0.97, hondo);
+	ROUGHNESS = 0.18;
+	SPECULAR = 0.5;
+}"
+const ORILLA := 15  # casillas que el agua sigue afuera del tablero
 const COLORES := {
 	"mover": Color(0.75, 1.0, 0.7, 0.75), "elegida": Color(1.0, 0.9, 0.45, 1.0), "atacar": Color(1.0, 0.2, 0.12, 0.95),
 	"amenaza": Color(1.0, 0.5, 0.2, 0.6), "ubicar": Color(0.55, 0.8, 1.0, 0.7),
@@ -63,6 +87,8 @@ const PAISAJES := {
 	"lomas": {pasto1 = Color(.17, .19, .05), pasto2 = Color(.32, .30, .10), tierra = Color(.36, .27, .13), seco = .6, cerros = .75, plantas = 200, rocas = 9},
 	"quebrada": {pasto1 = Color(.25, .165, .095), pasto2 = Color(.36, .245, .145), tierra = Color(.33, .17, .105), seco = .8, cerros = 1.35, plantas = 190, rocas = 3},
 	"monte": {pasto1 = Color(.06, .115, .03), pasto2 = Color(.13, .20, .05), tierra = Color(.20, .15, .07), seco = .5, cerros = .55, plantas = 480, rocas = 30},
+	"salina": {pasto1 = Color(.36, .34, .295), pasto2 = Color(.46, .445, .40), tierra = Color(.30, .25, .19), seco = .35, cerros = .8, plantas = 26, rocas = 2},
+	"bañado": {pasto1 = Color(.09, .16, .04), pasto2 = Color(.19, .27, .07), tierra = Color(.17, .13, .07), seco = .7, cerros = .15, plantas = 210, rocas = 40},
 	"llano": {pasto1 = Color(.30, .27, .09), pasto2 = Color(.46, .38, .15), tierra = Color(.40, .30, .15), seco = .4, cerros = .12, plantas = 60, rocas = 14},
 }
 ## Dirección y color del sol, y colores del cielo (arriba, horizonte) y de la bruma.
@@ -76,6 +102,7 @@ const HORAS := {
 static var hora := "valle"
 static var _lomas: Array[Vector2] = []
 static var _de: Array = []  # de qué tablero son las lomas
+static var _cauces: Array[Vector2] = []  # por dónde sale el río del tablero: el lado (-1 o 1) y la z
 var _marcas := {}
 var _edificios := {}  # casilla -> lo que hay dibujado en la ciudad
 var _materiales := {}
@@ -99,7 +126,7 @@ static func azotea(c: Vector2i) -> float:
 
 ## Dónde pisa alguien parado en ese punto.
 static func piso(x: float, z: float) -> float:
-	return altura(x, z) + (azotea(casilla(Vector3(x, 0, z))) if Reglas.DEFIENDE >= 0 else 0.0)
+	return altura(x, z) + (azotea(casilla(Vector3(x, 0, z))) if Reglas.CASAS else 0.0)
 
 
 static func casilla(p: Vector3) -> Vector2i:
@@ -110,6 +137,11 @@ static func altura(x: float, z: float) -> float:
 	if not is_same(_de, Reglas.MAPA):
 		_de = Reglas.MAPA
 		_lomas.clear()
+		_cauces.clear()
+		for j in Reglas.ALTO:
+			for i in [0, Reglas.ANCHO - 1]:
+				if Reglas.MAPA[j][i] in ["W", "V"] and Reglas.TERRENO != "bañado":
+					_cauces.append(Vector2(-1 if i == 0 else 1, j + .5 - medio().y))
 		for j in Reglas.ALTO:
 			for i in Reglas.ANCHO:
 				if Reglas.MAPA[j][i] == "L":
@@ -125,16 +157,38 @@ static func altura(x: float, z: float) -> float:
 		# Quebradas a los costados y al fondo; hacia la cámara queda bajo
 		var lejos := smoothstep(6, 26, Vector2(maxf(0, absf(x) - Reglas.ANCHO / 2.0 - 3), maxf(0, -z - Reglas.ALTO / 2.0 - 3.5)).length())
 		h += lejos * PAISAJES[Reglas.TERRENO].cerros * (6.5 + 2.2 * sin(x * .31 + 1) + 1.8 * cos(z * .37) + .8 * sin(x * .9 + z * .7))
+		if h > 0 and _cauces:
+			h *= smoothstep(1.0, 7.0, _al_rio(x, z))
 	return h
+
+
+## Distancia al río afuera del tablero, por donde sigue derecho hacia los costados.
+static func _al_rio(x: float, z: float) -> float:
+	var m := 99.0
+	for c in _cauces:
+		m = minf(m, Vector2(maxf(0, medio().x - x * c.x), z - c.y).length())
+	return m
+
+
+## Si ahí hay agua, para no plantar nada.
+static func _mojado(x: float, z: float) -> bool:
+	var c := casilla(Vector3(x, 0, z))
+	if Reglas.adentro(c):
+		return Reglas.terreno(c) in ["W", "V", "U"]
+	return _cauces and _al_rio(x, z) < 1.0
 
 
 func _ready() -> void:
 	_luz()
 	_suelo()
 	_vegetacion()
+	if Reglas.MAPA.any(func(f: String): return "W" in f):
+		_agua()
 	_casillas()
 	if Reglas.DEFIENDE >= 0:
 		_ciudad()
+	else:
+		_construcciones()
 
 
 func _luz() -> void:
@@ -260,6 +314,8 @@ func _vegetacion() -> void:
 		n += 1
 		if Reglas.DEFIENDE >= 0 and absf(x) < medio().x + 4.5 and casilla(Vector3(x, 0, z)).y in (range(-5, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO + 1)):
 			continue  # ahí hay casas
+		if _mojado(x, z):
+			continue
 		if n % int(paisaje.rocas) == 0:
 			poner.call(rocas, x, z, r.randf_range(.4, 1.2))
 		elif altura(x, z) < 4.5:
@@ -273,6 +329,7 @@ func _vegetacion() -> void:
 		casa.mesh = Figuras.rancho()
 		var x := (medio().x + r.randf_range(2.2, 3.2)) * (-1 if r.randf() < .5 else 1)
 		var z := r.randf_range(-4.5, -1.5)
+		casa.visible = _cauces.is_empty()
 		casa.position = Vector3(x, altura(x, z) - .05, z)
 		casa.rotation.y = r.randf_range(-.6, .6)
 		add_child(casa)
@@ -281,13 +338,90 @@ func _vegetacion() -> void:
 	var p := Figuras.Pieza.new()
 	for i in 5:
 		var a := i * 1.3
-		p.palo(Vector3(cos(a), 0, sin(a)) * .02, Vector3(cos(a) * .05, .09 + .02 * (i % 3), sin(a) * .05), .008, .001, Color("8a9148") if Reglas.TERRENO in ["valle", "monte"] else Color("b59a55"), 3)
+		p.palo(Vector3(cos(a), 0, sin(a)) * .02, Vector3(cos(a) * .05, .09 + .02 * (i % 3), sin(a) * .05), .008, .001, Color("8a9148") if Reglas.TERRENO in ["valle", "monte", "bañado"] else Color("b59a55"), 3)
 	var matas: Array[Transform3D] = []
-	for i in 900:
-		poner.call(matas, r.randf_range(-13, 13), r.randf_range(-13, 9), r.randf_range(.6, 1.3))
+	for i in 60 if Reglas.TERRENO == "salina" else 900:
+		var x := r.randf_range(-13, 13)
+		var z := r.randf_range(-13, 9)
+		if not _mojado(x, z):
+			poner.call(matas, x, z, r.randf_range(.6, 1.3))
 	var malla := p.malla()
 	malla.surface_set_material(0, Figuras.material())
 	_poner(malla, matas).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+# --- Ríos, casas y pircas en campo abierto ---
+
+func _agua() -> void:
+	var lados := Vector2i(Reglas.ANCHO, Reglas.ALTO) + Vector2i.ONE * ORILLA * 2
+	var img := Image.create(lados.x, lados.y, false, Image.FORMAT_RGB8)
+	for y in lados.y:
+		for x in lados.x:
+			var c := Vector2i(x, y) - Vector2i.ONE * ORILLA
+			if c.y < 0 or c.y >= Reglas.ALTO or (not Reglas.adentro(c) and _cauces.is_empty()):
+				continue
+			# Afuera sigue lo que haya en el borde
+			var t := Reglas.terreno(Vector2i(clampi(c.x, 0, Reglas.ANCHO - 1), c.y))
+			if t in ["W", "V", "U"]:
+				img.set_pixel(x, y, Color(1, 1 if t == "V" else 0, 0))
+	var r := NoiseTexture2D.new()
+	r.seamless = true
+	r.generate_mipmaps = true
+	r.noise = FastNoiseLite.new()
+	r.noise.frequency = 0.02
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = AGUA
+	m.set_shader_parameter("mascara", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("ruido", r)
+	m.set_shader_parameter("lados", Vector2(lados))
+	var n := MeshInstance3D.new()
+	n.mesh = _tela(-21, -21, 42, 112, .012)  # los mismos puntos que el suelo, para que no se crucen
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+func _construcciones() -> void:
+	var pircas: Array[Transform3D] = []
+	var tablones: Array[Transform3D] = []
+	var barandas: Array[Transform3D] = []
+	var juncos: Array[Transform3D] = []
+	var piedras: Array[Transform3D] = []
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Reglas.MAPA)
+	for y in Reglas.ALTO:
+		for x in Reglas.ANCHO:
+			var c := Vector2i(x, y)
+			var p := centro(c)
+			match Reglas.terreno(c):
+				"H":
+					edificar(c)
+				"P":
+					# Una pared en cada borde que no da a otra pirca
+					for i in 4:
+						var q: Vector2i = c + Reglas.DIR[i]
+						if not Reglas.adentro(q) or Reglas.terreno(q) != "P":
+							var d := Vector3(Reglas.DIR[i].x, 0, Reglas.DIR[i].y)
+							pircas.append(Transform3D(Basis(Vector3.UP, 0.0 if i % 2 == 0 else PI / 2), p + d * .47))
+				"U":
+					tablones.append(Transform3D(Basis.IDENTITY, p))
+					for s in [-1, 1]:
+						if Reglas.terreno(c + Vector2i(s, 0)) != "U":
+							barandas.append(Transform3D(Basis.IDENTITY, p + Vector3(s * .47, 0, 0)))
+				"V":
+					for i in 7:
+						var e := r.randf_range(.12, .26)
+						piedras.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(e, e * .5, e)), p + Vector3(r.randf_range(-.45, .45), 0, r.randf_range(-.45, .45))))
+				"W":
+					for d: Vector2i in Reglas.DIR:
+						if Reglas.adentro(c + d) and Reglas.terreno(c + d) != "W" and Reglas.terreno(c + d) != "U":
+							for i in 3:
+								var l := r.randf_range(-.4, .4)
+								juncos.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.7, 1.2)), p + Vector3(d.x * .43 + d.y * l, 0, d.y * .43 + d.x * l)))
+	for x: Array in [[pircas, Figuras.pirca], [tablones, Figuras.puente], [barandas, Figuras.baranda], [juncos, Figuras.junco], [piedras, Figuras.roca.bind(0)]]:
+		if x[0]:
+			_poner(x[1].call(), x[0])
 
 
 # --- La ciudad ---
@@ -376,6 +510,8 @@ func _casillas() -> void:
 			n.mesh = _tela(x - medio().x, y - medio().y, 1.0, 8, .025)
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.visible = false
+			if Reglas.MAPA[y][x] in ["U", "V"]:
+				n.position.y = .015
 			add_child(n)
 			_marcas[Vector2i(x, y)] = n
 
