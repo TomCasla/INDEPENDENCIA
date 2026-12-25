@@ -2,7 +2,9 @@
 
 Juegazo: batallas por turnos en 3D en las guerras de independencia sudamericanas. Hecho con Godot 4.8.
 
-Tiene el menú principal, la batalla del valle 7 contra 7 y la campaña beta del norte, con figuras simples. Batalla personalizada y Cómo jugar están por hacerse.
+Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del norte y la batalla personalizada, con figuras simples. Cómo jugar está por hacerse.
+
+En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
 
 La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 7 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí.
 
@@ -23,6 +25,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
 - `scripts/reglas.gd`, `CIUDADES`: los tableros de las ciudades, con casas, barricadas y entradas.
 - `scripts/campania.gd`, desde `PRIMER_SITIO`: cada cuánto hay sitios, tamaño de las columnas, si cae la ciudad, precio de las defensas y premios por conquistar.
+- `scripts/personalizada.gd`: batalla personalizada: topes, regimientos de cada bando y pantalla. Al cambiar un campo o cómo se ve, rehacer las fotos de `imagenes/campos/` con `herramientas/sacar_campos.gd`.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal. Para activar un botón desactivado, agregarle su acción en la lista de `_armar_menu`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
@@ -46,11 +49,14 @@ godot --headless --path . --script res://pruebas/prueba_escenarios.gd -- 10 medi
 godot --path . --script res://pruebas/prueba_escenarios.gd -- jugar carpeta puente
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta
+godot --headless --path . --script res://pruebas/prueba_personalizada.gd
+godot --path . --script res://pruebas/prueba_personalizada.gd -- carpeta
+godot --path . --resolution 1280x720 --script res://herramientas/sacar_campos.gd
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera y `prueba_menu` recorre el menú.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 

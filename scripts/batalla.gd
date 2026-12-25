@@ -29,11 +29,13 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
 const MENU := "res://escenas/menu.tscn"
 const MAPA := "res://escenas/campania.tscn"
+const PERSONALIZADA := "res://escenas/personalizada.tscn"
 const FINALES_ESCARAMUZA := {"gana": "Victoria", "pierde": "Derrota", "retirada": "Retirada"}
 
 var est: Reglas
 var pelea := Campania.pelea  # vacía es la batalla del valle suelta; ver Campania.preparar_pelea
 var escaramuza := false
+var suelta := false  # batalla personalizada: con las reglas de las de campaña, pero sin campaña
 var ellos := "los realistas"
 var fase := "menu"  # menu, ubicar, jugador, rival, fin
 var ocupado := false
@@ -69,6 +71,7 @@ var _por_armar: Array[Callable] = Figuras.pendientes()
 func _ready() -> void:
 	azar.randomize()
 	escaramuza = pelea.has("rivales")
+	suelta = pelea.get("suelta", false)
 	Figuras.bandidos = pelea.get("clase", "") == "bandidos"
 	if escaramuza:
 		Reglas.usar_campo(pelea.campo)
@@ -148,7 +151,7 @@ func _nueva() -> void:
 	ui.mostrar_ficha(null, false)
 	ui.titulo.text = pelea.titulo if escaramuza else "La batalla del valle"
 	ui.rivales.text = "Bandidos" if Figuras.bandidos else "Realistas"
-	ui.estado.text = Campania.fecha() if escaramuza and Campania.e else "Enero de 1816"
+	ui.estado.text = "" if suelta else Campania.fecha() if escaramuza and Campania.e else "Enero de 1816"
 	ui.ronda.text = ""
 	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
 	_refrescar_todas()
@@ -219,10 +222,12 @@ func _pausar() -> void:
 	get_tree().paused = true
 	ui.al_cerrar(func(): get_tree().paused = false)
 	var l := [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
-		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]]
-	if escaramuza:
+		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", _otra_vez if suelta else func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]]
+	if suelta:
+		l.insert(5, ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)])
+	elif escaramuza:
 		l.remove_at(4)
-	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje" if escaramuza else "")
+	ui.cartel("Pausa", "", l, 420, true, "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje" if escaramuza and not suelta else "")
 
 
 func _ver_opciones(volver: Callable) -> void:
@@ -1007,18 +1012,25 @@ func _final(como: String) -> void:
 		if c.bando == 0:
 			var vive := est.fichas.any(func(f): return f.id == id)
 			var puntos: int = c.hizo + 5 * c.huyeron
-			filas.append([c.tipo, 0, c.inicial - c.sufrio if vive else 0, c.inicial, c.hizo, c.sufrio, c.huyeron, puntos == mejor and mejor > 0])
+			filas.append([c.tipo, 0, c.inicial - c.sufrio if vive else 0, c.inicial, c.hizo, c.sufrio, c.huyeron, puntos == mejor and mejor > 0,
+				pelea.propias[id].get("nombre", "") if escaramuza else ""])
 			if puntos == mejor:
 				mejor = -1
 	if escaramuza:
 		ui.cartel("La ciudad resistió" if Reglas.DEFIENDE == 1 and como == "retirada" else FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
-			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas), [["Seguir", _cerrar_escaramuza.bind(como)]])
+			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas),
+			[["Jugar de nuevo", _otra_vez], ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)], ["Menú principal", _al_menu]] if suelta else [["Seguir", _cerrar_escaramuza.bind(como)]])
 		return
 	var botones := [["Jugar de nuevo", _nueva], ["Menú principal", _al_menu]]
 	if pelea.has("prologo"):
 		botones = [["Seguir la historia", _a_la_campania], ["Jugar de nuevo", _nueva]]
 	ui.cartel(FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
 		botones)
+
+
+## Vuelve a cargar la escena, porque en una ciudad pueden haber quedado casas y barricadas rotas.
+func _otra_vez() -> void:
+	_ir_a("res://escenas/batalla.tscn")
 
 
 ## Le pasa a la campaña cómo quedó cada ficha propia y vuelve al mapa.

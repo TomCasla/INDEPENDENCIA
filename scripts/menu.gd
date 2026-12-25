@@ -10,6 +10,7 @@ const BANDERA := preload("res://scripts/bandera.gdshader")
 const Campania := preload("res://scripts/campania.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MAPA := "res://escenas/campania.tscn"
+const PERSONALIZADA := "res://escenas/personalizada.tscn"
 
 var ui: Interfaz
 var son: Sonidos
@@ -170,7 +171,7 @@ func _armar_menu() -> void:
 	aire.custom_minimum_size.y = 6
 	v.add_child(aire)
 	for x: Array in [
-		["Campaña", _campania], ["Batalla personalizada"], ["Cómo jugar"],
+		["Campaña", _campania], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar"],
 		["Opciones", _ver_opciones], ["Créditos", _ver_creditos], ["Salir", get_tree().quit],
 	]:
 		var b := Button.new()
