@@ -140,6 +140,7 @@ func _init() -> void:
 	await foto("g-8-otra")
 	revisar(b.est.dadas == ["ataque", "otra"] and not u.ataco, "una vez más con la tecla 3")
 	# Al terminar, la experiencia
+	b.velocidad = 8.0  # así el final no espera el clic
 	b._final("gana")
 	await cartel()
 	await boton("Seguir")
