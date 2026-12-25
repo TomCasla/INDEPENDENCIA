@@ -1,6 +1,7 @@
 extends SceneTree
 ## Prueba las cuentas de la campaña y mide cómo avanza, con las dos partes jugadas por la computadora.
 ## godot --headless --path . --script res://pruebas/prueba_campania.gd -- [campañas simuladas]
+## Con dos números, desde y hasta qué semilla simula los contratos hasta ser coronel.
 const Campania := preload("res://scripts/campania.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Rival := preload("res://scripts/rival.gd")
@@ -89,9 +90,13 @@ func _init() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(2)))
 	ok(Campania.resumen(2) == "" and not Campania.cargar(2), "partida vacía")
 	expediciones()
+	contratos()
 	print("Campaña: ", "todo bien" if fallas == 0 else "%d fallas" % fallas)
 	var args := OS.get_cmdline_user_args()
-	if args:
+	if args.size() > 1:
+		# Solo los contratos, de una semilla a otra: así se reparte en varios procesos
+		medir_contratos(int(args[0]), int(args[1]))
+	elif args:
 		medir(int(args[0]))
 		medir_expedicion(int(args[0]))
 	quit(1 if fallas else 0)
@@ -143,7 +148,8 @@ func expediciones() -> void:
 	ok(Campania.traba_formar("C") == "Recién con un general", "sin jefe no hay caballería")
 	ok(Campania.zonas_de_expedicion() == ["alrededores"], "desde Jujuy, los alrededores")
 	e.lugar = "salta"
-	Campania.presentarse()
+	e.ejercito[1].hombres = 30
+	Campania.firmar()
 	ok(e.grado == 1 and e.plata == 620 and Campania.tope() == 170, "ascenso a capitán")
 	Campania.formar("A")
 	ok(e.plata == 345 and e.ejercito[-1].tipo == "A", "batería: %d" % e.plata)
@@ -246,7 +252,7 @@ func expediciones() -> void:
 	Campania.viaje = {evento = {clase = "ejercito", hombres = 150, avistado = true}}
 	ok(Campania.esconderse() == 12, "desertores al esconderse")
 	# Las partidas de la beta anterior siguen sirviendo
-	for k in ["grado", "expedicion", "ayuda"]: e.erase(k)
+	for k in ["grado", "expedicion", "ayuda", "contrato", "cumplidos", "vencido", "carta"]: e.erase(k)
 	e.plata = 10
 	Campania.guardar()
 	ok(Campania.cargar() and Campania.e.grado == 1 and Campania.e.plata == 610 and Campania.e.expedicion.is_empty(), "partida de la beta anterior")
@@ -335,3 +341,157 @@ func medir_expedicion(n: int) -> void:
 			plata += e.plata - 20
 			perdidos += 120 - (Campania.hombres() if r[0] != "pierde" else 0)
 		print("%s%s: ganadas %d de %d, %d hombres perdidos y %d pesos por pelea, %d rondas" % [x[0], " esperando" if x[1] else "", ganadas, n, perdidos / n, plata / n, rondas / n])
+
+
+## Gana sin bajas la pelea contra n rivales de esa clase, en expedición.
+func ganar(clase: String, n: int, aguanto := false) -> void:
+	var e := Campania.e
+	e.peleas = 0.0
+	if e.expedicion.is_empty(): Campania.salir_expedicion("territorio")
+	Campania.viaje = {desde = e.lugar, hasta = e.lugar, dias = 2, terreno = "quebrada", evento = {clase = clase, k = 1.0, hombres = n}}
+	Campania.preparar_pelea(aguanto)
+	Campania.cerrar_pelea("gana", Campania.pelea.propias.map(func(f): return {pie = f.hombres, huidos = 0, caidos = 0}), aguanto)
+
+
+func contratos() -> void:
+	Campania.nueva("normal")
+	var e := Campania.e
+	e.lugar = "salta"
+	Campania.firmar()
+	ok(e.jefe == "" and e.plata == 20 and e.contrato.is_empty(), "con 30 hombres no te toman")
+	e.ejercito[1].hombres = 40
+	Campania.firmar()
+	ok(e.contrato == {jefe = "Güemes", victorias = 0, vence = 120} and e.grado == 1 and e.plata == 620, "primer contrato: %s" % e.contrato)
+	Campania.firmar()
+	ok(e.plata == 620 and Campania.puede_firmar() == "", "no se firma dos veces")
+	e.lugar = "tucuman"
+	ok(Campania.puede_firmar() == "", "no se cambia de jefe con un contrato en curso")
+	# Solo cuentan las victorias contra 80 o más, también las de resistir
+	e.lugar = "humahuaca"
+	ganar("patrulla", 79)
+	ok(e.contrato.victorias == 0, "79 no cuenta")
+	ganar("patrulla", 80)
+	ganar("ejercito", 200, true)
+	ok(e.contrato.victorias == 2 and Campania.leer_carta() == "", "cuentan 80 y resistir")
+	var antes: int = e.plata
+	ganar("patrulla", 100)
+	ok(e.contrato.is_empty() and e.grado == 2 and e.cumplidos == 1 and e.plata == antes + 600 and Campania.tope() == 220, "mayor")
+	ok(Campania.cargar(), "guardado con la noticia pendiente")
+	e = Campania.e
+	ok(Campania.leer_carta() == "ascenso" and Campania.leer_carta() == "", "la noticia se lee una vez")
+	ganar("patrulla", 100)
+	ok(e.grado == 2 and e.contrato.is_empty(), "sin contrato no se asciende")
+	Campania.volver()
+	# Cambio de jefe y contrato vencido
+	e.lugar = "tucuman"
+	antes = e.plata
+	Campania.firmar()
+	ok(e.jefe == "Belgrano" and e.grado == 2 and e.plata == antes + 600 and Campania.base() == "tucuman", "cambio de jefe")
+	Campania.pasar(120, true)
+	ok(not e.contrato.is_empty() and Campania.quedan() == 0, "el último día todavía vale")
+	Campania.pasar(1, true)
+	ok(e.contrato.is_empty() and e.grado == 2 and Campania.leer_carta() == "vencido", "vencido")
+	antes = e.plata
+	Campania.firmar()
+	ok(e.plata == antes and not e.contrato.is_empty() and Campania.hombres() == 100, "después de vencido no hay adelanto, pero sí gente")
+	for vez in 3:
+		e.lugar = "humahuaca"
+		for i in 3: ganar("patrulla", 90)
+		ok(e.grado == [3, 4, 4][vez] and Campania.leer_carta() == ["ascenso", "ascenso", "cumplido"][vez], "contrato %d" % vez)
+		Campania.volver()
+		e.lugar = "salta"
+		antes = e.plata
+		Campania.firmar()
+		ok(e.plata == antes + 600, "cumplir devuelve el adelanto")
+	ok(Campania.GRADOS[e.grado].nombre == "Coronel" and Campania.tope() == 320, "coronel")
+	# Los rivales crecen con el grado y entran en sus unidades
+	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50}, {tipo = "I", hombres = 50}, {tipo = "F", hombres = 50}, {tipo = "C", hombres = 50}, {tipo = "C", hombres = 50}, {tipo = "A", hombres = 20}]
+	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 210 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 300 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "topes de coronel")
+	for n in range(60, 321):
+		var suma := 0
+		for f: Dictionary in Campania.fichas_rivales("ejercito", n):
+			suma += f.hombres
+			ok(f.hombres > 0 and f.hombres <= (20 if f.tipo == "A" else 50), "ficha rival con %d: %s" % [n, f])
+		ok(suma == n, "suma de %d rivales" % n)
+	# Una partida de antes de los contratos empieza el primero al cargarla
+	e = capitan()
+	e.dia = 40
+	for k in ["contrato", "cumplidos", "vencido", "carta"]: e.erase(k)
+	Campania.guardar()
+	ok(Campania.cargar() and Campania.e.contrato == {jefe = "Güemes", victorias = 0, vence = 160} and Campania.e.plata == 20, "partida anterior a los contratos")
+
+
+## Viaja por el camino más corto en tramos, peleando lo que aparezca, hasta un lugar.
+func ir(hasta: String, semilla: Array) -> void:
+	var e := Campania.e
+	while e.lugar != hasta:
+		var de := {hasta: ""}
+		var cola := [hasta]
+		while cola:
+			var l: String = cola.pop_front()
+			for s: Array in Campania.salidas(l):
+				if not de.has(s[1]):
+					de[s[1]] = l
+					cola.append(s[1])
+		var sigue: String = de[e.lugar]
+		Campania.salir(Campania.salidas(e.lugar).filter(func(s): return s[1] == sigue)[0][0])
+		var ev: Dictionary = Campania.viaje.evento
+		if ev.has("hombres"):
+			Campania.preparar_pelea(ev.get("avistado", false))
+			semilla[0] += 1
+			var r := pelear(semilla[0])
+			Campania.cerrar_pelea(r[0], r[1], r[2])
+		else:
+			if ev.get("clase") == "voluntarios": Campania.sumar_gente(5)
+			Campania.llegar()
+
+
+func comprar() -> void:
+	var e := Campania.e
+	for t: String in ["A", "C", "F", "C", "I", "F"]:
+		if Campania.cuantas(t) < (2 if t in ["C", "F"] else 1): Campania.formar(t)
+	for paso in 400:
+		var mejor := -1
+		for i: int in e.ejercito.size():
+			var f: Dictionary = e.ejercito[i]
+			if Campania.traba_reclutar(f.tipo, f.hombres, 1) == "" and (mejor < 0 or f.hombres < e.ejercito[mejor].hombres): mejor = i
+		if mejor < 0: break
+		Campania.reclutar(mejor, 1)
+
+
+## De capitán a coronel: recluta en Salta y Jujuy, y pelea en territorio realista desde Humahuaca.
+func medir_contratos(de: int, a: int) -> void:
+	for s in range(de, a):
+		Campania.nueva("normal")
+		Campania.dado.seed = s
+		var e := Campania.e
+		e.lugar = "salta"
+		e.ejercito[1].hombres = 40
+		var semilla := [s * 1000]
+		var t := "Semilla %d:" % s
+		var vencidos := 0
+		while e.grado < 4 and e.dia < 600:
+			ir("salta", semilla)
+			var g: int = e.grado
+			if Campania.puede_firmar():
+				if e.vencido: vencidos += 1
+				Campania.firmar()
+				t += " | %s día %d, %d hombres, %d pesos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata]
+				g = e.grado
+			comprar()
+			Campania.descansar()
+			ir("jujuy", semilla); comprar()
+			ir("humahuaca", semilla)
+			while e.lugar == "humahuaca" and e.contrato and Campania.hombres() > Campania.tope() * .45:
+				Campania.descansar()
+				Campania.salir_expedicion("territorio")
+				while e.expedicion and e.contrato and Campania.en_pie() > Campania.tope() * .4 and Campania.cansancio() == 0:
+					Campania.avanzar()
+					if not Campania.viaje: continue
+					var ev: Dictionary = Campania.viaje.evento
+					Campania.preparar_pelea(ev.get("avistado", false))
+					semilla[0] += 1
+					var r := pelear(semilla[0])
+					Campania.cerrar_pelea(r[0], r[1], r[2])
+				if e.expedicion: Campania.volver()
+		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d vencidos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, vencidos])

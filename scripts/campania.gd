@@ -43,8 +43,15 @@ const FUERZA := 10  # hombres de cada una de las tres fichas del comienzo
 const GRADOS := [
 	{nombre = "Sin jefe", tope = 60, fichas = 5},
 	{nombre = "Capitán", tope = 170, fichas = 7},
+	{nombre = "Mayor", tope = 220, fichas = 7},
+	{nombre = "Teniente coronel", tope = 270, fichas = 7},
+	{nombre = "Coronel", tope = 320, fichas = 7},
 ]
-const ADELANTO := 600  # pesos que da el general al tomarte
+## Contratos con un general: ganar unas batallas contra GRANDE hombres o más antes de que venza el plazo.
+## Cada uno cumplido es un ascenso, hasta coronel.
+const ADELANTO := 600  # pesos al firmar, salvo que el anterior haya vencido
+const CONTRATO := {victorias = 3, dias = 120, premio = 300}
+const SEGUNDA := 100  # hasta cuántos hombres completa la tropa si el anterior venció: sin plata ni gente no se sale más del pozo
 const FICHA_MIN := 5
 const FICHA_MAX := 50
 const PARA_JEFE := 50
@@ -66,15 +73,16 @@ const EVENTO := {"frontera": .6, "cercana": .4, "retaguardia": .2}
 const PESOS := {"bandidos": 3.0, "voluntarios": 2.0, "mal_tiempo": 2.0, "dispersos": 2.0, "saqueadores": 1.5}
 const SOLO_CERCA := ["dispersos", "saqueadores"]  # no aparecen en la retaguardia
 const PESOS_FRONTERA := {"ejercito": 1.5, "emboscada": 1.0}  # se suman en la frontera cuando ya hay jefe
+## Cuántos son: entre de y a por cada hombre propio en pie, con piso y tope. crece: lo que sube el tope con cada ascenso.
 const RIVALES := {
 	"bandidos": {de = .45, a = .8, tope = 40, fichas = ["I", "F", "I"], nombre = "Bandidos", huye = .5},
 	"dispersos": {de = .45, a = .8, tope = 40, fichas = ["F", "I", "F"], nombre = "Realistas dispersos", moral = 0},
 	"saqueadores": {de = .7, a = 1.1, tope = 60, fichas = ["I", "F", "C"], nombre = "Saqueadores realistas"},
-	"patrulla": {de = .65, a = 1.0, piso = 80, tope = 120, nombre = "Patrulla realista", paga = 3},
+	"patrulla": {de = .65, a = 1.0, piso = 80, tope = 120, crece = 30, nombre = "Patrulla realista", paga = 3},
 	"caravana": {de = .25, a = .4, piso = 20, tope = 40, fichas = ["I", "F", "I"], nombre = "Escolta de la caravana", paga = 6},
-	"campamento": {de = .7, a = 1.0, piso = 60, tope = 140, nombre = "Campamento realista", paga = 3, moral = 0},
-	"emboscada": {de = .7, a = 1.05, piso = 30, tope = 150, nombre = "Emboscada realista", paga = 3},
-	"ejercito": {de = .85, a = 1.25, piso = 120, tope = 240, nombre = "Ejército realista", paga = 3},
+	"campamento": {de = .7, a = 1.0, piso = 60, tope = 140, crece = 30, nombre = "Campamento realista", paga = 3, moral = 0},
+	"emboscada": {de = .7, a = 1.05, piso = 30, tope = 150, crece = 30, nombre = "Emboscada realista", paga = 3},
+	"ejercito": {de = .85, a = 1.25, piso = 120, tope = 240, crece = 20, nombre = "Ejército realista", paga = 3},
 }
 ## Unidades de los rivales que no tienen lista propia: las primeras 3 a 7, según cuántos hombres sean.
 const COLUMNA := ["I", "F", "C", "I", "G", "A", "F"]
@@ -114,7 +122,7 @@ static func nueva(nivel: String) -> void:
 		version = VERSION, nivel = nivel, dia = 0, lugar = INICIO, plata = PLATA,
 		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA}, {tipo = "F", hombres = FUERZA}],
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
-		grado = 0, expedicion = {}, ayuda = -REPONE,
+		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
 	}
 	for k: String in LUGARES:
 		e.voluntarios[k] = LUGARES[k].voluntarios
@@ -182,6 +190,9 @@ static func _leer(n: int) -> Dictionary:
 		# Partida de la beta anterior: ahí el general no daba plata
 		d.merge({grado = 1 if d.jefe else 0, expedicion = {}, ayuda = -REPONE})
 		d.plata += ADELANTO if d.jefe else 0
+	if not d.has("contrato"):
+		# De antes de los contratos: el que ya tenía jefe empieza el primero ahora
+		d.merge({contrato = _contrato(d.jefe, d.dia) if d.jefe else {}, cumplidos = 0, vencido = false, carta = ""})
 	return d
 
 
@@ -258,7 +269,8 @@ static func zona_de(camino: int) -> String:
 
 
 static func cuantos(p: Dictionary) -> int:
-	return clampi(roundi(p.k * en_pie()), RIVALES[p.clase].get("piso", 5), RIVALES[p.clase].tope)
+	var r: Dictionary = RIVALES[p.clase]
+	return clampi(roundi(p.k * en_pie()), r.get("piso", 5), r.tope + r.get("crece", 0) * maxi(0, e.grado - 1))
 
 
 ## Lo que se cuenta en los pueblos, con un margen de error.
@@ -282,6 +294,10 @@ static func pasar(dias: int, descansando := false) -> int:
 			if e.dia >= e.repone[k]:
 				e.voluntarios[k] = LUGARES[k].voluntarios
 				e.repone.erase(k)
+		if e.contrato and e.dia > e.contrato.vence:
+			e.contrato = {}
+			e.vencido = true
+			e.carta = "vencido"
 		if e.partidas.size() < PARTIDAS and dado.randf() < NUEVA_PARTIDA:
 			_nueva_partida()
 	return se_van
@@ -332,7 +348,7 @@ static func traba_reclutar(tipo: String, tiene: int, n: int) -> String:
 		return "Solo en las ciudades"
 	if hombres() + n > tope():
 		return "%s podés llevar hasta %d hombres" % ["Sin jefe" if e.grado == 0 else "Con tu grado", tope()]
-	var maximo := CANONES_MAX if tipo == "A" else FICHA_MAX
+	var maximo := _maximo(tipo)
 	if tiene + n > maximo:
 		return "Hasta %d hombres por unidad" % maximo
 	if e.voluntarios[e.lugar] < n:
@@ -622,7 +638,23 @@ static func fichas_rivales(clase: String, n: int) -> Array:
 		r.append({tipo = t, hombres = floori(n * Reglas.TIPOS[t].hombres / total)})
 		faltan -= r[-1].hombres
 	r[0].hombres += faltan
+	# Los que no entran en una unidad pasan a la más chica que tenga lugar
+	for f: Dictionary in r:
+		while f.hombres > _maximo(f.tipo):
+			var libres := r.filter(func(o): return o.hombres < _maximo(o.tipo))
+			if libres.is_empty():
+				break
+			var menor: Dictionary = libres[0]
+			for o: Dictionary in libres:
+				if o.hombres < menor.hombres:
+					menor = o
+			f.hombres -= 1
+			menor.hombres += 1
 	return r
+
+
+static func _maximo(tipo: String) -> int:
+	return CANONES_MAX if tipo == "A" else FICHA_MAX
 
 
 ## Deja lista la pelea del evento para que la lea la batalla. Con esperar, se los recibe en posición:
@@ -725,6 +757,8 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false) -> void:
 			var n := sumar_gente(3)
 			if n:
 				t += " Del pueblo que defendiste se te suman [b]%d[/b] voluntarios." % n
+		if cuenta(ev):
+			t += "\n\n" + _sumar_victoria()
 	else:
 		destino = viaje.desde
 		e.derrotas += int(como == "pierde")
@@ -803,8 +837,66 @@ static func traba_jefe() -> String:
 	return "" if hombres() >= PARA_JEFE else "Necesitás %d hombres" % PARA_JEFE
 
 
-static func presentarse() -> void:
-	e.jefe = LUGARES[e.lugar].jefe
-	e.grado = 1
-	e.plata += ADELANTO
+static func _contrato(con: String, dia: int) -> Dictionary:
+	return {jefe = con, victorias = 0, vence = dia + CONTRATO.dias}
+
+
+## El general de acá con el que se puede firmar ahora, o "". Mientras corre un contrato no se cambia de jefe.
+static func puede_firmar() -> String:
+	return LUGARES[e.lugar].get("jefe", "") if e.contrato.is_empty() else ""
+
+
+## Lo que se cobra al firmar: nada si el contrato anterior venció sin cumplirse.
+static func adelanto() -> int:
+	return 0 if e.vencido else ADELANTO
+
+
+## Los hombres de infantería que da el general al firmar de nuevo después de un contrato vencido.
+static func refuerzo() -> int:
+	return maxi(0, SEGUNDA - hombres()) if e.vencido else 0
+
+
+## Firma con el general de acá. La primera vez, además, da el grado de capitán.
+static func firmar() -> void:
+	var con := puede_firmar()
+	if con == "" or (e.jefe == "" and traba_jefe()):
+		return
+	e.jefe = con
+	e.grado = maxi(e.grado, 1)
+	e.plata += adelanto()
+	sumar_gente(refuerzo())
+	e.contrato = _contrato(con, e.dia)
 	guardar()
+
+
+static func quedan() -> int:
+	return e.contrato.vence - e.dia
+
+
+## Si ganarle a este rival suma para el contrato.
+static func cuenta(ev: Dictionary) -> bool:
+	return not e.contrato.is_empty() and ev.get("hombres", 0) >= GRANDE
+
+
+## Anota una victoria del contrato y, si era la última, da el premio y el ascenso. Devuelve qué decir.
+static func _sumar_victoria() -> String:
+	var c: Dictionary = e.contrato
+	c.victorias += 1
+	if c.victorias < CONTRATO.victorias:
+		return "Contrato con %s: llevás [b]%d de %d[/b] victorias." % [c.jefe, c.victorias, CONTRATO.victorias]
+	e.contrato = {}
+	e.vencido = false
+	e.cumplidos += 1
+	e.plata += CONTRATO.premio
+	e.carta = "ascenso" if e.grado < GRADOS.size() - 1 else "cumplido"
+	e.grado = mini(e.grado + 1, GRADOS.size() - 1)
+	return "[b]Cumpliste el contrato con %s.[/b]" % c.jefe
+
+
+## La noticia del contrato que falta mostrar: ascenso, cumplido, vencido o "". Se lee una sola vez.
+static func leer_carta() -> String:
+	var c: String = e.carta
+	if c:
+		e.carta = ""
+		guardar()
+	return c
