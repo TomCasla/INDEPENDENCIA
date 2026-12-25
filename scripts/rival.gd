@@ -1,0 +1,173 @@
+extends RefCounted
+## Cómo piensa el rival: arma turnos completos con varios planes, imagina la respuesta y
+## elige el que mejor lo deja. Usa las mismas reglas y el mismo azar que el jugador.
+
+const Reglas := preload("res://scripts/reglas.gd")
+const VALOR := {"I": 1.0, "F": 1.2, "C": 1.3, "A": 1.5, "G": 2.0}
+const ORDEN := "AFCIG"
+## riesgo: cuánto acepta bajas; avance: ganas de acercarse; loma: valor de pisarla; ruido: errores.
+const PLANES := {
+	"avanzar": {riesgo = 1.0, avance = 0.4, loma = 1.0, ruido = 1.0},
+	"firme": {riesgo = 0.6, avance = 0.1, loma = 3.0, ruido = 1.0},
+	"cargar": {riesgo = 1.8, avance = 0.8, loma = 0.0, ruido = 1.0},
+	"replegar": {riesgo = 0.0, avance = -0.2, loma = 1.0, ruido = 1.0},
+}
+## Cómo supone que se juega cuando imagina.
+const SUPUESTO := {riesgo = 0.8, avance = 0.35, loma = 0.0, ruido = 0.3}
+const NIVELES := {
+	"facil": {pruebas = 1, hondo = 1, repite = 1, ruido = 6.0},
+	"normal": {pruebas = 1, hondo = 3, repite = 1, ruido = 4.0},
+	"dificil": {pruebas = 4, hondo = 3, repite = 2, ruido = 1.0},
+}
+const ESTILOS := {
+	"lanzado": ["cargar", "avanzar"],
+	"equilibrado": ["avanzar", "firme", "cargar", "replegar"],
+	"cauto": ["firme", "replegar"],
+}
+## Tres formaciones en las filas 0 y 1. Infantería y fusileros adelante, cañones y general atrás.
+const FORMACIONES := [
+	[["C", 9, 1], ["I", 8, 1], ["F", 7, 1], ["F", 5, 1], ["I", 3, 1], ["G", 6, 0], ["A", 2, 0]],
+	[["C", 1, 1], ["I", 4, 1], ["I", 6, 1], ["F", 3, 1], ["F", 7, 1], ["G", 5, 0], ["A", 8, 0]],
+	[["C", 10, 1], ["F", 8, 1], ["I", 7, 1], ["I", 5, 1], ["F", 4, 1], ["G", 6, 0], ["A", 9, 0]],
+]
+
+
+static func orden(est: Reglas, bando: int, q: RandomNumberGenerator) -> Array[Reglas.Ficha]:
+	var l := []
+	for f in est.fichas:
+		if f.bando == bando:
+			l.append([ORDEN.find(f.tipo) + q.randf(), f])
+	l.sort_custom(func(a, b): return a[0] < b[0])
+	var r: Array[Reglas.Ficha] = []
+	for x in l:
+		r.append(x[1])
+	return r
+
+
+## Qué hace una ficha: {alcanza, hasta, blanco, choque}.
+static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNumberGenerator) -> Dictionary:
+	var riesgo: float = plan.riesgo + 0.02 * est.medio_turno
+	var avance: float = plan.avance + 0.012 * est.medio_turno
+	var enemigos: Array[Reglas.Ficha] = []
+	var decaidas: Array[Vector2i] = []
+	for f in est.fichas:
+		if f.bando != u.bando:
+			enemigos.append(f)
+		elif f != u and f.moral == 0:
+			decaidas.append(f.pos)
+	var vu: float = VALOR[u.tipo]
+	var temor := -maxf(0.15, 1 - riesgo * 0.5) * 0.6 * vu * (1.4 if u.tipo == "G" else 1.0)
+	var alc := est.alcanzables(u)
+	var origen := u.pos
+	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false}
+	var mejor_v := -INF
+	for c: Vector2i in alc:
+		var pasos: int = alc[c][0]
+		var ter: String = Reglas.MAPA[c.y][c.x]
+		# Las bajas sobre u dependen de dónde está parada, así que se la prueba en c
+		u.pos = c
+		var cerca := 99
+		var peligro := 0.0
+		for e in enemigos:
+			var d := Reglas.distancia(c, e.pos)
+			cerca = mini(cerca, d)
+			if e.tiro > 0 and d <= e.alcance + (0 if e.tipo == "A" else 1):
+				peligro += Reglas.bajas(e, u, e.pos, false, e.hombres)
+			elif e.choque > 1 and d <= e.pasos:
+				peligro += e.hombres * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
+		var base: float = temor * peligro + q.randf() * plan.ruido
+		if not (u.tipo == "A" and cerca <= 6):
+			base -= avance * cerca
+		if ter == "L":
+			base += plan.loma
+		if u.tipo == "G":
+			for p in decaidas:
+				if Reglas.distancia(c, p) <= Reglas.RADIO_GENERAL:
+					base += 1.5
+		if base > mejor_v:
+			mejor_v = base
+			mejor.hasta = c; mejor.blanco = null
+		for e in enemigos:
+			if Reglas.distancia(c, e.pos) > maxi(1, u.alcance):
+				continue
+			var modo := est.ataque_posible(u, e, c, pasos)
+			if modo == "":
+				continue
+			var choque := modo == "choque"
+			var k := minf(e.hombres, Reglas.bajas(u, e, c, choque, u.hombres))
+			var v: float = k * VALOR[e.tipo]
+			if Reglas.huiria(e, int(e.hombres - k)):
+				v += 6 * VALOR[e.tipo]
+			elif choque:
+				var r := Reglas.bajas(e, u, e.pos, true, int(e.hombres - k), true)
+				v -= r * vu * 0.8 * (1 - minf(0.5, riesgo * 0.4))
+				if u.hombres - r < Reglas.HUYE * u.inicial:
+					v -= 6 * vu
+			if base + v > mejor_v:
+				mejor_v = base + v
+				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque
+	u.pos = origen
+	return mejor
+
+
+static func mirar_al_mas_cercano(est: Reglas, u: Reglas.Ficha) -> void:
+	var m: Reglas.Ficha = null
+	for e in est.fichas:
+		if e.bando != u.bando and (m == null or Reglas.distancia(u.pos, e.pos) < Reglas.distancia(u.pos, m.pos)):
+			m = e
+	if m:
+		u.mira = Reglas.rumbo(u.pos, m.pos)
+
+
+## Juega un turno entero sin mostrarlo, para imaginar.
+static func turno_imaginado(est: Reglas, bando: int, plan: Dictionary, q: RandomNumberGenerator, dados: RandomNumberGenerator) -> void:
+	est.empezar_turno(bando)
+	jugar_fichas(est, bando, plan, q, dados)
+
+
+static func jugar_fichas(est: Reglas, bando: int, plan: Dictionary, q: RandomNumberGenerator, dados: RandomNumberGenerator) -> void:
+	for u in orden(est, bando, q):
+		if est.ganador() >= 0:
+			return
+		if not est.fichas.has(u):
+			continue
+		var d := decidir(est, u, plan, q)
+		est.mover(u, d.alcanza, d.hasta)
+		if d.blanco:
+			est.atacar(u, d.blanco, d.choque, dados)
+		else:
+			mirar_al_mas_cercano(est, u)
+
+
+static func valor(est: Reglas, bando: int) -> float:
+	var s := 0.0
+	for f in est.fichas:
+		s += (1 if f.bando == bando else -1) * VALOR[f.tipo] * (20.0 * f.hombres / f.inicial + 8 + 2 * f.moral)
+	return s
+
+
+## Se llama con el turno del bando ya empezado. Devuelve {nombre, plan, semilla}.
+static func pensar(est: Reglas, bando: int, nivel: String, estilo: String, rng: RandomNumberGenerator) -> Dictionary:
+	var n: Dictionary = NIVELES[nivel]
+	var mejor := {}
+	var mejor_v := -INF
+	var q := RandomNumberGenerator.new()
+	for nombre: String in ESTILOS[estilo]:
+		var plan: Dictionary = PLANES[nombre].duplicate()
+		plan.ruido = maxf(plan.ruido, n.ruido)
+		for _i in n.pruebas:
+			var semilla := rng.randi()
+			q.seed = semilla
+			var a: Reglas = est.copia()
+			jugar_fichas(a, bando, plan, q, rng)
+			var v := 0.0
+			for _j in n.repite:
+				var b: Reglas = a.copia()
+				for h in n.hondo:
+					if b.ganador() < 0:
+						turno_imaginado(b, (bando + 1 + h) % 2, SUPUESTO, rng, rng)
+				v += valor(b, bando)
+			if v > mejor_v:
+				mejor_v = v
+				mejor = {nombre = nombre, plan = plan, semilla = semilla}
+	return mejor
