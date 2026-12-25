@@ -4,6 +4,7 @@ extends Node2D
 
 const Campania := preload("res://scripts/campania.gd")
 const Paginas := preload("res://scripts/paginas.gd")
+const Historia := preload("res://scripts/historia.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -227,7 +228,8 @@ func _acercar(k: float, en: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_jinete.mesh = Figuras.montado(0, 1, "marcha" if viajando and not ui.hay_cartel() else "quieto", fmod(_t * 1.7, 1.0))
+	var anda: bool = viajando and not ui.hay_cartel()
+	Figuras.posar(_jinete, "marcha" if anda else "quieto", _t * (1.7 if anda else .15))
 	var tam := _todo.texture.get_size()
 	centro = centro.clamp(Vector2.ZERO, tam)
 	_todo.scale = Vector2.ONE * zoom
@@ -504,7 +506,7 @@ func _armar_jinete() -> void:
 	_vista.msaa_3d = Viewport.MSAA_4X
 	add_child(_vista)
 	_jinete = MeshInstance3D.new()
-	_jinete.mesh = Figuras.montado(0, 1)
+	Figuras.vestir(_jinete, "C", 0, 1)
 	_vista.add_child(_jinete)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -784,10 +786,10 @@ func _presentarse() -> void:
 	Campania.firmar()
 	actualizar()
 	var porque: String = {
-		"Güemes": "Güemes no olvida que usted defendió Salta cuando la orden era irse.",
-		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarlo antes que perderlo.",
+		"Güemes": "Güemes tampoco se entendió con Rondeau, y no olvida quién frenó a los realistas cuando la orden era irse.",
+		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarte antes que perderte.",
 	}[Campania.e.jefe]
-	ui.cartel("Capitán, otra vez", "[center][i]%s Lo toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
+	ui.cartel("Capitán, otra vez", "[center][i]%s Te toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
 		porque, _dias(Campania.e.dia), Campania.hombres(), Campania.e.victorias, "victoria" if Campania.e.victorias == 1 else "victorias", Campania.ADELANTO, Campania.tope(), Campania.max_fichas(), _condiciones()], [["Seguir", func(): pass], ["Menú principal", _al_menu]], 800)
 
 
@@ -900,7 +902,7 @@ func _carta(luego := func(): pass) -> bool:
 		ui.cartel("Contrato cumplido", "[center]%s\n\n%s[/center]" % [premio, firma], [["Seguir", luego]], 760)
 	elif e.grado == Campania.GRADOS.size() - 1:
 		son.tocar("fusiles")  # salva de honor
-		ui.cartel("Coronel", "[center][i]Le devuelven el grado que perdió en el valle. El parte dice que el coronel nunca dejó de serlo para los hombres que lo siguieron.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
+		ui.cartel("Coronel", "[center][i]Esta vez la carta de Buenos Aires trae otra cosa: te devuelven el grado que te quitaron por lo del valle. Los treinta que se quedaron con vos nunca dejaron de llamarte coronel.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
 	else:
 		var falta: int = Campania.GRADOS.size() - 1 - e.grado
 		ui.cartel("Ascenso a %s" % Campania.GRADOS[e.grado].nombre.to_lower(), "[center][i]%s[/i]\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nTe %s para volver a ser coronel. %s[/center]" % [
@@ -1404,14 +1406,17 @@ func _novedad() -> void:
 	var n := Campania.novedad
 	Campania.novedad = {}
 	if n.has("inicio"):
-		ui.cartel("La vuelta", "[center][i]Septiembre de 1816. La independencia ya está declarada, pero su nombre sigue manchado: usted desobedeció una orden en el valle, cerca de Salta, y le quitaron el grado.\n\nEn Jujuy, lejos de los que lo juzgaron, lo esperan treinta hombres que no lo abandonaron.[/i]\n\nTenés [b]30 hombres[/b] y [b]20 pesos[/b]. Peleá contra las partidas que andan por los caminos, juntá [b]50 hombres[/b] y presentate ante Güemes, en Salta, o ante Belgrano, en Tucumán.[/center]",
-			[["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(func(): pass)]], 860)
+		Historia.castigo(ui, n.inicio, _la_vuelta)
 	elif n.has("texto"):
 		ui.cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 	elif Campania.e.expedicion:
 		_preguntar()
 	else:
 		_al_dia()
+
+
+func _la_vuelta() -> void:
+	ui.cartel("La vuelta", "[center]%s[/center]" % Historia.VUELTA, [["Empezar", func(): pass], ["Cómo se juega", _ayuda.bind(_la_vuelta)]], 900)
 
 
 func _ayuda(volver: Callable) -> void:

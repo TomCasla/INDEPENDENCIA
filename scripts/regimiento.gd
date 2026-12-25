@@ -4,21 +4,25 @@ extends Node3D
 const Reglas := preload("res://scripts/reglas.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Escenario := preload("res://scripts/escenario.gd")
+const Poses := preload("res://scripts/poses.gd")
 const ESCALA := 0.5
+const PASA := .16  # lo que tarda en pasar de una pose a la otra
 const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
 
 ## vel: ciclos por segundo (o duración, si es de una sola vez). suelto: cuánto va cada uno a su aire.
 const ANIM := {
-	"marcha": {vel = 2.1, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
+	"quieto": {vel = .13, suelto = 1.0}, "marcha": {vel = 2.1, suelto = .07}, "carga": {vel = 2.8, suelto = .5}, "pelea": {vel = 1.6, suelto = 1.0},
 	"huida": {vel = 3.2, suelto = 1.0}, "festejo": {vel = 1.5, suelto = 1.0}, "recarga": {vel = 1.5, suelto = .6}, "dispara": {vel = .4, una_vez = true},
-	"encabrita": {vel = 1.0, una_vez = true}, "redobla": {vel = 1.05, suelto = 0},
+	"encabrita": {vel = 1.0, una_vez = true},
 }
 ## Formaciones: "" es la normal, de tres filas. La línea tira de una punta a la otra en TIRA_LINEA segundos.
 const FORMA := 1.1  # lo que tardan en cambiar
 const TIRA_LINEA := 1.1
 
-static var _apagado: StandardMaterial3D
 static var _llama: StandardMaterial3D
+
+signal levanta_polvo(en: Vector3)
+signal tira(en: Vector3, hacia: Vector3)
 
 var tipo := ""
 var bando := 0
@@ -33,6 +37,7 @@ var _t := 0.0
 var _esparce := 0.0
 var _recarga := 0.0
 var _total := 0
+var _polvo := 0.0
 var formacion := ""
 var _formando := 0.0
 var _enfrente := 0.0  # en el cuadro, de qué lado viene el que ataca (ángulo propio)
@@ -61,8 +66,13 @@ func armar(f: Reglas.Ficha) -> void:
 				lugares.append(l.p)
 	for i in lugares.size():
 		var m := MeshInstance3D.new()
-		m.mesh = _malla(i, "quieto", 0)
-		m.scale = Vector3.ONE * (ESCALA * (1.2 if tipo == "G" and i == 0 else 1.0))
+		match tipo:
+			"C": Figuras.vestir(m, "C", bando, (i * 2 + bando + f.id) % 5)
+			"A": Figuras.vestir(m, "S", bando)
+			"G": Figuras.vestir(m, "J" if i == 0 else "I", bando)
+			_: Figuras.vestir(m, tipo, bando)
+		m.add_to_group("cuerpos")
+		m.scale = Vector3.ONE * (ESCALA * (1.15 if tipo == "G" and i == 0 else randf_range(.965, 1.035)))
 		m.position = Vector3(lugares[i].x + randf_range(-.015, .015), 0, lugares[i].y + randf_range(-.015, .015))
 		m.rotation.y = randf_range(-.06, .06)
 		m.set_meta("d", randf())
@@ -142,8 +152,9 @@ func formar(cual: String) -> void:
 	elif cual == "columna":
 		if not _tambor:
 			_tambor = MeshInstance3D.new()
+			Figuras.vestir(_tambor, "T", bando)
+			_tambor.add_to_group("cuerpos")
 			_tambor.scale = Vector3.ONE * ESCALA
-			_tambor.mesh = Figuras.soldado("T", bando, "quieto")
 			_tambor.set_meta("d", 0.0)
 			add_child(_tambor)
 		_tambor.position = Vector3(0, 0, -.42)
@@ -193,14 +204,6 @@ func _segun_formacion(m: MeshInstance3D, que: String) -> String:
 	return que
 
 
-func _malla(i: int, que: String, k: float) -> ArrayMesh:
-	match tipo:
-		"C": return Figuras.montado(bando, (i + bando * 2) % 4, "marcha" if que == "carga" else que, k)
-		"A": return Figuras.soldado("S", bando, {"carga": "marcha", "apunta": "dispara", "recarga": "quieto"}.get(que, que), k)
-		"G": return Figuras.soldado("J" if i == 0 else "I", bando, que, k)
-	return Figuras.soldado(tipo, bando, que, k)
-
-
 func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = malla
@@ -234,15 +237,19 @@ static func angulo(mira: int) -> float:
 func _process(delta: float) -> void:
 	if marchando or _formando > 0:
 		apoyar()
+	_formando = maxf(0, _formando - delta)
 	if _asta:
 		_viento += delta
 		_asta.rotation.y = .3 * sin(_viento * 2.1 + bando)
 	if tipo == "G" and _fijos:
 		_fijos[0].rotation.y = .18 * sin(Time.get_ticks_msec() * .0021 + bando)
-	if ANIM.has(_anim) or _formando > 0:
-		_t += delta
-		_formando -= delta
-		_pintar()
+	_t += delta
+	_pintar(delta)
+	if tipo == "C" and marchando:
+		_polvo -= delta
+		if _polvo <= 0:
+			_polvo = .09
+			levanta_polvo.emit(to_global(Vector3(randf_range(-.3, .3), .05, -.45)))
 	if _recarga > 0:
 		_recarga -= delta
 		if _recarga <= 0 and _anim == "recarga":
@@ -250,7 +257,7 @@ func _process(delta: float) -> void:
 
 
 ## Pone a cada figura en el cuadro que le toca.
-func _pintar() -> void:
+func _pintar(delta := 0.0) -> void:
 	var a: Dictionary = ANIM.get(_anim, {})
 	for i in figuras.size():
 		var m := figuras[i]
@@ -264,27 +271,40 @@ func _pintar() -> void:
 		if a.has("una_vez"):
 			k = (_t - d * _esparce) / a.vel
 			if k < 0:
-				que = "apunta"
-			elif not tipo in ["A", "C"] and not m.has_meta("tiro"):
+				que = "apunta" if _anim == "dispara" else "quieto"
+			elif _anim == "dispara" and tipo != "A" and not m.has_meta("tiro"):
 				m.set_meta("tiro", true)
-				_fogonazo(m, Vector3(-.02, .67 if formacion == "linea" and m.get_meta("rodilla", false) else .87, 1.0), .09)
+				var alto := .7 if formacion == "linea" and m.get_meta("rodilla", false) else .9
+				_fogonazo(m, Vector3(-.03, alto, .95), .16)
+				tira.emit(m.to_global(Vector3(-.03, alto, 1.05)), m.global_basis.z.normalized())
 			k = clampf(k, 0, .999)
 		elif a:
 			k = fposmod(_t * a.vel + d * a.suelto, 1)
+		if tipo == "A" and que == "recarga":
+			que = "quieto"
 		if formacion:
 			que = _segun_formacion(m, que)
 		if m.get_meta("corre", false):
 			que = "carga"
 			k = fposmod(_t * ANIM.carga.vel + d, 1)
-		var malla := _malla(i, que, k)
-		if m.mesh != malla:
-			m.mesh = malla
+		_posar(m, que, k, delta)
 	if _tambor and _tambor.visible:
-		var anda: bool = _anim in ["marcha", "carga"] or _tambor.get_meta("corre", false)
 		if _anim in ["huida", "festejo"]:
-			_tambor.mesh = Figuras.soldado("T", bando, _anim, fposmod(_t * ANIM[_anim].vel, 1))
+			_posar(_tambor, _anim, fposmod(_t * ANIM[_anim].vel, 1), delta)
 		else:
-			_tambor.mesh = Figuras.soldado("T", bando, "marcha" if anda else "redobla", fposmod(_t * ANIM.marcha.vel * (1.0 if anda else .5), 1))
+			var anda: bool = _anim in ["marcha", "carga"] or _tambor.get_meta("corre", false)
+			_posar(_tambor, "marcha" if anda else "redobla", fposmod(_t * ANIM.marcha.vel * (1.0 if anda else .5), 1), delta)
+
+
+## Cada uno pasa de a poco de su pose anterior a la nueva. El tiro sale de golpe.
+func _posar(m: MeshInstance3D, que: String, k: float, delta: float) -> void:
+	var llega: float = m.get_meta("llega", 1.0) + delta / PASA
+	if que != m.get_meta("que", "quieto"):
+		m.set_meta("que", que)
+		llega = 1.0 if que in ["dispara", "rodilla_tira"] else 0.0
+	llega = minf(1, llega)
+	m.set_meta("llega", llega)
+	Figuras.posar(m, que, k, llega)
 
 
 ## Cada figura pisa el terreno donde está parada.
@@ -293,6 +313,17 @@ func apoyar() -> void:
 	for m in figuras + _fijos + [_flecha] + ([_tambor] if _tambor else []):
 		var g := position + b * Vector3(m.position.x, 0, m.position.z)
 		m.position.y = Escenario.piso(g.x, g.z) - position.y + (.045 if m == _flecha else 0.0)
+		if m in _fijos and tipo == "A" or tipo == "C" and m != _flecha:
+			# El caballo y el cañón se inclinan con el terreno
+			var ade := (b * Basis(Vector3.UP, m.rotation.y)).z * .24
+			m.rotation.x = -atan2(Escenario.piso(g.x + ade.x, g.z + ade.z) - Escenario.piso(g.x - ade.x, g.z - ade.z), .48)
+		if m.has_meta("cuerpo"):
+			# Se dibuja al lado del tronco o la piedra, no adentro
+			var q := Escenario.esquivar(g.x, g.z)
+			var d := Vector3(q.x - g.x, 0, q.y - g.z)
+			if d.length_squared() > 1e-6:
+				d.y = Escenario.piso(q.x, q.y) - Escenario.piso(g.x, g.z)
+			Figuras.correr(m, m.basis.inverse() * (b.inverse() * d))
 
 
 ## quieto, marcha, carga, apunta, dispara, recarga, pelea, huida, festejo
@@ -310,7 +341,7 @@ func disparar() -> void:
 	if tipo == "A":
 		var c := _fijos[0]
 		var z := c.position.z
-		_fogonazo(c, Vector3(0, .42, .6), .24)
+		_fogonazo(c, Vector3(0, .42, .5), .5)
 		var t := c.create_tween()
 		t.tween_property(c, "position:z", z - .2, .07).set_ease(Tween.EASE_OUT)
 		t.tween_property(c, "position:z", z, .7).set_trans(Tween.TRANS_SINE).set_delay(.15)
@@ -326,22 +357,34 @@ func disparar() -> void:
 		_recarga = 2.6
 
 
+## La llamarada: tres planos cruzados que se abren y se apagan enseguida.
 func _fogonazo(de: Node3D, en: Vector3, radio: float) -> void:
 	if not _llama:
 		_llama = StandardMaterial3D.new()
 		_llama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_llama.albedo_color = Color("ffd873")
-	var e := SphereMesh.new()
-	e.radius = radio; e.height = radio * 2; e.radial_segments = 8; e.rings = 4
+		_llama.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_llama.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_llama.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_llama.vertex_color_use_as_albedo = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var g := randf() * TAU
+		var fuera := Vector3(cos(g), sin(g), 0)
+		var punta := (fuera * randf_range(.1, .55) + Vector3(0, 0, randf_range(.9, 1.7))) * radio
+		var l := fuera.cross(Vector3.BACK) * radio * .3
+		for x: Array in [[Vector3.ZERO, Color(1, .95, .7)], [punta * .45 + l, Color(1, .6, .18, .8)], [punta, Color(1, .3, .05, 0)], [Vector3.ZERO, Color(1, .95, .7)], [punta, Color(1, .3, .05, 0)], [punta * .45 - l, Color(1, .6, .18, .8)]]:
+			st.set_color(x[1])
+			st.add_vertex(x[0])
 	var m := MeshInstance3D.new()
-	m.mesh = e
+	m.mesh = st.commit()
 	m.material_override = _llama
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position = en
-	m.scale = Vector3(.8, .8, 1.8)
 	de.add_child(m)
 	var t := m.create_tween()
-	t.tween_property(m, "scale", Vector3.ONE * .1, .12)
+	t.tween_property(m, "scale", Vector3(1.5, 1.5, 1.3), .06).from(Vector3.ONE * .5)
+	t.tween_property(m, "scale", Vector3(.6, .6, .2), .08)
 	t.tween_callback(m.queue_free)
 
 
@@ -388,44 +431,52 @@ func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 	pose("quieto")
 
 
-## Caen figuras hasta representar la cantidad de hombres que queda.
-func quedan(hombres: int, campo: Node3D) -> void:
+## Caen figuras hasta representar la cantidad de hombres que queda. golpe: tiro, choque o canon.
+func quedan(hombres: int, campo: Node3D, golpe := "tiro") -> void:
 	mostrados = hombres
 	var n := maxi(1, ceili(float(hombres) / inicial * _total))
 	while figuras.size() > n:
 		# El general es la figura 0 y cae último
 		var m: MeshInstance3D = figuras.pop_at(randi_range(1, figuras.size() - 1))
 		_frenar(m)
-		m.mesh = _malla(1, "quieto", 0)
 		m.reparent(campo)
-		var t := m.create_tween().set_parallel()
-		# Quedan tendidos de costado y apagados, para que no parezcan tropa en pie
-		m.material_override = _caido()
-		m.rotation.y = randf_range(-.5, .5)
-		t.tween_property(m, "rotation:z", (PI / 2) * [-1, 1].pick_random(), randf_range(.35, .6)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		t.tween_property(m, "position:y", m.position.y + .05, .5)
-		if tipo == "C":
-			t.chain().tween_property(m, "scale", Vector3.ONE * .01, .6).set_delay(1.2)
-			t.chain().tween_callback(m.queue_free)
+		_caer(m, golpe)
 
 
-static func _caido() -> StandardMaterial3D:
-	if not _apagado:
-		_apagado = Figuras.material().duplicate()
-		_apagado.albedo_color = Color(.5, .48, .45)
-	return _apagado
+## Una muerte al azar, según qué lo alcanzó. Queda tendido siguiendo la pendiente.
+func _caer(m: MeshInstance3D, golpe: String) -> void:
+	var cual: int
+	var tarda: float
+	if tipo == "C":
+		cual = randi() % 2
+		tarda = Poses.TARDA_CABALLO[cual]
+	else:
+		cual = {"canon": [4, 4, 4, 0, 2], "choque": [1, 3, 5, 5, 0]}.get(golpe, [0, 0, 1, 2, 2, 3, 5]).pick_random()
+		tarda = Poses.TARDA[cual]
+	tarda *= randf_range(.9, 1.15)
+	var espera := randf_range(0, .3)
+	var giro := m.rotation.y + randf_range(-.5, .5)
+	var desde := m.quaternion
+	var arriba := Escenario.pendiente(m.position.x, m.position.z) if is_equal_approx(Escenario.piso(m.position.x, m.position.z), Escenario.altura(m.position.x, m.position.z)) else Vector3.UP
+	var hasta := Quaternion(Vector3.UP, arriba) * Quaternion(Vector3.UP, giro)
+	var t := m.create_tween()
+	t.tween_interval(maxf(.01, espera))
+	t.tween_method(func(k: float):
+		Figuras.posar(m, "muere%d" % cual, k, minf(1, k * tarda / .1))
+		m.quaternion = desde.slerp(hasta, smoothstep(0, .6, k)), 0.0, 1.0, tarda)
+	t.tween_method(func(k: float): Figuras.correr(m, Vector3.ZERO, k), 0.0, 1.0, 2.0)
 
 
 func huir(_campo: Node3D) -> void:
-	var lejos := position + Vector3(0, 0, 5 if bando == 0 else -5)
-	rotation.y = 0.0 if bando == 0 else PI
+	var lejos := position + Vector3(randf_range(-1.5, 1.5), 0, 11 if bando == 0 else -11)
+	rotation.y = atan2(lejos.x - position.x, lejos.z - position.z)
 	_flecha.visible = false
 	if _asta:
 		_asta.visible = false
 	marchando = true
 	pose("huida")
 	var t := create_tween().set_parallel()
-	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 2.0)
-	t.tween_property(self, "scale", Vector3.ONE * .05, .5).set_delay(1.5)
+	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 5.0)
+	t.tween_property(self, "scale", Vector3.ONE * .05, .3).set_delay(4.7)
 	await t.finished
 	queue_free()
