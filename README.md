@@ -8,7 +8,7 @@ Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso c
 
 En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora, el clima (soleado, lluvia o nieve) y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
 
-La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 8 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí.
+La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 8 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí, y los pueblos chicos del camino.
 
 Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. Se empieza con milicia. Las batallas les dan experiencia, y con la experiencia y plata se las asciende en «Tu tropa»; también se recluta gente ya formada, mucho más cara. Los que caen se llevan su experiencia y los novatos bajan el promedio de la unidad. Los rivales también tienen categorías: los ejércitos son mezclados y solo los de los jefes principales del rey traen algo de élite. En la batalla, dos unidades iguales que estén pegadas se pueden unir hasta sumar 50 hombres.
 
@@ -28,7 +28,9 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo. `FRENTE` es cuántas veces los hombres de la otra unidad entran a pelear, y `RESPUESTA_SEGUIDA`, cuánto contesta una unidad por cada ataque que ya recibió en el turno: son los que equilibran grandes contra chicas.
 - `scripts/reglas.gd`, `FORMAS` y los `B_` que siguen: las formaciones (línea, columna y cuadro). `formas` dice cuáles tiene cada bando en una pelea. Cuándo las usa el rival está en `scripts/rival.gd` (`CAMBIAR`, `PREPARAR`, `FRENA`), y cómo se acomodan los hombres, en `_lugares` de `scripts/regimiento.gd`.
 - `scripts/campania.gd`: lugares, caminos, días, plata, grados, contratos, expediciones, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
+- `scripts/campania.gd`, `LUGARES` y `CAMINOS`: los pueblos chicos llevan `aldea` y `sigue` (de qué lugar dependen en una partida de antes de que existieran). Los caminos nuevos van siempre al final, porque las partidas guardadas usan su número; `parte` reparte la chance de que pase algo en un camino cortado por un pueblo.
 - `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
+- `scripts/maqueta.gd`: el mapa en 3D: relieve, ríos, caminos, pueblos, banderas, la tropa, árboles y animales. Cada zona tiene sus casas en `ESTILOS`. Con la opción de detalle apagada no hay sombras, animales ni carretas, y queda un tercio de los árboles.
 - `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos de la campaña (8 x 7, cuatro por terreno) y los grandes (12 x 11, dos por terreno).
 - `scripts/reglas.gd`, `ESCENARIOS`: los diez escenarios con nombre, medianos (10 x 9) y enormes (14 x 13), con ríos, vados, puente, pircas y casas. `DESDE_UNIDADES` y `DESDE_HOMBRES` dicen qué medida toca según la tropa. `Reglas.campos(terreno, medida)` da la lista para elegir.
 - Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
@@ -110,7 +112,7 @@ python herramientas/dibujar_menu.py armas tmp/armas.png 1000 90
 python herramientas/armar_fondo.py tmp imagenes
 ```
 
-El mapa de la campaña se rehace con `python herramientas/dibujar_mapa.py datos imagenes`; qué datos bajar está al comienzo del archivo.
+El mapa de la campaña (el dibujo, las alturas y los ríos) se rehace con `python herramientas/dibujar_mapa.py datos imagenes`; qué datos bajar está al comienzo del archivo.
 
 ## Créditos
 

@@ -171,7 +171,8 @@ func mapa() -> void:
 	await boton("Seguir")
 	await foto("s-11-realista")
 	# Conquista: marcha, espías, sitio y rendición
-	e = partida("humahuaca")
+	e = partida("suipacha")
+	for k in ["yavi", "suipacha"]: e.ciudades[k].bando = 0
 	Campania.dado.seed = 3
 	await recargar()
 	await boton("Conquistar Tupiza")
@@ -238,8 +239,9 @@ func defensa() -> void:
 
 
 func asalto() -> void:
-	var e := partida("humahuaca")
-	Campania.salir_conquista(8)
+	var e := partida("suipacha")
+	for k in ["yavi", "suipacha"]: e.ciudades[k].bando = 0
+	Campania.salir_conquista(20)  # a Tupiza
 	Campania.plantarse()
 	e.ciudades.tupiza.barricada = 2
 	await recargar()
