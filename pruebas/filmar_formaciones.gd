@@ -92,9 +92,7 @@ func linea() -> void:
 		await seg(.9)
 		f.disparar()
 		b.son.tocar("fusiles")
-		# El humo corre con la descarga
 		for k in 6:
-			b._humear(f.position + Vector3(.42 - k * .165, .4, -.55).rotated(Vector3.UP, f.rotation.y + PI), 6, Color("f2efe8"), .26)
 			if k == 3: b.son.tocar("fusiles")
 			if k == 4: i.quedan(i.mostrados - 8, b.campo)
 			await seg(.18)
@@ -115,7 +113,7 @@ func cuadro() -> void:
 	await i.encarar(c.position)
 	i.pose("pelea")
 	b.son.tocar("choque")
-	b._humear(c.position + Vector3(0, .1, .3), 10, Color("b89a70"), .3)
+	b.fx.nube(c.position + Vector3(0, .1, .3), 10, b.fx.POLVO, .3)
 	c.pose("encabrita", .25)
 	await seg(.7)
 	c.quedan(12, b.campo)
@@ -145,7 +143,7 @@ func columna() -> void:
 	await i.ir(e.position + Vector3(0, 0, .62), .75)
 	i.pose("pelea"); e.pose("pelea")
 	b.son.tocar("choque")
-	b._humear(e.position + Vector3(0, .1, .3), 10, Color("b89a70"), .3)
+	b.fx.nube(e.position + Vector3(0, .1, .3), 10, b.fx.POLVO, .3)
 	await seg(.8)
 	e.quedan(5, b.campo)
 	await seg(.7)
