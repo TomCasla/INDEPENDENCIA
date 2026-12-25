@@ -625,7 +625,7 @@ func _armar_barra() -> void:
 	p.offset_top = -24 - ALTO_BARRA
 	p.offset_bottom = -24
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 9)
+	h.add_theme_constant_override("separation", 7)
 	p.add_child(h)
 	for x: Array in [["fecha", "calendario", 1.5], ["plata", "moneda", .7], ["hombres", "hombres", 1.3], ["descanso", "fogata", 1.1], ["grado", "grado", 1.9]]:
 		if x[0] != "fecha":
@@ -735,7 +735,7 @@ func actualizar() -> void:
 	var c := Campania.cansancio()
 	_estado.descanso.text = ["Descansada" if e.peleas == 0 and e.sin_descanso == 0 else "En condiciones", "Cansada", "Agotada"][c]
 	_estado.descanso.add_theme_color_override("font_color", [Interfaz.VERDE, Interfaz.NARANJA, Interfaz.COLORADO][c])
-	_estado.descanso_pie.text = ["La tropa" if e.sin_descanso == 0 else "%s sin descansar" % _dias(e.sin_descanso), "Pelea con moral baja", "Moral baja y desertores"][c]
+	_estado.descanso_pie.text = ["La tropa" if e.sin_descanso == 0 else "%s sin descansar" % _dias(e.sin_descanso), "Pelea con moral baja", "Se te van hombres"][c]
 	_estado.grado.text = Campania.GRADOS[e.grado].nombre if e.jefe else "Sin grado"
 	var n := Campania.quedan() if e.contrato else 0
 	_estado.grado_pie.text = "%s: %d de %d victorias · %s" % [e.contrato.jefe, e.contrato.victorias, Campania.CONTRATO.victorias, "vence hoy" if n <= 0 else _dias(n)] if e.contrato else ("Sin contrato" if e.jefe else "Falta un general que te tome")
@@ -754,7 +754,9 @@ func _armar_lugar() -> void:
 	_panel.visible = not viajando
 	var e := Campania.e
 	var l: Dictionary = Campania.LUGARES[e.lugar]
-	_panel.add_child(Adornos.Foto.new(Adornos.foto_de_lugar(e.lugar, l), ALTO_FOTO))
+	var foto := Adornos.Foto.new(Adornos.foto_de_lugar(e.lugar, l), ALTO_FOTO)
+	foto.hasta = .74
+	_panel.add_child(foto)
 	var aire_ := MarginContainer.new()
 	for x: Array in [["left", 24], ["right", 24], ["top", 10], ["bottom", 18]]:
 		aire_.add_theme_constant_override("margin_" + x[0], x[1])

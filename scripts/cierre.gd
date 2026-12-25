@@ -128,7 +128,6 @@ func armar(batalla: Node3D, como_: String, pie: String, donde: Vector3) -> void:
 			_heroe.despejar()
 		_heroe.girar_hacia(_yaw + (.35 if _general else 0.0))
 	else:
-		gano = false if como != "gana" else true
 		_campo_vacio(donde)
 	_foco.y = Escenario.piso(_foco.x, _foco.z)
 	for x: Node in b.esc.get_children():
