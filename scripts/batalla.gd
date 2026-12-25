@@ -122,7 +122,8 @@ func _ready() -> void:
 	fx = Efectos.new()
 	add_child(fx)
 	_nueva()
-	fx.preparar(pivote - Vector3(0, 2, 0), regs.values()[0])
+	if not has_meta("sin_preparar"):  # solo prueba_tirones
+		fx.preparar(pivote - Vector3(0, 2, 0), regs.values()[0])
 
 
 # --- Preparación ---
