@@ -158,7 +158,7 @@ const PAISAJES := {
 	"monte": {pasto1 = Color(.06, .115, .03), pasto2 = Color(.13, .20, .05), tierra = Color(.20, .15, .07), seco = .5, cerros = .55, hojas = Color(.8, .95, .75), pasto = 1.3, plantas = 480, rocas = 30},
 	"salina": {pasto1 = Color(.36, .34, .295), pasto2 = Color(.46, .445, .40), tierra = Color(.30, .25, .19), seco = .35, cerros = .8, piedra = Color(.33, .28, .25), pasto = .04, plantas = 26, rocas = 2},
 	"bañado": {pasto1 = Color(.09, .16, .04), pasto2 = Color(.19, .27, .07), tierra = Color(.17, .13, .07), seco = .7, cerros = .15, hojas = Color(.9, 1.05, .85), pasto = 1.3, plantas = 210, rocas = 40},
-	"llano": {pasto1 = Color(.30, .27, .09), pasto2 = Color(.46, .38, .15), tierra = Color(.40, .30, .15), seco = .4, cerros = .12, hojas = Color(1.1, 1.0, .75), pasto = 1.2, plantas = 60, rocas = 14},
+	"llano": {pasto1 = Color(.265, .25, .10), pasto2 = Color(.41, .355, .165), tierra = Color(.40, .30, .15), seco = .4, cerros = .12, hojas = Color(1.1, 1.0, .75), pasto = 1.2, plantas = 60, rocas = 14},
 }
 ## Dirección y color del sol, y colores del cielo (arriba, horizonte) y de la bruma.
 const HORAS := {

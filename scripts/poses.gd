@@ -1,0 +1,494 @@
+extends RefCounted
+## Cómo se paran, caminan, pelean y caen los soldados, jinetes y caballos. Cada animación es una función del
+## avance k (de 0 a 1) que devuelve una Pose; de ahí sale dónde va cada hueso. Miran hacia +Z y la derecha es -X.
+## Todo se calcula una vez y se guarda en una textura: después la placa de video mueve a cada uno (scripts/cuerpos.gd).
+
+## Un soldado tiene 16 huesos; el caballo suma los otros 16.
+enum {PELVIS, TORSO, CABEZA, BRAZO_D, ANTE_D, BRAZO_I, ANTE_I, MUSLO_D, PIERNA_D, MUSLO_I, PIERNA_I, PIE_D, PIE_I, ARMA, GORRO, BAQUETA,
+	LOMO, CUELLO, TESTA, PATA = 19, CANIA = 23, CASCO = 27, COLA = 31}
+const HUESOS := 32
+
+const HOMBRO := Vector3(.128, .785, 0)
+const CADERA := Vector3(.056, .465, 0)
+const BRAZO := [.165, .16]  # largo del brazo y del antebrazo
+const PIERNA := [.215, .205]
+const PATAS := [Vector3(-.09, .62, .27), Vector3(.09, .62, .27), Vector3(-.095, .64, -.27), Vector3(.095, .64, -.27)]
+const LARGO_PATA := [.30, .285]
+
+
+class Pose:
+	var c := Vector3(0, .47, 0)  # la cadera
+	var gc := Vector3.ZERO
+	var t := Vector3.ZERO  # cuánto dobla el torso
+	var cab := Vector3.ZERO
+	var md := Vector3(-.2, .47, .03)
+	var mi := Vector3(.2, .47, .03)
+	var pd := Vector3(-.062, .05, .01)
+	var pi := Vector3(.062, .05, -.01)
+	var fd := 0.0  # punta del pie para abajo
+	var fi := 0.0
+	var rod := Vector3(0, 0, 1)  # hacia dónde doblan las rodillas
+	var a0 := Vector3(-.15, .5, .08)
+	var a1 := Vector3(-.19, 1.24, -.22)
+	var con_arma := 1.0
+	var b0 := Vector3.ZERO
+	var b1 := Vector3.UP
+	var con_baqueta := 0.0
+	var gorro := 0.0  # 0 puesto, 1 en el piso
+	var g_en := Vector3(.1, .08, -.6)
+	var g_giro := Vector3(1.4, .5, 0)
+	var suelto := 0.0  # 1: los pies siguen a la pierna, como en un caído
+	# El caballo
+	var h := Vector3.ZERO
+	var gh := Vector3.ZERO
+	var cue := 0.0
+	var tes := 0.0
+	var cola := Vector3.ZERO
+	var patas := [Vector3(-.09, .05, .29), Vector3(.09, .05, .29), Vector3(-.095, .05, -.31), Vector3(.095, .05, -.31)]
+	var monta := 1.0  # 1: el jinete va pegado al caballo; 0: suelto en el suelo
+
+	func copia() -> Pose:
+		return mezcla(self, 0)
+
+	func mezcla(o: Pose, k: float) -> Pose:
+		var r := Pose.new()
+		for n: String in ["c", "gc", "t", "cab", "md", "mi", "pd", "pi", "fd", "fi", "rod", "a0", "a1", "con_arma", "b0", "b1", "con_baqueta", "gorro", "g_en", "g_giro", "suelto", "h", "gh", "cue", "tes", "cola", "monta"]:
+			r.set(n, lerp(get(n), o.get(n), k))
+		for i in 4:
+			r.patas[i] = (patas[i] as Vector3).lerp(o.patas[i], k)
+		return r
+
+	func con(d: Dictionary) -> Pose:
+		var r := copia()
+		for n: String in d:
+			r.set(n, d[n])
+		return r
+
+
+## Cuántos cuadros tiene cada animación y si vuelve a empezar.
+const CUADROS := {
+	quieto = 24, marcha = 20, carga = 18, pelea = 22, apunta = 1, dispara = 14, recarga = 20, huida = 18, festejo = 18, firme = 1, clava = 1,
+	rodilla = 1, rodilla_tira = 14, redobla = 12, encabrita = 24, muere0 = 22, muere1 = 26, muere2 = 22, muere3 = 22, muere4 = 22, muere5 = 24,
+}
+const UNA_VEZ := ["dispara", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
+const MUERTES := 6
+## Lo que tarda en caer con cada muerte, en segundos. La 4 es la del cañonazo.
+const TARDA := [.95, 1.7, 1.15, 1.25, 1.1, 1.35]
+const TARDA_CABALLO := [1.3, 1.5]
+
+
+static func _pisada(k: float, largo: float, alto: float) -> Array:
+	# Apoyado al ir hacia atrás, en el aire al ir hacia adelante. Devuelve altura, avance y punta del pie
+	var s := sin(k * TAU)
+	return [.05 + maxf(0, -s) * alto, cos(k * TAU) * largo, -.45 * cos(k * TAU) if s < 0 else (.5 * maxf(0, -cos(k * TAU)))]
+
+
+## Estocada: se echa atrás, sale rápido y vuelve. De -0.4 a 1.
+static func _golpe(k: float) -> float:
+	if k < .3:
+		return -.4 * sin(k / .3 * PI / 2)
+	if k < .42:
+		return lerpf(-.4, 1, (k - .3) / .12)
+	return 1 - smoothstep(.55, 1.0, k)
+
+
+## grupo: I infante con fusil, J general con sable, S artillero, T tambor, C jinete.
+static func armar(grupo: String, pose: String, k: float) -> Pose:
+	if pose.begins_with("muere"):
+		return _muere(grupo, int(pose.right(1)), k)
+	if grupo == "C":
+		return _jinete(pose, k)
+	var p := Pose.new()
+	var o := sin(k * TAU)
+	var g := _golpe(k) if pose == "pelea" else 0.0
+	match pose:
+		"quieto":
+			# Respira, cambia el peso de pierna y mira para los costados
+			p.c += Vector3(.008 * o, -.003 + .002 * cos(k * TAU * 2), 0)
+			p.gc.z = -.02 * o
+			p.t = Vector3(.015 * sin(k * TAU * 3), .03 * o, .02 * o)
+			p.cab = Vector3(.03 * cos(k * TAU), .35 * sin(k * TAU) * absf(sin(k * PI)), 0)
+			p.a1 += Vector3(.012 * o, 0, .01 * o)
+		"marcha", "carga", "huida":
+			var corre := pose != "marcha"
+			var largo := .24 if corre else .15
+			var alto := .19 if corre else .09
+			var a := _pisada(k, largo, alto)
+			var b := _pisada(k + .5, largo, alto)
+			p.pd = Vector3(-.055, a[0], a[1]); p.fd = a[2]
+			p.pi = Vector3(.055, b[0], b[1]); p.fi = b[2]
+			p.c.y = .452 + (.022 if corre else .012) * cos(k * TAU * 2 + .6) - (.012 if corre else 0.0)
+			p.c.x = -.009 * sin(k * TAU)
+			p.gc = Vector3(0, -.16 * cos(k * TAU), .03 * sin(k * TAU)) * (1.3 if corre else 1.0)
+			p.t = Vector3({"marcha": .05, "carga": .26, "huida": .34}[pose], .24 * cos(k * TAU), 0)
+			p.cab = Vector3(-p.t.x * .7, -.08 * cos(k * TAU), 0)
+			p.mi = Vector3(.2, .49, .02 + .13 * cos(k * TAU))
+			if pose == "huida":
+				# Tira el fusil y corre braceando
+				p.con_arma = 0
+				p.md = Vector3(-.17, .64 + .05 * cos(k * TAU), .12 - .16 * cos(k * TAU))
+				p.mi = Vector3(.17, .64 - .05 * cos(k * TAU), .12 + .16 * cos(k * TAU))
+				p.cab.y = .5 * sin(k * TAU) * .4
+		"apunta", "dispara", "rodilla", "rodilla_tira":
+			# El culatazo empuja el hombro y levanta la boca; después vuelve
+			var r := 0.0
+			if pose in ["dispara", "rodilla_tira"]:
+				r = (smoothstep(0, .1, k) * (1 - smoothstep(.12, .8, k)))
+			p.pd = Vector3(-.075, .05, -.1); p.pi = Vector3(.05, .05, .1)
+			p.c = Vector3(-.01, .455, -.01 * r)
+			p.gc.y = -.45
+			p.t = Vector3(.02 - .14 * r, -.25, -.03)
+			p.cab = Vector3(.1, .62, -.16)
+			var at := Vector3(0, .015, -.05) * r
+			p.a0 = Vector3(-.085, .8, .045) + at
+			p.a1 = Vector3(-.03, .875 + .09 * r, .82) + at
+			if pose.begins_with("rodilla"):
+				_hincar(p)
+				var baja := Vector3(0, -.2, 0)
+				p.a0 += baja; p.a1 += baja
+		"recarga":
+			# Fusil parado adelante y la baqueta que baja y sube
+			p.pd = Vector3(-.07, .05, -.03); p.pi = Vector3(.06, .05, .05)
+			p.a0 = Vector3(-.03, .02, .2); p.a1 = Vector3(-.035, .86, .235)
+			var sube := .5 + .5 * o
+			p.md = Vector3(-.035, .84 + .15 * sube, .22); p.mi = Vector3(.01, .56, .22)
+			p.con_baqueta = 1
+			p.b0 = p.md - Vector3(0, .3, 0); p.b1 = p.md + Vector3(0, .1, .003)
+			p.t = Vector3(.12, .1, -.04 * sube)
+			p.cab = Vector3(.25, .05, 0)
+		"pelea", "firme":
+			p.pd = Vector3(-.07, .05, -.16); p.pi = Vector3(.055, .05 , .1 + maxf(0, g) * .1)
+			p.fd = .25
+			p.c = Vector3(0, .43 - .02 * maxf(0, g), .02 + .07 * g)
+			p.gc.y = -.4
+			p.t = Vector3(.16 + g * .12, -.1 + .2 * g, 0)
+			p.cab = Vector3(-.08, .42 - .1 * g, 0)
+			var va := Vector3(0, .05, .22) * g
+			p.a0 = Vector3(-.16, .53, -.16) + va; p.a1 = Vector3(-.03, .76, .62) + va
+		"clava":
+			_hincar(p)
+			p.t.x = .2
+			p.a0 = Vector3(-.12, .06, -.02); p.a1 = Vector3(-.05, .72, .52)
+		"festejo", "redobla":
+			var salto := maxf(0, o) * .09 if pose == "festejo" else 0.0
+			p.c.y = .46 + salto - .02 * maxf(0, -o)
+			p.pd = Vector3(-.065, .05 + salto, .02); p.pi = Vector3(.065, .05 + salto * .9, -.02)
+			p.fd = salto * 5; p.fi = salto * 5
+			if pose == "festejo":
+				p.t = Vector3(-.12, .1 * o, 0)
+				p.cab.x = -.18
+				p.md = Vector3(-.2, 1.06 + .04 * o, .06); p.mi = Vector3(.22, 1.06 + .07 * o, .05)
+				p.a0 = Vector3(-.19, .9 + .04 * o, .09); p.a1 = Vector3(-.26 + .04 * o, 1.66 + .04 * o, .0)
+	# Las manos van al fusil
+	if grupo == "I":
+		if pose in ["quieto", "marcha"]:
+			p.a0 = Vector3(-.17, .5, .09) + Vector3(0, p.c.y - .47, 0); p.a1 = Vector3(-.15, 1.24, -.17) + Vector3(p.t.y * .03, p.c.y - .47, 0)
+			p.md = p.a0 + Vector3(.01, .02, .03)
+		elif pose in ["carga", "huida"] and pose == "carga":
+			p.a0 = Vector3(-.17, .5, -.12 + .02 * cos(k * TAU)); p.a1 = Vector3(-.03, .84 + .03 * o, .6)
+		if pose in ["carga", "pelea", "apunta", "dispara", "firme", "clava", "rodilla", "rodilla_tira"]:
+			p.md = p.a0.lerp(p.a1, .3) + Vector3(0, -.02, 0); p.mi = p.a0.lerp(p.a1, .62) + Vector3(0, -.02, 0)
+		return p
+	if grupo == "J":
+		# Sable en la derecha
+		p.con_arma = 1
+		p.md = Vector3(-.2, .5, .08); p.a0 = p.md; p.a1 = p.md + Vector3(-.03, .9, -.22)
+		p.mi = Vector3(.16, .5, -.03) if pose == "quieto" else p.mi
+		match pose:
+			"quieto": p.a1 = p.md + Vector3(.02 * o, .1, .9) - Vector3(0, .5, 0)
+			"carga", "huida": p.md = Vector3(-.2, 1.02, .12); p.a0 = p.md; p.a1 = p.md + Vector3(.04, .6, .7)
+			"festejo": p.md = Vector3(-.18, 1.08 + .04 * o, .06); p.a0 = p.md; p.a1 = p.md + Vector3(.2 * o, .9, .05)
+			"pelea", "firme", "clava":
+				var a := lerpf(-.4, 1.9, (g + .4) / 1.4)
+				p.t.y = lerpf(-.35, .4, (g + .4) / 1.4)
+				p.md = Vector3(-.17, .8 + .23 * cos(a), .08 + .2 * sin(a)); p.a0 = p.md
+				p.a1 = p.md + Vector3(.1 + .1 * g, cos(a - .3), sin(a - .3))
+				p.mi = Vector3(.2, .6, -.02)
+		return p
+	if grupo == "T":
+		p.con_arma = 0
+		if not pose in ["huida", "festejo"]:
+			var v := 2.0
+			var y := p.c.y - .47
+			p.con_arma = 1
+			p.con_baqueta = 1
+			p.md = Vector3(-.12, .6 + y + .08 * maxf(0, sin(k * TAU * v)), .17)
+			p.mi = Vector3(.12, .6 + y + .08 * maxf(0, -sin(k * TAU * v)), .17)
+			p.a0 = p.md - Vector3(.01, .0, .03); p.a1 = Vector3(-.02, .575 + y + (p.md.y - y - .6) * 1.7, .3)
+			p.b0 = p.mi - Vector3(-.01, .0, .03); p.b1 = Vector3(.02, .575 + y + (p.mi.y - y - .6) * 1.7, .3)
+			p.t.x = minf(p.t.x, .06)
+		return p
+	# Artillero: el atacador del cañón, que también sirve para defenderse
+	p.con_arma = 0
+	match pose:
+		"quieto", "firme":
+			p.con_arma = 1
+			p.a0 = Vector3(-.2, .03, .1); p.a1 = Vector3(-.2, 1.2, .1 + .01 * o)
+			p.md = Vector3(-.195, .66, .1)
+		"marcha", "carga":
+			p.md = Vector3(-.12, .6, .22); p.mi = Vector3(.12, .6, .22)
+			p.t.x = .2
+		"apunta": p.md = Vector3(-.17, .6, .1); p.mi = Vector3(.2, .47, .03); p.t = Vector3(.1, 0, 0)
+		"dispara", "recarga":
+			# Se tapan los oídos
+			p.md = Vector3(-.09, .92, .03); p.mi = Vector3(.09, .92, .03)
+			p.t.x = .3; p.cab.x = .2; p.c.y = .44
+		"pelea":
+			var a := lerpf(-.5, 1.7, (g + .4) / 1.4)
+			var eje := Vector3(0, cos(a), sin(a))
+			p.con_arma = 1
+			p.md = Vector3(-.05, .78 + .16 * cos(a), .1 + .18 * sin(a)); p.mi = p.md + eje * .2 + Vector3(.04, 0, 0)
+			p.a0 = p.md - eje * .25; p.a1 = p.md + eje * .8
+	return p
+
+
+static func _hincar(p: Pose) -> void:
+	p.c = Vector3(0, .27, -.02)
+	p.gc.y = -.15
+	p.pi = Vector3(.06, .05, .19)
+	p.pd = Vector3(-.07, .05, -.24); p.fd = 1.1
+
+
+static func _jinete(pose: String, k: float) -> Pose:
+	var p := Pose.new()
+	var o := sin(k * TAU)
+	p.c = Vector3(0, .875, -.03)
+	p.pd = Vector3(-.215, .5, .08); p.pi = Vector3(.215, .5, .08)
+	p.fd = -.15; p.fi = -.15
+	p.rod = Vector3(0, .5, 1)
+	p.mi = Vector3(.05, .98, .25)  # las riendas
+	p.md = Vector3(-.19, .93, .14); p.a0 = p.md; p.a1 = p.md + Vector3(-.05, .9, -.25)
+	match pose:
+		"quieto":
+			p.cue = .05 * o
+			p.tes = .08 * sin(k * TAU * 2) * maxf(0, o)
+			p.cola = Vector3(0, 0, .25 * sin(k * TAU * 2))
+			p.cab.y = .3 * sin(k * TAU)
+			p.t.y = .06 * o
+		"marcha", "huida", "carga":
+			# Galope: las de atrás empujan, las de adelante reciben
+			p.h = Vector3(0, .02 + .04 * cos(k * TAU), 0)
+			p.gh.x = .09 * sin(k * TAU)
+			for i in 4:
+				var delante := i < 2
+				var q := _pisada(k + (0.0 if delante else .5) + (i % 2) * .13, .3, .23)
+				p.patas[i] += Vector3(0, q[0] - .05, q[1])
+			p.cue = .28 + .12 * sin(k * TAU + .6)
+			p.tes = -.12
+			p.cola = Vector3(.7 + .15 * o, 0, .12 * cos(k * TAU))
+			p.c.y += .012 + .018 * cos(k * TAU - .8)
+			p.t.x = .3 - .08 * sin(k * TAU)
+			p.cab.x = -.2
+			p.md = Vector3(-.2, 1.24, .22); p.a0 = p.md; p.a1 = p.md + Vector3(.03, .55, .75)
+			if pose == "huida":
+				p.t.x = .55
+				p.md = Vector3(-.12, .98, .24); p.con_arma = 0
+		"pelea", "festejo", "firme", "clava":
+			p.gh.x = -.12 - .06 * o
+			p.h.y = .02
+			for i in 2:
+				p.patas[i] = Vector3((i * 2 - 1) * .09, .2 + .09 * sin(k * TAU + i * PI), .42)
+			p.cue = -.1 + .1 * o
+			p.cola = Vector3(.3, 0, .3 * o)
+			if pose == "festejo":
+				p.md = Vector3(-.18, 1.45 + .03 * o, .06); p.a0 = p.md; p.a1 = p.md + Vector3(.25 * o, .9, .05)
+			else:
+				var g := _golpe(k)
+				var a := lerpf(-.5, 2.2, (g + .4) / 1.4)
+				p.t = Vector3(.12 + .15 * g, lerpf(.3, -.35, (g + .4) / 1.4), .12 * g)
+				p.md = Vector3(-.24, 1.18 + .22 * cos(a), .06 + .22 * sin(a)); p.a0 = p.md
+				p.a1 = p.md + Vector3(-.15, cos(a - .2), sin(a - .2))
+		"encabrita":
+			var s := sin(k * PI)
+			var sube := .8 * s + .06 * sin(k * TAU * 3) * s
+			var pivote := Vector3(0, .05, -.31)
+			p.gh.x = -sube
+			p.h = pivote - Basis(Vector3.RIGHT, -sube) * pivote
+			for i in 2:
+				p.patas[i] = (p.patas[i] as Vector3).lerp(p.h + Basis(Vector3.RIGHT, -sube) * Vector3((i * 2 - 1) * .09, .36 + .1 * sin(k * TAU * 3 + i * PI), .5), s)
+			p.cue = -.15 * s
+			p.t.x = .1 + .55 * s
+			p.md = Vector3(-.2, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(0, .8, .3)
+	return p
+
+
+## Recorre poses clave: cada una trae el momento en que se llega. acelera: 2 cae cada vez más rápido.
+static func _claves(l: Array, k: float) -> Pose:
+	for i in range(1, l.size()):
+		if k <= l[i][0]:
+			var f: float = (k - l[i - 1][0]) / (l[i][0] - l[i - 1][0])
+			var modo: String = l[i][2] if l[i].size() > 2 else "suave"
+			f = f * f if modo == "cae" else (1 - (1 - f) * (1 - f) if modo == "frena" else smoothstep(0, 1, f))
+			return (l[i - 1][1] as Pose).mezcla(l[i][1], f)
+	return l[-1][1]
+
+
+static func _muere(grupo: String, cual: int, k: float) -> Pose:
+	if grupo == "C":
+		return _muere_jinete(cual, k)
+	var p := armar(grupo, "quieto", 0)
+	if grupo == "I":
+		p = armar("I", "firme", 0)
+	k = clampf(k, 0, 1)
+	var l := []
+	# El arma suelta: queda tirada a un costado
+	var al_piso := func(x: float, z: float, giro: float) -> Dictionary:
+		var d := Vector3(sin(giro), 0, cos(giro)) * .4
+		return {a0 = Vector3(x, .03, z) - d, a1 = Vector3(x, .035, z) + d, b0 = Vector3(-x, .03, z), b1 = Vector3(-x, .03, z) + d}
+	match cual:
+		0:  # Un balazo de frente: se arquea, da un paso atrás y cae de espaldas con los brazos abiertos
+			var golpe := p.con({c = Vector3(0, .45, -.06), gc = Vector3(-.18, -.2, 0), t = Vector3(-.35, .2, .1), cab = Vector3(.35, 0, 0), md = Vector3(-.26, .92, .05), mi = Vector3(.28, .86, .02), pd = Vector3(-.07, .05, -.16), pi = Vector3(.06, .07, .08), a0 = Vector3(-.3, .6, .1), a1 = Vector3(-.2, 1.0, .75), gorro = .1})
+			var cae := p.con({c = Vector3(0, .22, -.24), gc = Vector3(-1.0, -.1, .05), t = Vector3(-.12, .1, 0), cab = Vector3(-.3, 0, 0), md = Vector3(-.34, .62, -.3), mi = Vector3(.36, .56, -.28), pd = Vector3(-.09, .05, .1), pi = Vector3(.07, .16, .2), suelto = .4, gorro = .6, g_en = Vector3(.12, .5, -.75)}.merged(al_piso.call(-.36, .15, .5)))
+			var fin := p.con({c = Vector3(0, .085, -.3), gc = Vector3(-1.55, 0, .05), t = Vector3(.02, .05, .06), cab = Vector3(.05, .6, 0), md = Vector3(-.38, .035, -.58), mi = Vector3(.33, .035, -.78), pd = Vector3(-.12, .045, .12), pi = Vector3(.1, .045, .02), rod = Vector3(.5, 1, .3), suelto = 1.0, gorro = 1.0, g_en = Vector3(.16, .075, -.98), g_giro = Vector3(1.5, .7, 0)}.merged(al_piso.call(-.36, .1, .5)))
+			l = [[0, p], [.16, golpe, "frena"], [.62, cae, "cae"], [.78, fin, "cae"], [.88, fin.con({c = Vector3(0, .1, -.3), pi = Vector3(.1, .08, .03)}), "frena"], [1, fin]]
+		1:  # Se agarra el pecho, cae de rodillas y se va de cara al suelo
+			var toca := p.con({c = Vector3(0, .43, -.02), gc = Vector3(.05, 0, 0), t = Vector3(.45, 0, .1), cab = Vector3(.35, 0, 0), md = Vector3(-.02, .7, .17), mi = Vector3(.05, .64, .18), a0 = Vector3(-.3, .35, .1), a1 = Vector3(-.35, .9, .55)})
+			var rodillas := toca.con({c = Vector3(0, .25, -.02), gc = Vector3(.08, 0, 0), t = Vector3(.5, .1, .1), md = Vector3(-.02, .5, .17), mi = Vector3(.05, .44, .17), pd = Vector3(-.07, .05, -.24), pi = Vector3(.07, .05, -.22), fd = 1.2, fi = 1.2}.merged(al_piso.call(-.36, .25, -.4)))
+			var tiembla := rodillas.con({t = Vector3(.3, -.1, -.08), cab = Vector3(-.15, .2, 0)})
+			var fin := p.con({c = Vector3(.02, .08, .2), gc = Vector3(1.5, .1, 0), t = Vector3(.04, .1, 0), cab = Vector3(-.1, .9, 0), md = Vector3(-.24, .035, .62), mi = Vector3(.1, .035, .36), pd = Vector3(-.09, .05, -.2), pi = Vector3(.1, .05, -.17), fd = 1.3, fi = 1.3, rod = Vector3(-.4, -1, .1), suelto = 1.0, gorro = 1.0, g_en = Vector3(.2, .07, .8), g_giro = Vector3(1.6, -.4, 0)}.merged(al_piso.call(-.36, .25, -.4)))
+			l = [[0, p], [.2, toca], [.42, rodillas, "cae"], [.62, tiembla], [.88, fin, "cae"], [.94, fin.con({c = Vector3(.02, .1, .2)}), "frena"], [1, fin]]
+		2:  # Le pega en el hombro: gira y cae de costado
+			var gira := p.con({c = Vector3(.03, .43, -.03), gc = Vector3(-.1, -1.0, .1), t = Vector3(-.1, -.5, -.15), cab = Vector3(.1, .5, 0), md = Vector3(-.1, .85, -.28), mi = Vector3(.3, .8, .1), pd = Vector3(-.03, .05, -.1), pi = Vector3(.06, .08, .06), a0 = Vector3(-.3, .5, -.1), a1 = Vector3(-.6, .8, .4)})
+			var fin := p.con({c = Vector3(.14, .1, -.04), gc = Vector3(0, -1.9, -1.5), t = Vector3(.25, .1, .05), cab = Vector3(.2, .1, -.25), md = Vector3(.44, .035, -.2), mi = Vector3(.6, .035, .16), pd = Vector3(-.16, .05, .12), pi = Vector3(-.2, .045, -.12), rod = Vector3(0, .1, 1), suelto = 1.0, gorro = 1.0, g_en = Vector3(.72, .07, .12), g_giro = Vector3(1.5, 1.4, 0)}.merged(al_piso.call(-.34, .2, 1.3)))
+			l = [[0, p], [.3, gira, "frena"], [.78, fin, "cae"], [.88, fin.con({c = Vector3(.14, .12, -.04)}), "frena"], [1, fin]]
+		3:  # Se le aflojan las piernas: queda sentado y se vuelca para atrás
+			var dobla := p.con({c = Vector3(0, .32, -.08), gc = Vector3(.1, 0, 0), t = Vector3(.5, 0, 0), cab = Vector3(.5, 0, 0), md = Vector3(-.12, .42, .16), mi = Vector3(.16, .4, .14), a0 = Vector3(-.28, .2, .2), a1 = Vector3(-.35, .6, .7)})
+			var sentado := p.con({c = Vector3(0, .09, -.16), gc = Vector3(-.35, 0, 0), t = Vector3(.4, .1, .1), cab = Vector3(.6, 0, .1), md = Vector3(-.22, .1, -.1), mi = Vector3(.2, .08, .02), pd = Vector3(-.1, .05, .18), pi = Vector3(.12, .05, .14), rod = Vector3(0, 1, .2), suelto = .5}.merged(al_piso.call(-.34, .3, .1)))
+			var fin := p.con({c = Vector3(0, .08, -.18), gc = Vector3(-1.45, 0, .25), t = Vector3(.05, .1, .15), cab = Vector3(.1, -.7, .1), md = Vector3(-.28, .04, -.24), mi = Vector3(.05, .19, -.42), pd = Vector3(-.13, .05, .1), pi = Vector3(.14, .045, .2), rod = Vector3(-.3, 1, .2), suelto = 1.0, gorro = 1.0, g_en = Vector3(-.12, .07, -.85), g_giro = Vector3(1.5, -.6, 0)}.merged(al_piso.call(-.34, .3, .1)))
+			l = [[0, p], [.28, dobla, "cae"], [.5, sentado, "cae"], [.62, sentado.con({t = Vector3(.2, .1, .1)})], [.88, fin, "cae"], [1, fin]]
+		4:  # El cañonazo: sale despedido, da contra el suelo y rebota
+			var vuela := p.con({c = Vector3(.05, .72, -.35), gc = Vector3(-1.0, .5, .3), t = Vector3(.5, .2, 0), cab = Vector3(.5, 0, 0), md = Vector3(-.4, .95, -.1), mi = Vector3(.45, .9, -.15), pd = Vector3(-.2, .62, .05), pi = Vector3(.2, .75, .08), suelto = 1.0, gorro = .5, g_en = Vector3(.3, 1.4, -.6), a0 = Vector3(-.6, .9, -.2), a1 = Vector3(-.9, 1.3, .4)})
+			var fin := p.con({c = Vector3(.1, .085, -.8), gc = Vector3(-1.6, .7, .1), t = Vector3(-.05, .2, .2), cab = Vector3(-.1, -.8, 0), md = Vector3(-.36, .035, -.9), mi = Vector3(.12, .035, -1.42), pd = Vector3(-.28, .045, -.46), pi = Vector3(-.02, .045, -.4), rod = Vector3(.8, .6, .3), suelto = 1.0, gorro = 1.0, g_en = Vector3(.5, .07, -1.2), g_giro = Vector3(1.5, 2.0, 0)}.merged(al_piso.call(-.62, -.35, 2.1)))
+			l = [[0, p], [.32, vuela, "frena"], [.66, fin, "cae"], [.78, fin.con({c = Vector3(.1, .17, -.86), mi = Vector3(.14, .16, -1.4), pi = Vector3(-.02, .15, -.44)}), "frena"], [.9, fin, "cae"], [1, fin]]
+		_:  # Herido en la pierna: se va de lado, se apoya en la mano y se desploma
+			var renguea := p.con({c = Vector3(.05, .38, .02), gc = Vector3(.1, 0, -.25), t = Vector3(.25, 0, -.15), cab = Vector3(.2, 0, 0), md = Vector3(-.02, .45, .12), mi = Vector3(.3, .4, .1), a0 = Vector3(-.3, .3, .1), a1 = Vector3(-.4, .8, .6)})
+			var apoya := p.con({c = Vector3(.16, .16, 0), gc = Vector3(.1, .2, -.85), t = Vector3(.2, 0, .3), cab = Vector3(.3, 0, .3), md = Vector3(-.0, .26, .16), mi = Vector3(.44, .04, .08), pd = Vector3(-.12, .05, .06), pi = Vector3(-.08, .05, -.16), suelto = .6}.merged(al_piso.call(-.34, .1, .2)))
+			var fin := p.con({c = Vector3(.16, .09, 0), gc = Vector3(-.5, .3, -1.5), t = Vector3(.1, -.3, .1), cab = Vector3(0, -.3, -.2), md = Vector3(.24, .05, .24), mi = Vector3(.72, .035, .1), pd = Vector3(-.16, .05, .16), pi = Vector3(-.2, .045, -.08), rod = Vector3(0, .3, 1), suelto = 1.0, gorro = 1.0, g_en = Vector3(.78, .07, -.1), g_giro = Vector3(1.5, 1.0, 0)}.merged(al_piso.call(-.34, .1, .2)))
+			l = [[0, p], [.24, renguea, "cae"], [.45, apoya, "cae"], [.7, apoya.con({c = Vector3(.16, .15, 0), cab = Vector3(.5, 0, .2)})], [.9, fin, "cae"], [1, fin]]
+	return _claves(l, k)
+
+
+static func _muere_jinete(cual: int, k: float) -> Pose:
+	var p := _jinete("marcha", .1)
+	var tirado := {monta = 0.0, suelto = 1.0, gorro = 1.0}
+	if cual % 2 == 0:
+		# El caballo se clava de manos y rueda; el jinete sale por adelante
+		var clava := p.con({h = Vector3(0, -.2, .12), gh = Vector3(.5, 0, .1), cue = .5, tes = .2, patas = [Vector3(-.1, .06, .12), Vector3(.09, .06, .05), Vector3(-.1, .1, -.5), Vector3(.1, .07, -.42)], t = Vector3(.7, 0, 0), md = Vector3(-.25, 1.1, .4)})
+		var rueda := p.con({h = Vector3(.2, .02, .3), gh = Vector3(.15, .2, -1.0), cue = .3, tes = .1, patas = [Vector3(-.3, .5, .6), Vector3(-.15, .1, .75), Vector3(-.45, .5, -.05), Vector3(-.3, .1, -.2)], cola = Vector3(.3, 0, .3),
+			c = Vector3(.25, .5, .95), gc = Vector3(1.9, .2, .3), md = Vector3(.0, .6, 1.4), mi = Vector3(.45, .4, 1.4), pd = Vector3(.15, .8, .7), pi = Vector3(.4, .7, .65), monta = 0.0, suelto = 1.0, gorro = .5, g_en = Vector3(.4, .6, 1.6), a0 = Vector3(-.3, .5, 1.0), a1 = Vector3(-.5, .6, 1.8)})
+		var fin := rueda.con({h = Vector3(.55, .15, .25), gh = Vector3(0, .25, -1.5), cue = .15, tes = -.15, patas = [Vector3(-.12, .06, .75), Vector3(-.2, .07, .5), Vector3(-.1, .06, -.42), Vector3(-.2, .07, -.15)], cola = Vector3(.2, 0, 0),
+			c = Vector3(.35, .085, 1.25), gc = Vector3(-1.55, 2.6, 0), t = Vector3(0, .1, .1), cab = Vector3(0, .6, 0), md = Vector3(.72, .035, 1.5), mi = Vector3(.0, .035, 1.55), pd = Vector3(.28, .045, .88), pi = Vector3(.14, .045, .92), rod = Vector3(.5, 1, 0), g_en = Vector3(.75, .07, 1.9), g_giro = Vector3(1.5, .4, 0), gorro = 1.0, a0 = Vector3(-.2, .03, 1.2), a1 = Vector3(-.5, .03, 1.7)})
+		return _claves([[0, p], [.3, clava, "cae"], [.62, rueda, "frena"], [.85, fin, "cae"], [1, fin]], k)
+	# Se para de manos y se desploma de costado; el jinete cae para atrás
+	var alto := _jinete("encabrita", .5)
+	var vuelca := alto.con({h = Vector3(.25, .1, -.1), gh = Vector3(-.5, .1, -.9), c = Vector3(.45, .7, -.45), gc = Vector3(-.9, 0, -.6), md = Vector3(.2, .9, -.5), mi = Vector3(.75, .8, -.4), pd = Vector3(.2, .7, -.05), pi = Vector3(.45, .6, -.05), a0 = Vector3(-.2, .7, -.4), a1 = Vector3(-.5, 1.1, 0)}.merged(tirado).merged({gorro = .4, g_en = Vector3(.6, .8, -1.1)}, true))
+	var fin := vuelca.con({h = Vector3(.55, .15, -.05), gh = Vector3(0, -.2, -1.5), cue = .25, tes = 0.0, cola = Vector3(.3, 0, .2), patas = [Vector3(-.2, .06, .3), Vector3(-.12, .08, .12), Vector3(-.22, .06, -.62), Vector3(-.25, .07, -.38)],
+		c = Vector3(.5, .085, -.95), gc = Vector3(-1.55, .3, .1), t = Vector3(0, .1, .1), cab = Vector3(0, -.7, 0), md = Vector3(.06, .035, -1.15), mi = Vector3(.72, .035, -1.4), pd = Vector3(.3, .045, -.56), pi = Vector3(.5, .045, -.55), rod = Vector3(-.5, 1, 0), gorro = 1.0, g_en = Vector3(.3, .07, -1.65), a0 = Vector3(-.15, .03, -.75), a1 = Vector3(-.55, .03, -.45)})
+	return _claves([[0, p], [.32, alto, "frena"], [.66, vuelca, "cae"], [.86, fin, "cae"], [1, fin]], k)
+
+
+# --- De la pose a los huesos ---
+
+## Un hueso de a hasta b, con el eje Y a lo largo y el Z hacia el polo.
+static func hueso(a: Vector3, b: Vector3, polo: Vector3) -> Transform3D:
+	var y := (b - a).normalized()
+	var z := polo - y * polo.dot(y)
+	if z.length_squared() < 1e-6:
+		z = y.cross(Vector3.RIGHT)
+	z = z.normalized()
+	return Transform3D(Basis(y.cross(z), y, z), a)
+
+
+## El codo o la rodilla. Si la mano o el pie no llegan, devuelve también hasta dónde llegan.
+static func _doblar(a: Vector3, b: Vector3, l1: float, l2: float, polo: Vector3) -> Array:
+	var d := b - a
+	var largo := clampf(d.length(), absf(l1 - l2) + .01, (l1 + l2) * .998)
+	d = d.normalized() if d.length() > .001 else Vector3.DOWN
+	b = a + d * largo
+	var x := (l1 * l1 - l2 * l2 + largo * largo) / (2 * largo)
+	var n := polo - d * polo.dot(d)
+	n = n.normalized() if n.length_squared() > 1e-6 else d.cross(Vector3.RIGHT).normalized()
+	return [a + d * x + n * sqrt(maxf(0, l1 * l1 - x * x)), b]
+
+
+static var _reposo: Array[Transform3D] = []
+
+
+## Los huesos de una pose, sin descontar todavía la postura en que está modelado el cuerpo.
+static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
+	var r: Array[Transform3D] = []
+	r.resize(HUESOS)
+	r.fill(Transform3D.IDENTITY)
+	var pel := Transform3D(Basis.from_euler(p.gc), p.c)
+	r[PELVIS] = pel
+	var tor := pel * Transform3D(Basis.from_euler(p.t), Vector3(0, .04, 0))
+	r[TORSO] = tor
+	var cab := tor * Transform3D(Basis.from_euler(p.cab), Vector3(0, .35, 0))
+	r[CABEZA] = cab
+	for x: Array in [[-1.0, p.md, BRAZO_D, ANTE_D], [1.0, p.mi, BRAZO_I, ANTE_I]]:
+		var h := tor * (Vector3(HOMBRO.x * x[0], HOMBRO.y - .51, 0))
+		var polo := tor.basis * Vector3(x[0] * .7, -.55, -.6)
+		var c := _doblar(h, x[1], BRAZO[0], BRAZO[1], polo)
+		r[x[2]] = hueso(h, c[0], polo)
+		r[x[3]] = hueso(c[0], c[1], polo)
+	for x: Array in [[-1.0, p.pd, p.fd, MUSLO_D, PIERNA_D, PIE_D], [1.0, p.pi, p.fi, MUSLO_I, PIERNA_I, PIE_I]]:
+		var h := pel * Vector3(CADERA.x * x[0], -.005, 0)
+		var polo := (Basis(Vector3.UP, p.gc.y * (1 - p.suelto)) * p.rod + Vector3(x[0] * .12, 0, 0)).normalized()
+		var c := _doblar(h, x[1], PIERNA[0], PIERNA[1], polo)
+		r[x[3]] = hueso(h, c[0], polo)
+		r[x[4]] = hueso(c[0], c[1], polo)
+		var plano := Basis(Vector3.UP, p.gc.y * .5 + x[0] * .18) * Basis(Vector3.RIGHT, x[2])
+		# En un caído el pie queda en línea con la pierna, con la punta para afuera
+		var sigue: Basis = (r[x[4]] as Transform3D).basis * Basis(Vector3.RIGHT, PI) * Basis(Vector3.UP, x[0] * .5) * Basis(Vector3.RIGHT, .5)
+		r[x[5]] = Transform3D(plano.orthonormalized().slerp(sigue.orthonormalized(), p.suelto), c[1])
+	r[ARMA] = hueso(p.a0, p.a1, Vector3(0, 1, .25)) if p.con_arma > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
+	r[BAQUETA] = hueso(p.b0, p.b1, Vector3(0, .1, 1)) if p.con_baqueta > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
+	var gorro := cab
+	if p.gorro > 0:
+		gorro = Transform3D(cab.basis.orthonormalized().slerp(Basis.from_euler(p.g_giro), p.gorro), cab.origin.lerp(p.g_en - Basis.from_euler(p.g_giro) * Vector3(0, .2, 0), p.gorro))
+	r[GORRO] = gorro
+	if not con_caballo:
+		return r
+	var lomo := Transform3D(Basis.from_euler(p.gh), p.h)
+	# El jinete va con el caballo hasta que se suelta
+	var lleva := lomo.interpolate_with(Transform3D.IDENTITY, 1 - p.monta)
+	for i in LOMO:
+		r[i] = lleva * r[i]
+	r[LOMO] = lomo
+	r[CUELLO] = lomo * Transform3D(Basis(Vector3.RIGHT, p.cue), Vector3(0, .74, .27))
+	r[TESTA] = r[CUELLO] * Transform3D(Basis(Vector3.RIGHT, p.tes), Vector3(0, .335, .25))
+	r[COLA] = lomo * Transform3D(Basis.from_euler(p.cola), Vector3(0, .76, -.42))
+	for i in 4:
+		var a: Vector3 = lomo * (PATAS[i] as Vector3)
+		var polo := lomo.basis * Vector3(0, 0, 1 if i < 2 else -1)
+		var c := _doblar(a, p.patas[i], LARGO_PATA[0], LARGO_PATA[1], polo)
+		r[PATA + i] = hueso(a, c[0], polo)
+		r[CANIA + i] = hueso(c[0], c[1], polo)
+		# El casco acompaña: plano si pisa, recogido si va en el aire
+		var aire := clampf(((p.patas[i] as Vector3).y - .05) * 6, 0, 1)
+		var base: Basis = r[CANIA + i].basis * Basis(Vector3.RIGHT, PI) if i < 2 else r[CANIA + i].basis * Basis(Vector3.FORWARD, PI)
+		r[CASCO + i] = Transform3D(Basis(Vector3.UP, p.gh.y).slerp(base.orthonormalized() * Basis(Vector3.RIGHT, .7), aire if p.monta > .5 else 1.0), c[1])
+	return r
+
+
+## La postura en que están modelados los cuerpos: brazos apenas abiertos, piernas derechas, el arma parada en el origen.
+static func reposo() -> Array[Transform3D]:
+	if _reposo.is_empty():
+		var p := Pose.new()
+		p.md = Vector3(-.21, .475, .0); p.mi = Vector3(.21, .475, .0)
+		p.pd = Vector3(-.06, .05, 0); p.pi = Vector3(.06, .05, 0)
+		p.a0 = Vector3.ZERO; p.a1 = Vector3.UP
+		p.b0 = Vector3.ZERO; p.b1 = Vector3.UP
+		p.con_baqueta = 1
+		_reposo = _esqueleto(p, true)
+		for h in [ARMA, BAQUETA]:
+			_reposo[h] = Transform3D(Basis.IDENTITY, Vector3.ZERO)
+	return _reposo
+
+
+static func huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
+	var r := _esqueleto(p, con_caballo)
+	var q := reposo()
+	for i in HUESOS:
+		r[i] = r[i] * q[i].affine_inverse()
+	return r

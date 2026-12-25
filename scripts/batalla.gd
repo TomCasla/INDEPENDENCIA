@@ -5,6 +5,8 @@ const Reglas := preload("res://scripts/reglas.gd")
 const Rival := preload("res://scripts/rival.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Escenario := preload("res://scripts/escenario.gd")
+const Efectos := preload("res://scripts/efectos.gd")
+const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Regimiento := preload("res://scripts/regimiento.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -27,7 +29,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
 [b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
-[b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
+[b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar e inclinar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
 const MENU := "res://escenas/menu.tscn"
 const MAPA := "res://escenas/campania.tscn"
@@ -62,8 +64,8 @@ var inclinar := 0.0  # grados que suma el jugador con el botón del medio
 var velocidad := 1.0  # la usan las pruebas
 var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
-var _humo: Texture2D
-var _humos := {}
+var fx: Efectos
+var _de_cerca := true
 var opciones := Opciones.valores
 var cuentas := {}
 var salteando := false
@@ -90,6 +92,7 @@ func _ready() -> void:
 		pivote.z = .4 if Reglas.ANCHO < 12 else .75
 		if Figuras.bandidos:
 			ellos = "los bandidos"
+	distancia *= .94  # la cámara mira más de costado que de arriba
 	esc = Escenario.new()
 	add_child(esc)
 	cam = Camera3D.new()
@@ -111,14 +114,8 @@ func _ready() -> void:
 	ui.tarjeta.connect(_tarjeta)
 	ui.sonar.connect(son.tocar)
 	_leer_opciones()
-	var g := GradientTexture2D.new()
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(.5, .5)
-	g.fill_to = Vector2(.5, 0)
-	g.gradient = Gradient.new()
-	g.gradient.set_color(0, Color.WHITE)
-	g.gradient.set_color(1, Color(1, 1, 1, 0))
-	_humo = g
+	fx = Efectos.new()
+	add_child(fx)
 	_nueva()
 
 
@@ -277,6 +274,9 @@ func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
 	var r := Regimiento.new()
 	campo.add_child(r)
 	r.armar(f)
+	r.levanta_polvo.connect(func(en: Vector3): fx.nube(en, 2, Efectos.POLVO, .3, 1.5, Vector3(0, .35, 0), 70, .3))
+	r.tira.connect(func(en: Vector3, hacia: Vector3): fx.fusil(en, hacia))
+	_detallar(r.figuras)
 	regs[f.id] = r
 	cuentas[f.id] = {tipo = f.tipo, bando = bando, inicial = f.inicial, hizo = 0, sufrio = 0, huyeron = 0}
 	var e := Interfaz.Etiqueta.new()
@@ -790,7 +790,8 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if r.respuesta:
 			rb.pose("pelea")
 		son.tocar("choque")
-		_humear(de.lerp(hacia, .6), 8, Color("b89a70"), .25)
+		fx.nube(de.lerp(hacia, .6), 12, Efectos.POLVO, .4, 2.2, Vector3(0, .5, 0), 80, .4)
+		fx.chispas(de.lerp(hacia, .62) + Vector3(0, .35, 0))
 		await _espera(.8)
 	else:
 		ra.pose("apunta")
@@ -800,16 +801,13 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		var dir := (hacia - de).normalized()
 		var alto := Vector3(0, .42, 0)
 		if a.tipo == "A":
-			_humear(de + dir * .6 + alto, 26, Color("f2efe8"), .5)
-			_humear(hacia + Vector3(0, .1, 0), 14, Color("7b603c"), .4)
-		else:
-			for i in [-1, 0, 1]:
-				_humear(de + dir * .55 + dir.rotated(Vector3.UP, PI / 2) * i * .25 + alto, 9, Color("f2efe8"), .3)
+			fx.canon(de + dir * .6 + alto, dir)
+			fx.bala(de + dir * .5 + alto, hacia + Vector3(azar_vista(), .06, azar_vista()))
 		await _espera(.45)
 	if r.rompio:
 		ui.anotar("La casa se viene abajo.")
 		_derrumbe(donde, r.rompio)
-	rb.quedan(b.hombres, campo)
+	rb.quedan(b.hombres, campo, "choque" if choque else ("canon" if a.tipo == "A" else "tiro"))
 	_numero(rb.position, r.caidos)
 	_refrescar(b)
 	var linea := "%s %s a %s: caen %d." % [_mayus(_nombre(a)), _verbo(a, choque), _nombre(b), r.caidos]
@@ -833,11 +831,8 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 			await _espera(.55)
 			rb.disparar()
 			son.tocar("fusiles")
-			var vuelta := (de - hacia).normalized()
-			for i in [-1, 0, 1]:
-				_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
 			await _espera(.45)
-		ra.quedan(a.hombres, campo)
+		ra.quedan(a.hombres, campo, "choque" if choque else "tiro")
 		_numero(ra.position, r.respuesta)
 		_refrescar(a)
 	if choque:
@@ -890,7 +885,9 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 		await _espera(.6)
 		ra.disparar()
 		son.tocar("canon")
-		_humear(de + (hacia - de).normalized() * .6 + Vector3(0, .42, 0), 26, Color("f2efe8"), .5)
+		var dir := (hacia - de).normalized()
+		fx.canon(de + dir * .6 + Vector3(0, .42, 0), dir)
+		fx.bala(de + dir * .5 + Vector3(0, .42, 0), hacia + Vector3(0, .2, 0), .3)
 		await _espera(.35)
 	else:
 		ra.pose("pelea")
@@ -908,7 +905,8 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 ## Polvo donde pegó y, si se vino abajo, los escombros. El que estaba arriba queda en el suelo.
 func _derrumbe(c: Vector2i, que: String) -> void:
 	var p := Escenario.centro(c)
-	_humear(p + Vector3(0, .25, 0), 24 if que else 12, Color("b89a70"), .5)
+	fx.nube(p + Vector3(0, .25, 0), 30 if que else 12, Color("c2ad8a"), .6, 3.5 if que else 2.0, Vector3(0, .9, 0), 80, .65)
+	fx.terrones(p + Vector3(0, .3, 0), 40 if que else 14, 2.2, Color("cbb488"))
 	if que == "":
 		return
 	esc.edificar(c)
@@ -939,49 +937,15 @@ func _sacar(f: Reglas.Ficha) -> void:
 		t.queue_free()
 
 
-func _malla_humo(tam: float) -> QuadMesh:
-	if not _humos.has(tam):
-		var m := QuadMesh.new()
-		m.size = Vector2.ONE * tam
-		var mat := StandardMaterial3D.new()
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		# Sin esto, las que todavía no salieron se ven como manchas negras
-		mat.billboard_keep_scale = true
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.vertex_color_use_as_albedo = true
-		mat.albedo_texture = _humo
-		m.material = mat
-		_humos[tam] = m
-	return _humos[tam]
+## Para que las balas no peguen todas en el mismo punto. No usa el azar de la partida.
+func azar_vista() -> float:
+	return randf_range(-.22, .22)
 
 
-func _humear(en: Vector3, cuantas: int, col: Color, tam: float) -> void:
-	var p := CPUParticles3D.new()
-	p.mesh = _malla_humo(tam)
-	p.amount = cuantas
-	p.lifetime = 2.0
-	p.one_shot = true
-	p.explosiveness = .92
-	p.local_coords = true
-	p.direction = Vector3.UP
-	p.spread = 70
-	p.gravity = Vector3(.12, .12, 0)
-	p.initial_velocity_min = .1
-	p.initial_velocity_max = .55
-	p.damping_min = .4
-	p.damping_max = .6
-	p.scale_amount_min = .7
-	p.scale_amount_max = 1.7
-	p.color = Color(col, .6)
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	p.color_ramp = g
-	campo.add_child(p)
-	p.position = en
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+## De lejos alcanza con el modelo simple; al acercar la cámara se pone el completo, también en los caídos.
+func _detallar(cuerpos: Array) -> void:
+	for m: MeshInstance3D in cuerpos:
+		Cuerpos.detallar(m, _de_cerca)
 
 
 func _numero(p: Vector3, n: int) -> void:
@@ -1131,6 +1095,9 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
 		pivote += v.rotated(Vector3.UP, giro) * delta * 7
 		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
+	if (distancia < 9.5) != _de_cerca:
+		_de_cerca = distancia < 9.5
+		_detallar(get_tree().get_nodes_in_group("cuerpos"))
 	var inclina := deg_to_rad(clampf(lerpf(26, 43, clampf((distancia - 6) / 9, 0, 1)) + inclinar, 12, 72))
 	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
 	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)

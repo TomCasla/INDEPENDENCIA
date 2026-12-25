@@ -227,7 +227,8 @@ func _acercar(k: float, en: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_jinete.mesh = Figuras.montado(0, 1, "marcha" if viajando and not ui.hay_cartel() else "quieto", fmod(_t * 1.7, 1.0))
+	var anda: bool = viajando and not ui.hay_cartel()
+	Figuras.posar(_jinete, "marcha" if anda else "quieto", _t * (1.7 if anda else .15))
 	var tam := _todo.texture.get_size()
 	centro = centro.clamp(Vector2.ZERO, tam)
 	_todo.scale = Vector2.ONE * zoom
@@ -504,7 +505,7 @@ func _armar_jinete() -> void:
 	_vista.msaa_3d = Viewport.MSAA_4X
 	add_child(_vista)
 	_jinete = MeshInstance3D.new()
-	_jinete.mesh = Figuras.montado(0, 1)
+	Figuras.vestir(_jinete, "C", 0, 1)
 	_vista.add_child(_jinete)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
