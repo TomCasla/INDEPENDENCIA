@@ -625,7 +625,7 @@ func _armar_barra() -> void:
 	p.offset_top = -24 - ALTO_BARRA
 	p.offset_bottom = -24
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
+	h.add_theme_constant_override("separation", 9)
 	p.add_child(h)
 	for x: Array in [["fecha", "calendario", 1.5], ["plata", "moneda", .7], ["hombres", "hombres", 1.3], ["descanso", "fogata", 1.1], ["grado", "grado", 1.9]]:
 		if x[0] != "fecha":
@@ -637,13 +637,14 @@ func _armar_barra() -> void:
 			h.add_child(raya)
 		var c := HBoxContainer.new()
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_theme_constant_override("separation", 9)
+		c.add_theme_constant_override("separation", 7)
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c.size_flags_stretch_ratio = x[2]
 		if x[0] == "hombres":
 			var b := Button.new()
 			b.name = "Hombres"
 			b.icon = Interfaz.ICONOS.hombres
+			b.add_theme_font_size_override("font_size", 22)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(func():
@@ -655,16 +656,16 @@ func _armar_barra() -> void:
 			_estado.hombres = b
 			h.add_child(b)
 			continue
-		c.add_child(ui._icono(x[1], 30))
+		c.add_child(ui._icono(x[1], 26))
 		var v := ui._columna(-5)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c.add_child(v)
-		var l := ui._titulo("", 24)
+		var l := ui._titulo("", 22)
 		v.add_child(l)
 		var a := Label.new()
 		a.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		a.add_theme_font_size_override("font_size", 17)
+		a.add_theme_font_size_override("font_size", 16)
 		a.add_theme_color_override("font_color", Interfaz.APAGADO)
 		v.add_child(a)
 		_estado[x[0]] = l
@@ -737,7 +738,7 @@ func actualizar() -> void:
 	_estado.descanso_pie.text = ["La tropa" if e.sin_descanso == 0 else "%s sin descansar" % _dias(e.sin_descanso), "Pelea con moral baja", "Moral baja y desertores"][c]
 	_estado.grado.text = Campania.GRADOS[e.grado].nombre if e.jefe else "Sin grado"
 	var n := Campania.quedan() if e.contrato else 0
-	_estado.grado_pie.text = "%d de %d victorias para %s · %s" % [e.contrato.victorias, Campania.CONTRATO.victorias, e.contrato.jefe, "vence hoy" if n <= 0 else _dias(n)] if e.contrato else ("Sin contrato" if e.jefe else "Falta un general que te tome")
+	_estado.grado_pie.text = "%s: %d de %d victorias · %s" % [e.contrato.jefe, e.contrato.victorias, Campania.CONTRATO.victorias, "vence hoy" if n <= 0 else _dias(n)] if e.contrato else ("Sin contrato" if e.jefe else "Falta un general que te tome")
 	_estado.grado_pie.add_theme_color_override("font_color", Interfaz.NARANJA if e.contrato and n <= 30 else Interfaz.APAGADO)
 	_estado.sitio.visible = not e.sitio.is_empty()
 	if e.sitio:
