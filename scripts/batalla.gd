@@ -58,6 +58,7 @@ var campo: Node3D
 var pivote := Vector3(0, 0, .75)
 var distancia := 14.8
 var giro := 0.0
+var inclinar := 0.0  # grados que suma el jugador con el botón del medio
 var velocidad := 1.0  # la usan las pruebas
 var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
@@ -1130,8 +1131,9 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
 		pivote += v.rotated(Vector3.UP, giro) * delta * 7
 		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
-	var inclina := deg_to_rad(lerpf(36, 52, clampf((distancia - 6) / 10, 0, 1)))
+	var inclina := deg_to_rad(clampf(lerpf(26, 43, clampf((distancia - 6) / 9, 0, 1)) + inclinar, 12, 72))
 	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
+	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)
 	cam.look_at(pivote)
 	for id: int in etqs:
 		var r: Regimiento = regs[id]
@@ -1201,6 +1203,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		giro -= ev.relative.x * .006
+		inclinar = clampf(inclinar + ev.relative.y * .15, -22, 30)
 	if ev is InputEventMouseButton and ev.pressed:
 		match ev.button_index:
 			MOUSE_BUTTON_WHEEL_UP: distancia = maxf(6, distancia * .92)
