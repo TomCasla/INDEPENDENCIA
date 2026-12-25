@@ -200,6 +200,8 @@ func _campania() -> void:
 	var l := []
 	if Campania.hay_guardada():
 		l.append(["Continuar", _continuar])
+	if Campania.hay_para_cargar():
+		l.append(["Cargar partida", func(): ui.cartel_cargar(Campania, _ir_a.bind(MAPA), _campania)])
 	l.append_array([["Nueva campaña", _nueva], ["La batalla del valle", _valle], ["Volver", func(): pass]])
 	ui.cartel("Campaña", "", l, 640, true)
 
@@ -212,7 +214,7 @@ func _continuar() -> void:
 func _nueva() -> void:
 	var t := "¿Qué tan bien piensan los rivales en las peleas?\nSus tropas valen siempre lo mismo que las tuyas."
 	if Campania.hay_guardada():
-		t += "\n\n[b]La campaña guardada se reemplaza por esta.[/b]"
+		t += "\n\n[b]Reemplaza a la partida automática.[/b] Las que guardaste aparte quedan como están."
 	ui.cartel("Nueva campaña", "[center]%s[/center]" % t, [["Fácil", _prologo.bind("facil")], ["Normal", _prologo.bind("normal")], ["Difícil", _prologo.bind("dificil")], [], ["Volver", _campania]], 640, true)
 
 

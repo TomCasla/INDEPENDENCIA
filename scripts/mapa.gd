@@ -7,6 +7,7 @@ const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
+const Figuras := preload("res://scripts/figuras.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
@@ -45,7 +46,7 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades.
 [b]Descansar:[/b] con 6 escaramuzas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
 [b]El objetivo:[/b] juntar 50 hombres y presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán.
-[b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. La partida se guarda sola en cada lugar."
+[b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
 
 var ui: Interfaz
 var son: Sonidos
@@ -70,6 +71,9 @@ var _estado := {}
 var _panel: PanelContainer
 var _tropa: HBoxContainer
 var _vuelo: Tween
+var _jinete: MeshInstance3D
+var _vista: SubViewport
+var _al_oeste := false  # hacia dónde mira el jinete
 
 
 func _ready() -> void:
@@ -104,6 +108,7 @@ func _ready() -> void:
 		Opciones.aplicar(k, son, get_window())
 	for c: Dictionary in Campania.CAMINOS:
 		_rutas.append(_curva(c))
+	_armar_jinete()
 	_armar_paneles()
 	_marca = _lugar(Campania.e.lugar)
 	_encuadrar(false)
@@ -201,6 +206,7 @@ func _acercar(k: float, en: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_jinete.mesh = Figuras.montado(0, 1, "marcha" if viajando and not ui.hay_cartel() else "quieto", fmod(_t * 1.7, 1.0))
 	var tam := _todo.texture.get_size()
 	centro = centro.clamp(Vector2.ZERO, tam)
 	_todo.scale = Vector2.ONE * zoom
@@ -428,29 +434,59 @@ func _iglesia(p: Vector2, k: float) -> void:
 	dibujo.draw_line(a + Vector2(-2, -12) * k, a + Vector2(2, -12) * k, Color("3a2415"), 1.5)
 
 
-## La tropa del jugador: una bandera celeste, blanca y celeste que flamea.
+## El jinete es el mismo modelo de la batalla, visto de costado y dibujado sobre el mapa.
+func _armar_jinete() -> void:
+	_vista = SubViewport.new()
+	_vista.size = Vector2i(256, 256)
+	_vista.transparent_bg = true
+	_vista.own_world_3d = true
+	_vista.msaa_3d = Viewport.MSAA_4X
+	add_child(_vista)
+	_jinete = MeshInstance3D.new()
+	_jinete.mesh = Figuras.montado(0, 1)
+	_vista.add_child(_jinete)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 2.0
+	_vista.add_child(cam)
+	cam.look_at_from_position(Vector3(-3, 1.9, 1.1), Vector3(0, .86, 0))
+	var luz := DirectionalLight3D.new()
+	luz.light_energy = 1.3
+	_vista.add_child(luz)
+	luz.look_at_from_position(Vector3(-2, 3, 1.5), Vector3.ZERO)
+	var a := Environment.new()
+	a.background_mode = Environment.BG_COLOR
+	a.background_color = Color(0, 0, 0, 0)
+	a.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	a.ambient_light_color = Color("fff0d8")
+	a.ambient_light_energy = .7
+	cam.environment = a
+
+
+## La tropa del jugador: su jinete, con una bandera chica celeste, blanca y celeste.
 func _dibujar_marca(k: float) -> void:
 	k = maxf(k, .6)
-	var p := a_pantalla(_marca) + (Vector2(-26 * Campania.LUGARES[Campania.e.lugar].lado, 10) * k if not viajando else Vector2.ZERO)
-	if viajando:
-		p.y -= absf(sin(_t * 9)) * 3
-	dibujo.draw_set_transform(p, 0, Vector2(1, .5))
-	dibujo.draw_circle(Vector2.ZERO, 9 * k, Color(0, 0, 0, .4))
-	dibujo.draw_set_transform(Vector2.ZERO)
-	var alto := 50 * k
-	dibujo.draw_line(p, p - Vector2(0, alto), Color("2a190e"), 4 * k)
-	dibujo.draw_line(p, p - Vector2(0, alto), Color("a87442"), 2 * k)
-	dibujo.draw_circle(p - Vector2(0, alto), 2.6 * k, Color("ffd873"))
+	var l: Dictionary = Campania.LUGARES[Campania.e.lugar]
+	var p := a_pantalla(_marca) + (Vector2(-36 * l.lado, 14) * k if not viajando else Vector2.ZERO)
+	var hacia := -1.0 if _al_oeste else 1.0
+	dibujo.draw_set_transform(p, 0, Vector2(1, .4))
+	dibujo.draw_circle(Vector2.ZERO, 17 * k, Color(0, 0, 0, .35))
+	dibujo.draw_set_transform(p, 0, Vector2(hacia, 1) * k)
+	var asta := Vector2(-6, -18)
+	dibujo.draw_line(asta, asta + Vector2(0, -38), Color("2a190e"), 3)
+	dibujo.draw_line(asta, asta + Vector2(0, -38), Color("a87442"), 1.5)
 	for f in 3:
 		var arriba := PackedVector2Array()
 		var abajo := PackedVector2Array()
-		for i in 9:
-			var x := i / 8.0
-			var onda := sin(_t * 5 - x * 5) * 2.6 * x
-			arriba.append(p + Vector2(x * 34, -50 + 2 + f * 7 + onda) * k)
-			abajo.append(p + Vector2(x * 34, -50 + 9 + f * 7 + onda) * k)
+		for i in 7:
+			var x := i / 6.0
+			var onda := sin(_t * 5 - x * 5) * 1.8 * x
+			arriba.append(asta + Vector2(-x * 20, -37 + f * 4.5 + onda))
+			abajo.append(asta + Vector2(-x * 20, -32.5 + f * 4.5 + onda))
 		abajo.reverse()
 		dibujo.draw_colored_polygon(arriba + abajo, Color("7db4dc") if f != 1 else Color("fbf8ee"))
+	dibujo.draw_texture_rect(_vista.get_texture(), Rect2(-34, -61, 68, 68), false)
+	dibujo.draw_set_transform(Vector2.ZERO)
 
 
 # --- Paneles ---
@@ -469,7 +505,7 @@ func _armar_paneles() -> void:
 	v.add_child(_estado.fecha)
 	_estado.datos = ui._rico(385)
 	v.add_child(_estado.datos)
-	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["mapa", "Ver todo el mapa o volver al norte (M)", _ver_todo]]:
+	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver todo el mapa o volver al norte (M)", _ver_todo]]:
 		var b := Button.new()
 		b.icon = Interfaz.ICONOS[x[0]]
 		b.tooltip_text = x[1]
@@ -695,8 +731,14 @@ func _marchar(de: float, a: float) -> void:
 	var ruta := _rutas[Campania.viaje.camino]
 	var al_reves: bool = c.a != Campania.viaje.desde
 	var w := create_tween()
-	w.tween_method(func(x: float): _marca = sobre(ruta, 1 - x if al_reves else x), de, a, (a - de) * (1.0 + .35 * c.dias) / velocidad)
+	w.tween_method(func(x: float): _mover_marca(sobre(ruta, 1 - x if al_reves else x)), de, a, (a - de) * (1.0 + .35 * c.dias) / velocidad)
 	await w.finished
+
+
+func _mover_marca(p: Vector2) -> void:
+	if absf(p.x - _marca.x) > .02:
+		_al_oeste = p.x < _marca.x
+	_marca = p
 
 
 func _seguir() -> void:
@@ -774,8 +816,31 @@ func _ayuda(volver: Callable) -> void:
 func _pausar() -> void:
 	if viajando:
 		return
-	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Opciones", _ver_opciones], ["Cómo se juega", _ayuda.bind(_pausar)],
+	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones], ["Cómo se juega", _ayuda.bind(_pausar)],
 		["Créditos", func(): ui.cartel("Créditos", Creditos.TEXTO, [["Volver", _pausar]], 1100)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
+
+
+func _ver_guardar() -> void:
+	if viajando:
+		return
+	var l := []
+	for n in range(1, Campania.PARTIDAS_GUARDADAS + 1):
+		var r := Campania.resumen(n)
+		l.append(["%d. %s" % [n, r if r else "Vacía"], _guardar_en.bind(n) if r == "" else _reemplazar.bind(n, r)])
+	l.append_array([[], ["Volver", func(): pass]])
+	ui.cartel("Guardar partida", "[center]Elegí dónde guardarla.[/center]", l, 640, true)
+
+
+func _reemplazar(n: int, r: String) -> void:
+	ui.cartel("¿Reemplazar la partida %d?" % n, "[center]Se pierde la que estaba guardada: %s.[/center]" % r, [["Reemplazar", _guardar_en.bind(n)], ["Volver", _ver_guardar]], 640)
+
+
+func _guardar_en(n: int) -> void:
+	avisar("Partida %d guardada" % n if Campania.guardar(n) else "No se pudo guardar: revisá el espacio del disco")
+
+
+func _ver_cargar() -> void:
+	ui.cartel_cargar(Campania, func(): get_tree().reload_current_scene.call_deferred(), func(): pass, true)
 
 
 func _ver_opciones() -> void:

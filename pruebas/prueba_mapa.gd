@@ -61,7 +61,7 @@ func en(k: String) -> Vector2:
 func _init() -> void:
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba.sav"
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.ARCHIVO))
+	for n in 4: DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(n)))
 	change_scene_to_file.call_deferred("res://escenas/menu.tscn")
 	await escena("Menu")
 	await boton("Campaña")
@@ -97,10 +97,30 @@ func _init() -> void:
 	if Campania.hombres() != 35: push_error("no reclutó")
 	await foto("c-8-tropa")
 	await boton("Listo")
-	m.velocidad = 4.0
+	# Guardar, cambiar algo y cargar
+	m._pausar()
+	await foto("c-8b-pausa")
+	await boton("Guardar partida")
+	await boton("1. Vacía")
+	if not "guardada" in m.aviso.text: push_error("no avisó que guardó")
+	Campania.e.plata = 7
+	m._ver_guardar()
+	await boton("1. Jujuy")
+	await foto("c-8c-reemplazar")
+	await boton("Volver")
+	await foto("c-8d-guardar")
+	await boton("Volver")
+	m._pausar()
+	await boton("Cargar partida")
+	await foto("c-8e-cargar")
+	await boton("1. Jujuy")
+	await escena("Campania")
+	m = current_scene
+	if Campania.e.plata != 50: push_error("no cargó: %d" % Campania.e.plata)
+	m.velocidad = 1.0
 	await boton("Ir_ledesma")
 	await boton("Salir")
-	await create_timer(.15).timeout
+	await create_timer(.35).timeout
 	await foto("c-9-marcha")
 	while not m.ui.hay_cartel(): await process_frame
 	await create_timer(.3).timeout

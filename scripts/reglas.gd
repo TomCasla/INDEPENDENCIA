@@ -32,59 +32,70 @@ const AZAR := 0.3
 const RADIO_GENERAL := 2
 
 ## Los tableros. B bosque, L loma, R roca. El lado realista es el patriota dado vuelta.
-## El valle es el de la batalla grande; los demás, de 8 x 7, son para las escaramuzas.
-const TABLEROS := {
-	"valle": [
-		"............",
-		"............",
-		"..BB....R...",
-		"..B....LL...",
-		".......L..B.",
-		".R.B....B.R.",
-		".B..L.......",
-		"...LL....B..",
-		"...R....BB..",
-		"............",
-		"............",
-	],
+## El valle es el de la batalla grande.
+const VALLE := [
+	"............",
+	"............",
+	"..BB....R...",
+	"..B....LL...",
+	".......L..B.",
+	".R.B....B.R.",
+	".B..L.......",
+	"...LL....B..",
+	"...R....BB..",
+	"............",
+	"............",
+]
+## Los de las escaramuzas, de 8 x 7, según el terreno. Se escriben la segunda, la tercera y la cuarta
+## fila; la primera va vacía y la otra mitad sale de dar vuelta esta. La cuarta tiene que ser capicúa.
+const ESCARAMUZAS := {
 	"lomas": [
-		"........",
-		"........",
-		".B..LL..",
-		"R......R",
-		"..LL..B.",
-		"........",
-		"........",
+		["........", ".B..LL..", "R......R"],
+		["........", "LL....R.", "...LL..."],
+		["B.......", "..R..LL.", ".L....L."],
+		["........", ".LLL..B.", "R..BB..R"],
 	],
 	"quebrada": [
-		"........",
-		"........",
-		"R.LR...R",
-		"R..BB..R",
-		"R...RL.R",
-		"........",
-		"........",
+		["........", "R.LR...R", "R..BB..R"],
+		["........", "RR...L.R", "R.R..R.R"],
+		["B......B", "R..R..LR", "RL....LR"],
+		["........", "RB..R..R", "R..LL..R"],
 	],
 	"monte": [
-		"........",
-		".....B..",
-		"BB..B..B",
-		"..B..B..",
-		"B..B..BB",
-		"..B.....",
-		"........",
+		[".....B..", "BB..B..B", "..B..B.."],
+		["B......B", ".B.BB..B", "B......B"],
+		["........", "BBB..BB.", ".B.BB.B."],
+		["..B.....", "B...BB.B", "BB....BB"],
+	],
+	"llano": [
+		["........", "..B.....", "R......R"],
+		["........", ".....BB.", "B......B"],
+		["........", ".L....B.", "...RR..."],
+		["........", "B..R....", ".B.LL.B."],
 	],
 }
-static var MAPA: Array = TABLEROS.valle
+static var MAPA: Array = VALLE
 static var ANCHO := 12
 static var ALTO := 11
+static var TERRENO := "valle"  # solo cambia cómo se ve
 
 
-## Elige el tablero de la próxima pelea. Hay que llamarla antes de armar el escenario.
-static func usar_tablero(nombre: String) -> void:
-	MAPA = TABLEROS[nombre]
-	ALTO = MAPA.size()
-	ANCHO = MAPA[0].length()
+## Elige el campo de la próxima pelea. Hay que llamarlas antes de armar el escenario.
+static func usar_valle() -> void:
+	_usar(VALLE, "valle")
+
+
+static func usar_escaramuza(terreno_: String, cual: int, espejo := false) -> void:
+	var t: Array = ESCARAMUZAS[terreno_][cual]
+	var m := ["........", t[0], t[1], t[2], t[1].reverse(), t[0].reverse(), "........"]
+	_usar(m.map(func(f: String): return f.reverse()) if espejo else m, terreno_)
+
+
+static func _usar(m: Array, terreno_: String) -> void:
+	MAPA = m
+	TERRENO = terreno_
+	ALTO = m.size()
+	ANCHO = m[0].length()
 
 
 ## Norte, este, sur, oeste.

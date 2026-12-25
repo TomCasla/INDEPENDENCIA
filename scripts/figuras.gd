@@ -352,6 +352,40 @@ static func arbol(v: int) -> ArrayMesh:
 			p.bola(r.randf_range(.13, .2), tonos[2 if y > .8 else (1 if y > .64 else 0)], Vector3(cos(a) * rad, y, sin(a) * rad), Vector3(1, .8, 1), 8))
 
 
+## Cactus de la Quebrada.
+static func cardon(v: int) -> ArrayMesh:
+	return pedir("cardon%d" % v, func(p: Pieza):
+		var c: Color = [Color("5f7440"), Color("6b7d48"), Color("566b3c")][v]
+		var alto: float = [.95, .75, 1.15][v]
+		p.palo(Vector3.ZERO, Vector3(0, alto, 0), .065, .06, c, 8)
+		p.bola(.06, c, Vector3(0, alto, 0), Vector3.ONE, 8)
+		for i in [2, 1, 3][v]:
+			var a: float = i * 2.3 + v
+			var codo := Vector3(cos(a) * .17, alto * (.42 + .09 * i), sin(a) * .17)
+			var punta := codo + Vector3(0, alto * .34, 0)
+			p.palo(Vector3(0, codo.y - .07, 0), codo, .045, .045, c, 7)
+			p.palo(codo, punta, .046, .042, c, 7)
+			p.bola(.046, c, codo, Vector3.ONE, 7)
+			p.bola(.042, c, punta, Vector3.ONE, 7))
+
+
+## Casa de adobe con techo de paja.
+static func rancho() -> ArrayMesh:
+	return pedir("rancho", func(p: Pieza):
+		p.caja(2.0, .85, 1.2, Color("b08a5e"), Vector3(0, .42, 0))
+		p.caja(.36, .62, .04, Color("3c2818"), Vector3(-.3, .31, .6))
+		p.caja(.26, .24, .04, Color("3c2818"), Vector3(.5, .5, .6))
+		for s: float in [-1.0, 1.0]:
+			p.caja(2.4, .09, .95, Color("a88d4e"), Vector3(0, 1.05, s * .37), Vector3(s * .55, 0, 0))
+		p.caja(1.96, .4, .5, Color("b08a5e"), Vector3(0, .9, 0))
+		for x: float in [-1.05, 1.05]:
+			p.palo(Vector3(x, 0, 1.0), Vector3(x, .78, 1.0), .035, .03, MADERA, 5)
+		p.caja(2.4, .05, .5, Color("9c8247"), Vector3(0, .79, .85), Vector3(.12, 0, 0))
+		# Corral de palo a pique
+		for i in 9:
+			p.palo(Vector3(1.4 + i * .16, 0, .5), Vector3(1.4 + i * .16, .36, .5), .025, .02, MADERA, 4))
+
+
 static func roca(v: int) -> ArrayMesh:
 	return pedir("roca%d" % v, func(p: Pieza):
 		var r := RandomNumberGenerator.new()

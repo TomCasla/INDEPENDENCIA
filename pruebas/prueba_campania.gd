@@ -16,11 +16,35 @@ func ok(cond: bool, que: String) -> void:
 func _init() -> void:
 	Campania.dado.seed = 5
 	Campania.ARCHIVO = "user://prueba.sav"
-	for t: String in Reglas.TABLEROS:
-		Reglas.usar_tablero(t)
-		for y in Reglas.ALTO:
-			for x in Reglas.ANCHO:
-				ok(Reglas.MAPA[y][x] == Reglas.MAPA[Reglas.ALTO - 1 - y][Reglas.ANCHO - 1 - x], "tablero simétrico " + t)
+	for t: String in Reglas.ESCARAMUZAS:
+		for c in Reglas.ESCARAMUZAS[t].size():
+			for espejo in [false, true]:
+				Reglas.usar_escaramuza(t, c, espejo)
+				var que := "%s %d" % [t, c]
+				for y in Reglas.ALTO:
+					ok(Reglas.MAPA[y].length() == 8, "ancho " + que)
+					for x in Reglas.ANCHO:
+						ok(Reglas.MAPA[y][x] == Reglas.MAPA[Reglas.ALTO - 1 - y][Reglas.ANCHO - 1 - x], "campo simétrico " + que)
+				ok(not "R" in Reglas.MAPA[1] + Reglas.MAPA[5], "sin rocas donde se ubica la tropa " + que)
+				# De un lado al otro hay al menos dos pasos: tapando cualquier casilla del medio se sigue llegando
+				for tapon in 8:
+					var est := Reglas.new()
+					if Reglas.MAPA[3][tapon] != "R": est.agregar("I", 1, Vector2i(tapon, 3))
+					var f := est.agregar("I", 0, Vector2i(3, 6))
+					f.pasos = 40
+					var r := {f.pos: true}
+					var cola := [f.pos]
+					while cola:
+						f.pos = cola.pop_front()
+						for q: Vector2i in est.alcanzables(f):
+							if not r.has(q):
+								r[q] = true
+								cola.append(q)
+					ok(r.has(Vector2i(4, 0)), "hay dos pasos en " + que)
+	for i in 40:
+		Campania.nueva("normal")
+		var antes: Dictionary = Campania._sortear_campo("monte")
+		ok(Campania._sortear_campo("monte").cual != antes.cual, "no repite el campo")
 	Campania.nueva("normal")
 	var e := Campania.e
 	ok(Campania.hombres() == 30 and e.plata == 20 and Campania.fecha() == "1 de septiembre de 1816", "comienzo: " + Campania.fecha())
@@ -77,6 +101,13 @@ func _init() -> void:
 	var antes := e.duplicate(true)
 	Campania.e = {}
 	ok(Campania.cargar() and Campania.e == antes, "guardar y cargar")
+	Campania.guardar(2)
+	Campania.e.plata = 999
+	Campania.guardar()
+	ok(Campania.resumen(2) == "Ledesma, 3 de septiembre de 1816, 23 hombres", "resumen: " + Campania.resumen(2))
+	ok(Campania.cargar(2) and Campania.e.plata != 999 and Campania.cargar() and Campania.e.plata != 999, "cargar otra partida la vuelve la actual")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(2)))
+	ok(Campania.resumen(2) == "" and not Campania.cargar(2), "partida vacía")
 	print("Campaña: ", "todo bien" if fallas == 0 else "%d fallas" % fallas)
 	var args := OS.get_cmdline_user_args()
 	if args:
@@ -87,7 +118,7 @@ func _init() -> void:
 ## Juega una escaramuza sola y devuelve [resultado, filas].
 func pelear(semilla: int) -> Array:
 	var p := Campania.pelea
-	Reglas.usar_tablero(p.tablero)
+	Reglas.usar_escaramuza(p.campo.terreno, p.campo.cual, p.campo.espejo)
 	var est := Reglas.new()
 	est.escaramuza = true
 	est.cansados = p.cansados

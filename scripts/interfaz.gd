@@ -32,7 +32,7 @@ const ICONOS := {
 	"defensa": preload("res://iconos/defensa.svg"), "alcance": preload("res://iconos/alcance.svg"), "pasos": preload("res://iconos/pasos.svg"),
 	"girar": preload("res://iconos/girar.svg"), "deshacer": preload("res://iconos/deshacer.svg"), "retirada": preload("res://iconos/retirada.svg"),
 	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
-	"rapido": preload("res://iconos/rapido.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
+	"rapido": preload("res://iconos/rapido.svg"), "guardar": preload("res://iconos/guardar.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
 	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
 }
@@ -737,6 +737,20 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		v.add_child(t)
 	p.modulate.a = 0
 	p.create_tween().tween_property(p, "modulate:a", 1.0, .15)
+
+
+## Lista de partidas para cargar; la usan el menú y el mapa. En el mapa avisa que se deja la actual.
+func cartel_cargar(campania: GDScript, al_cargar: Callable, volver: Callable, en_curso := false) -> void:
+	var l := []
+	for n in campania.PARTIDAS_GUARDADAS + 1:
+		var r: String = campania.resumen(n)
+		if r:
+			l.append(["%s. %s" % ["Automática" if n == 0 else str(n), r], func():
+				if campania.cargar(n):
+					al_cargar.call()])
+	var t := "Se deja la partida actual. Si la querés conservar, guardala antes." if en_curso else "Elegí con cuál seguir."
+	l.append_array([[], ["Volver", volver]])
+	cartel("Cargar partida", "[center]%s[/center]" % t, l, 640, true)
 
 
 func al_cerrar(f: Callable) -> void:

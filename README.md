@@ -16,6 +16,7 @@ La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre 4 ci
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo.
 - `scripts/campania.gd`: lugares, caminos, días, plata, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
 - `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
+- `scripts/reglas.gd`, `ESCARAMUZAS`: los campos de las escaramuzas, cuatro por terreno. Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal. Para activar un botón desactivado, agregarle su acción en la lista de `_armar_menu`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
@@ -28,13 +29,14 @@ godot --headless --import --path .
 godot --headless --path . --script res://pruebas/prueba_reglas.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
+godot --path . --script res://pruebas/prueba_campos.gd -- carpeta
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas; `prueba_mapa` la recorre con clics; `prueba_pantalla` juega la batalla del valle entera y `prueba_menu` recorre el menú.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas; `prueba_mapa` la recorre con clics; `prueba_campos` saca una foto de cada campo; `prueba_pantalla` juega la batalla del valle entera y `prueba_menu` recorre el menú.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 

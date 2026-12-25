@@ -68,7 +68,12 @@ func _ready() -> void:
 	azar.randomize()
 	escaramuza = pelea.has("rivales")
 	Figuras.bandidos = pelea.get("clase", "") == "bandidos"
-	Reglas.usar_tablero(pelea.tablero if escaramuza else "valle")
+	if escaramuza:
+		Reglas.usar_escaramuza(pelea.campo.terreno, pelea.campo.cual, pelea.campo.espejo)
+		Escenario.hora = pelea.campo.hora
+	else:
+		Reglas.usar_valle()
+		Escenario.hora = "valle"
 	if escaramuza:
 		distancia = 11.5
 		pivote.z = .4

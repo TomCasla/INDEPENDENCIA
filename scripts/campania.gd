@@ -2,6 +2,7 @@ extends RefCounted
 ## La campaña sin nada de dibujo: lugares, caminos, días, plata, hombres, eventos y guardado.
 ## Los valores para ajustar jugando están todos acá arriba. Las reglas salen del doc del mundo abierto.
 
+const Reglas := preload("res://scripts/reglas.gd")
 const VERSION := 1
 
 ## lado: de qué lado va el nombre en el mapa (-1 izquierda, 1 derecha).
@@ -24,16 +25,16 @@ const LUGARES := {
 	"metan": {nombre = "Metán", lado = 1, ciudad = false, lon = -64.97, lat = -25.50, zona = "retaguardia", voluntarios = 15,
 		texto = "Posta de carretas en el camino real, a mitad de viaje entre Salta y Tucumán."},
 }
-## De dónde a dónde, días, tablero de las peleas y por dónde pasa (longitud y latitud).
+## De dónde a dónde, días, terreno de las peleas y por dónde pasa (longitud y latitud).
 const CAMINOS := [
-	{a = "humahuaca", b = "tilcara", dias = 1, tablero = "quebrada", por = [Vector2(-65.34, -23.34), Vector2(-65.36, -23.46)]},
-	{a = "tilcara", b = "jujuy", dias = 2, tablero = "quebrada", por = [Vector2(-65.40, -23.72), Vector2(-65.47, -23.86), Vector2(-65.44, -24.02), Vector2(-65.37, -24.13)]},
-	{a = "jujuy", b = "salta", dias = 2, tablero = "lomas", por = [Vector2(-65.29, -24.34), Vector2(-65.37, -24.47), Vector2(-65.35, -24.63)]},
-	{a = "jujuy", b = "ledesma", dias = 2, tablero = "monte", por = [Vector2(-65.14, -24.27), Vector2(-64.98, -24.22), Vector2(-64.86, -24.04)]},
-	{a = "ledesma", b = "oran", dias = 3, tablero = "monte", por = [Vector2(-64.66, -23.70), Vector2(-64.52, -23.52), Vector2(-64.40, -23.32)]},
-	{a = "humahuaca", b = "oran", dias = 4, tablero = "quebrada", por = [Vector2(-65.17, -23.16), Vector2(-65.00, -23.22), Vector2(-64.82, -23.10), Vector2(-64.60, -23.17)]},
-	{a = "salta", b = "metan", dias = 3, tablero = "lomas", por = [Vector2(-65.22, -24.80), Vector2(-65.05, -24.94), Vector2(-65.03, -25.18), Vector2(-64.93, -25.34)]},
-	{a = "metan", b = "tucuman", dias = 3, tablero = "monte", por = [Vector2(-64.94, -25.80), Vector2(-65.02, -26.15), Vector2(-65.12, -26.48)]},
+	{a = "humahuaca", b = "tilcara", dias = 1, terreno = "quebrada", por = [Vector2(-65.34, -23.34), Vector2(-65.36, -23.46)]},
+	{a = "tilcara", b = "jujuy", dias = 2, terreno = "quebrada", por = [Vector2(-65.40, -23.72), Vector2(-65.47, -23.86), Vector2(-65.44, -24.02), Vector2(-65.37, -24.13)]},
+	{a = "jujuy", b = "salta", dias = 2, terreno = "lomas", por = [Vector2(-65.29, -24.34), Vector2(-65.37, -24.47), Vector2(-65.35, -24.63)]},
+	{a = "jujuy", b = "ledesma", dias = 2, terreno = "monte", por = [Vector2(-65.14, -24.27), Vector2(-64.98, -24.22), Vector2(-64.86, -24.04)]},
+	{a = "ledesma", b = "oran", dias = 3, terreno = "monte", por = [Vector2(-64.66, -23.70), Vector2(-64.52, -23.52), Vector2(-64.40, -23.32)]},
+	{a = "humahuaca", b = "oran", dias = 4, terreno = "quebrada", por = [Vector2(-65.17, -23.16), Vector2(-65.00, -23.22), Vector2(-64.82, -23.10), Vector2(-64.60, -23.17)]},
+	{a = "salta", b = "metan", dias = 3, terreno = "lomas", por = [Vector2(-65.22, -24.80), Vector2(-65.05, -24.94), Vector2(-65.03, -25.18), Vector2(-64.93, -25.34)]},
+	{a = "metan", b = "tucuman", dias = 3, terreno = "llano", por = [Vector2(-64.94, -25.80), Vector2(-65.02, -26.15), Vector2(-65.12, -26.48)]},
 ]
 const INICIO := "jujuy"
 const PLATA := 20
@@ -65,7 +66,8 @@ const NUEVA_PARTIDA := .2  # por día
 
 const MESES := ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
-static var ARCHIVO := "user://campania.sav"  # las pruebas usan otro
+static var ARCHIVO := "user://campania.sav"  # el guardado automático; las pruebas usan otro
+const PARTIDAS_GUARDADAS := 3
 static var e := {}  # la partida
 static var viaje := {}  # {desde, hasta, camino, dias, evento}
 static var pelea := {}  # lo que lee la batalla; vacío es la batalla del valle suelta
@@ -91,31 +93,55 @@ static func nueva(nivel: String) -> void:
 	novedad = {}
 
 
-static func guardar() -> void:
-	var f := FileAccess.open(ARCHIVO, FileAccess.WRITE)
-	if f:
-		f.store_var(e)
+## El archivo de cada partida: 0 es la automática y de 1 a 3, las que guarda el jugador.
+static func archivo(n: int) -> String:
+	return ARCHIVO if n == 0 else "%s-%d.sav" % [ARCHIVO.get_basename(), n]
+
+
+## Devuelve si se pudo guardar.
+static func guardar(n := 0) -> bool:
+	var f := FileAccess.open(archivo(n), FileAccess.WRITE)
+	if f == null:
+		return false
+	return f.store_var(e)
+
+
+## Una línea para reconocer la partida, o "" si no hay.
+static func resumen(n: int) -> String:
+	var d := _leer(n)
+	if d.is_empty():
+		return ""
+	var total := 0
+	for f: Dictionary in d.ejercito:
+		total += f.hombres
+	return "%s, %s, %d hombres" % [LUGARES[d.lugar].nombre, fecha(d.dia), total]
 
 
 static func hay_guardada() -> bool:
-	return not _leer().is_empty()
+	return not _leer(0).is_empty()
 
 
-static func cargar() -> bool:
-	var d := _leer()
+static func hay_para_cargar() -> bool:
+	return range(PARTIDAS_GUARDADAS + 1).any(func(n: int): return resumen(n) != "")
+
+
+static func cargar(n := 0) -> bool:
+	var d := _leer(n)
 	if d.is_empty():
 		return false
 	e = d
 	viaje = {}
 	pelea = {}
 	novedad = {}
+	if n:
+		guardar()  # de acá en más, la automática sigue a esta
 	return true
 
 
-static func _leer() -> Dictionary:
-	if not FileAccess.file_exists(ARCHIVO):
+static func _leer(n: int) -> Dictionary:
+	if not FileAccess.file_exists(archivo(n)):
 		return {}
-	var f := FileAccess.open(ARCHIVO, FileAccess.READ)
+	var f := FileAccess.open(archivo(n), FileAccess.READ)
 	var d: Variant = f.get_var() if f and f.get_length() > 4 else null
 	return d if d is Dictionary and d.get("version") == VERSION and LUGARES.has(d.get("lugar")) else {}
 
@@ -129,9 +155,9 @@ static func hombres() -> int:
 	return n
 
 
-static func fecha() -> String:
+static func fecha(dia: int = e.dia) -> String:
 	var t := Time.get_unix_time_from_datetime_dict({year = 1816, month = 9, day = 1, hour = 12, minute = 0, second = 0})
-	var d := Time.get_date_dict_from_unix_time(t + int(e.dia) * 86400)
+	var d := Time.get_date_dict_from_unix_time(t + dia * 86400)
 	return "%d de %s de %d" % [d.day, MESES[d.month - 1], d.year]
 
 
@@ -406,9 +432,20 @@ static func fichas_rivales(clase: String, n: int) -> Array:
 static func preparar_pelea() -> void:
 	var ev: Dictionary = viaje.evento
 	pelea = {
-		clase = ev.clase, titulo = "Escaramuza", tablero = CAMINOS[viaje.camino].tablero, nivel = e.nivel, cansados = cansancio() > 0,
+		clase = ev.clase, titulo = "Escaramuza", campo = _sortear_campo(CAMINOS[viaje.camino].terreno), nivel = e.nivel, cansados = cansancio() > 0,
 		propias = e.ejercito.duplicate(true), rivales = fichas_rivales(ev.clase, ev.hombres),
 	}
+
+
+## Un campo distinto de los dos últimos de ese terreno, a veces en espejo y a cualquier hora del día.
+static func _sortear_campo(terreno: String) -> Dictionary:
+	if not e.has("campos"):
+		e.campos = {}
+	var usados: Array = e.campos.get(terreno, [])
+	var libres := range(Reglas.ESCARAMUZAS[terreno].size()).filter(func(i: int): return not i in usados)
+	var cual: int = libres[dado.randi() % libres.size()]
+	e.campos[terreno] = (usados + [cual]).slice(-2)
+	return {terreno = terreno, cual = cual, espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]}
 
 
 static func preparar_prologo(nivel: String) -> void:

@@ -11,14 +11,18 @@ shader_type spatial;
 render_mode specular_disabled;
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 uniform vec2 medio;
+uniform vec3 pasto1;
+uniform vec3 pasto2;
+uniform vec3 tierra;
+uniform float seco;
 varying vec3 p;
 void vertex() { p = VERTEX; }
 void fragment() {
 	float a = texture(ruido, p.xz * 0.035).r;
 	float b = texture(ruido, p.xz * 0.23).r;
 	float c = texture(ruido, p.xz * 1.3).r;
-	vec3 col = mix(vec3(0.115, 0.165, 0.035), vec3(0.235, 0.27, 0.075), a);
-	col = mix(col, vec3(0.33, 0.25, 0.12), smoothstep(0.52, 0.72, b) * 0.55);
+	vec3 col = mix(pasto1, pasto2, a);
+	col = mix(col, tierra, smoothstep(0.52, 0.72, b) * seco);
 	col *= 0.72 + 0.56 * c;
 	float cerro = smoothstep(1.2, 5.0, p.y + (a - 0.5) * 2.0);
 	col = mix(col, mix(vec3(0.36, 0.17, 0.09), vec3(0.42, 0.29, 0.17), b) * (0.8 + 0.4 * c), cerro);
@@ -51,6 +55,24 @@ const COLORES := {
 ## Las casillas adonde se puede mover y también disparar: borde verde y fondo naranja.
 const FONDOS := {"tiro": Color(1.0, 0.6, 0.12, 0.34), "mover_tiro": Color(1.0, 0.6, 0.12, 0.34)}
 
+## Cómo se ve cada terreno: colores del pasto y de la tierra, cuánta tierra asoma, altura de los
+## cerros del fondo, cuánta vegetación hay alrededor y cuántas rocas (una cada tantas plantas).
+const PAISAJES := {
+	"valle": {pasto1 = Color(.115, .165, .035), pasto2 = Color(.235, .27, .075), tierra = Color(.33, .25, .12), seco = .55, cerros = 1.0, plantas = 260, rocas = 9},
+	"lomas": {pasto1 = Color(.17, .19, .05), pasto2 = Color(.32, .30, .10), tierra = Color(.36, .27, .13), seco = .6, cerros = .75, plantas = 200, rocas = 9},
+	"quebrada": {pasto1 = Color(.25, .165, .095), pasto2 = Color(.36, .245, .145), tierra = Color(.33, .17, .105), seco = .8, cerros = 1.35, plantas = 190, rocas = 3},
+	"monte": {pasto1 = Color(.06, .115, .03), pasto2 = Color(.13, .20, .05), tierra = Color(.20, .15, .07), seco = .5, cerros = .55, plantas = 480, rocas = 30},
+	"llano": {pasto1 = Color(.30, .27, .09), pasto2 = Color(.46, .38, .15), tierra = Color(.40, .30, .15), seco = .4, cerros = .12, plantas = 60, rocas = 14},
+}
+## Dirección y color del sol, y colores del cielo (arriba, horizonte) y de la bruma.
+const HORAS := {
+	"valle": {sol = Vector3(-46, -38, 0), luz = Color("ffe7c2"), fuerza = 1.5, cielo = Color("5d8fc0"), horizonte = Color("e2d6bd"), bruma = Color("d9c9ab"), densidad = .006},
+	"mañana": {sol = Vector3(-34, 48, 0), luz = Color("fff0dc"), fuerza = 1.35, cielo = Color("7fb0d8"), horizonte = Color("e6e6df"), bruma = Color("dfe3e0"), densidad = .007},
+	"mediodía": {sol = Vector3(-66, -30, 0), luz = Color("fff8ea"), fuerza = 1.6, cielo = Color("4a86c4"), horizonte = Color("cfdde2"), bruma = Color("cfd6d2"), densidad = .004},
+	"tarde": {sol = Vector3(-27, -58, 0), luz = Color("ffd8ab"), fuerza = 1.5, cielo = Color("6a78a8"), horizonte = Color("f0b98a"), bruma = Color("e3b088"), densidad = .009},
+}
+
+static var hora := "valle"
 static var _lomas: Array[Vector2] = []
 static var _de: Array = []  # de qué tablero son las lomas
 var _marcas := {}
@@ -90,7 +112,7 @@ static func altura(x: float, z: float) -> float:
 		h += smoothstep(0, 8, fuera) * .35 * (1 + sin(x * .7) * cos(z * .6))
 		# Quebradas a los costados y al fondo; hacia la cámara queda bajo
 		var lejos := smoothstep(6, 26, Vector2(maxf(0, absf(x) - Reglas.ANCHO / 2.0 - 3), maxf(0, -z - Reglas.ALTO / 2.0 - 3.5)).length())
-		h += lejos * (6.5 + 2.2 * sin(x * .31 + 1) + 1.8 * cos(z * .37) + .8 * sin(x * .9 + z * .7))
+		h += lejos * PAISAJES[Reglas.TERRENO].cerros * (6.5 + 2.2 * sin(x * .31 + 1) + 1.8 * cos(z * .37) + .8 * sin(x * .9 + z * .7))
 	return h
 
 
@@ -102,18 +124,19 @@ func _ready() -> void:
 
 
 func _luz() -> void:
+	var u: Dictionary = HORAS[hora]
 	var s := DirectionalLight3D.new()
-	s.rotation_degrees = Vector3(-46, -38, 0)
-	s.light_color = Color("ffe7c2")
-	s.light_energy = 1.5
+	s.rotation_degrees = u.sol
+	s.light_color = u.luz
+	s.light_energy = u.fuerza
 	s.shadow_enabled = true
 	s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	s.directional_shadow_max_distance = 45
 	s.shadow_blur = 1.2
 	add_child(s)
 	var cielo := ProceduralSkyMaterial.new()
-	cielo.sky_top_color = Color("5d8fc0")
-	cielo.sky_horizon_color = Color("e2d6bd")
+	cielo.sky_top_color = u.cielo
+	cielo.sky_horizon_color = u.horizonte
 	cielo.ground_horizon_color = Color("d8c7a6")
 	cielo.ground_bottom_color = Color("6e6a4a")
 	var e := Environment.new()
@@ -125,8 +148,8 @@ func _luz() -> void:
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = 3.0
 	e.fog_enabled = true
-	e.fog_light_color = Color("d9c9ab")
-	e.fog_density = 0.006
+	e.fog_light_color = u.bruma
+	e.fog_density = u.densidad
 	e.adjustment_enabled = true
 	e.adjustment_saturation = 1.1
 	var w := WorldEnvironment.new()
@@ -165,6 +188,10 @@ func _suelo() -> void:
 	m.shader = sh
 	m.set_shader_parameter("ruido", r)
 	m.set_shader_parameter("medio", medio())
+	for k in ["pasto1", "pasto2", "tierra"]:
+		var c: Color = PAISAJES[Reglas.TERRENO][k]
+		m.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
+	m.set_shader_parameter("seco", PAISAJES[Reglas.TERRENO].seco)
 	var s := MeshInstance3D.new()
 	s.mesh = _tela(-LADO / 2, -LADO / 2, LADO, 240, 0)
 	s.material_override = m
@@ -187,8 +214,16 @@ func _poner(malla: Mesh, lugares: Array[Transform3D]) -> MultiMeshInstance3D:
 
 func _vegetacion() -> void:
 	var r := RandomNumberGenerator.new()
-	r.seed = 1816
-	var arboles: Array = [[] as Array[Transform3D], [] as Array[Transform3D], [] as Array[Transform3D]]
+	var paisaje: Dictionary = PAISAJES[Reglas.TERRENO]
+	var valle := Reglas.TERRENO == "valle"
+	r.seed = 1816 if valle else hash(Reglas.MAPA)
+	# De 0 a 2 son árboles y de 3 a 5, cardones
+	var arboles: Array = []
+	for i in 6:
+		arboles.append([] as Array[Transform3D])
+	var planta := func(en_bosque: bool) -> int:
+		var cardon: bool = Reglas.TERRENO == "quebrada" and r.randf() < (.45 if en_bosque else .8)
+		return r.randi() % 3 + (3 if cardon else 0)
 	var rocas: Array[Transform3D] = []
 	var poner := func(l: Array, x: float, z: float, e: float):
 		l.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * e), Vector3(x, altura(x, z) - .02, z)))
@@ -198,29 +233,39 @@ func _vegetacion() -> void:
 			if Reglas.MAPA[y][x] == "B":
 				# Contra los bordes, para que la tropa entre en el medio
 				for p: Vector2 in [Vector2(-.4, -.4), Vector2(.02, -.43), Vector2(.4, -.38), Vector2(-.42, .02), Vector2(.42, .05), Vector2(-.4, .4), Vector2(.41, .41)]:
-					poner.call(arboles[r.randi() % 3], c.x + p.x + r.randf_range(-.04, .04), c.z + p.y + r.randf_range(-.04, .04), r.randf_range(.72, .95))
+					poner.call(arboles[planta.call(true)], c.x + p.x + r.randf_range(-.04, .04), c.z + p.y + r.randf_range(-.04, .04), r.randf_range(.72, .95))
 			elif Reglas.MAPA[y][x] == "R":
 				poner.call(rocas, c.x, c.z, 1.0)
 				poner.call(rocas, c.x + .24, c.z + .2, .55)
 	var n := 0
-	while n < 260:
+	while n < paisaje.plantas:
 		var x := r.randf_range(-24, 24)
 		var z := r.randf_range(-26, 12)
 		if absf(x) < medio().x + 1.2 and absf(z) < medio().y + 1.1 or z > medio().y + 1.1 and absf(x) < medio().x + 3:
 			continue
 		n += 1
-		if n % 9 == 0:
+		if n % int(paisaje.rocas) == 0:
 			poner.call(rocas, x, z, r.randf_range(.4, 1.2))
 		elif altura(x, z) < 4.5:
-			poner.call(arboles[r.randi() % 3], x, z, r.randf_range(.9, 1.5))
-	for v in 3:
-		_poner(Figuras.arbol(v), arboles[v])
+			poner.call(arboles[planta.call(false)], x, z, r.randf_range(.9, 1.5))
+	for v in 6:
+		if arboles[v]:
+			_poner(Figuras.arbol(v) if v < 3 else Figuras.cardon(v - 3), arboles[v])
+	# Un rancho al costado, en los terrenos donde vive gente
+	if Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
+		var casa := MeshInstance3D.new()
+		casa.mesh = Figuras.rancho()
+		var x := (medio().x + r.randf_range(2.2, 3.2)) * (-1 if r.randf() < .5 else 1)
+		var z := r.randf_range(-4.5, -1.5)
+		casa.position = Vector3(x, altura(x, z) - .05, z)
+		casa.rotation.y = r.randf_range(-.6, .6)
+		add_child(casa)
 	_poner(Figuras.roca(0), rocas)
 	# Pasto
 	var p := Figuras.Pieza.new()
 	for i in 5:
 		var a := i * 1.3
-		p.palo(Vector3(cos(a), 0, sin(a)) * .02, Vector3(cos(a) * .05, .09 + .02 * (i % 3), sin(a) * .05), .008, .001, Color("8a9148"), 3)
+		p.palo(Vector3(cos(a), 0, sin(a)) * .02, Vector3(cos(a) * .05, .09 + .02 * (i % 3), sin(a) * .05), .008, .001, Color("8a9148") if Reglas.TERRENO in ["valle", "monte"] else Color("b59a55"), 3)
 	var matas: Array[Transform3D] = []
 	for i in 900:
 		poner.call(matas, r.randf_range(-13, 13), r.randf_range(-13, 9), r.randf_range(.6, 1.3))
