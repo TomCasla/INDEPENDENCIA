@@ -319,13 +319,13 @@ func _caer(m: MeshInstance3D, golpe: String) -> void:
 
 
 func huir(_campo: Node3D) -> void:
-	var lejos := position + Vector3(0, 0, 5 if bando == 0 else -5)
-	rotation.y = 0.0 if bando == 0 else PI
+	var lejos := position + Vector3(randf_range(-1.5, 1.5), 0, 11 if bando == 0 else -11)
+	rotation.y = atan2(lejos.x - position.x, lejos.z - position.z)
 	_flecha.visible = false
 	marchando = true
 	pose("huida")
 	var t := create_tween().set_parallel()
-	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 2.0)
-	t.tween_property(self, "scale", Vector3.ONE * .05, .5).set_delay(1.5)
+	t.tween_property(self, "position", Escenario.altura(lejos.x, lejos.z) * Vector3.UP + Vector3(lejos.x, 0, lejos.z), 5.0)
+	t.tween_property(self, "scale", Vector3.ONE * .05, .3).set_delay(4.7)
 	await t.finished
 	queue_free()

@@ -179,6 +179,8 @@ static var _ondas: FastNoiseLite
 static var _cumbres: FastNoiseLite
 static var _estorbos := {}  # casilla -> troncos y piedras: Vector3(x, z, radio)
 var _marcas := {}
+var _claros: Image
+var _claros_tex: ImageTexture
 var _edificios := {}  # casilla -> lo que hay dibujado en la ciudad
 var _materiales := {}
 var _ruido: NoiseTexture2D
@@ -402,6 +404,9 @@ func _ready() -> void:
 	if Reglas.MAPA.any(func(f: String): return "W" in f):
 		_agua()
 	_casillas()
+	_claros = Image.create(Reglas.ANCHO, Reglas.ALTO, false, Image.FORMAT_RF)
+	_claros_tex = ImageTexture.create_from_image(_claros)
+	Naturaleza.ralear(_claros_tex, Vector2(Reglas.ANCHO, Reglas.ALTO))
 	if Reglas.DEFIENDE >= 0:
 		_ciudad()
 	else:
@@ -863,6 +868,27 @@ func _casillas() -> void:
 				n.mesh = _llana(x - medio().x, y - medio().y, .01)
 			add_child(n)
 			_marcas[Vector2i(x, y)] = n
+
+
+## Los árboles se ralean donde hay tropa o una casilla marcada, y en la casilla de adelante según mira la cámara.
+func ralear(tropas: Array, hacia_camara: Vector2i, delta: float) -> void:
+	var quiere := {}
+	for c: Vector2i in tropas:
+		quiere[c] = 1.0
+		quiere[c + hacia_camara] = 1.0
+	for c: Vector2i in _marcas:
+		if _marcas[c].visible:
+			quiere[c] = 1.0
+	var cambio := false
+	for c: Vector2i in _marcas:
+		if Reglas.MAPA[c.y][c.x] != "B": continue
+		var hay := _claros.get_pixelv(c).r
+		var va := move_toward(hay, quiere.get(c, 0.0), delta * 4)
+		if va != hay:
+			_claros.set_pixelv(c, Color(va, 0, 0))
+			cambio = true
+	if cambio:
+		_claros_tex.update(_claros)
 
 
 func limpiar_marcas() -> void:

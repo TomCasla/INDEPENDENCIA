@@ -9,7 +9,7 @@ var listo := false
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	RenderingServer.render_loop_enabled = false
-	b = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	b = load("res://escenas/batalla.tscn").instantiate()
 	root.add_child(b)
 	for k in 5: await process_frame
 	b._ubicar("normal")

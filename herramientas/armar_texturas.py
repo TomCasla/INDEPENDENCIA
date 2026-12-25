@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 DE, A = sys.argv[1], sys.argv[2]
 # nombre en el juego: (original, cuánto color propio conserva)
-SUELOS = {"pasto": ("forrest_ground_01", .55), "tierra": ("dry_ground_rocks", .35), "roca": ("rock_face_03", .5), "corteza": ("bark_brown_02", .3), "revoque": ("clay_plaster", .3)}
+SUELOS = {"pasto": ("forrest_ground_01", .55), "tierra": ("dry_ground_rocks", .35), "roca": ("rock_face_03", .5), "corteza": ("bark_brown_02", .3)}
 
 
 def suelos():

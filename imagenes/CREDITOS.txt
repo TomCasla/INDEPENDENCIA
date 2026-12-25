@@ -1,4 +1,4 @@
-Todas las imágenes de esta carpeta se hicieron para el juego; no usan fotos ni cuadros de otros.
+Salvo las texturas de terreno/, las imágenes de esta carpeta se hicieron para el juego.
 
 fondo.jpg, proceres.png y armas.png: modelos y dibujo con herramientas/dibujar_menu.py (Blender) y acabado de óleo con
 herramientas/armar_fondo.py. De izquierda a derecha: Belgrano con la bandera, San Martín y Güemes. No son retratos.
@@ -11,3 +11,6 @@ mapa.jpg, mapa-norte.webp y regiones.png: dibujados con herramientas/dibujar_map
 - Costas, ríos, lagos y límites: Natural Earth (naturalearthdata.com), dominio público. Las regiones son aproximadas a 1816.
 - Relieve: Terrain Tiles, de Mapzen (registry.opendata.aws/terrain-tiles), con datos SRTM, GMTED2010 y ETOPO1,
   cortesía del U.S. Geological Survey y la NOAA.
+
+terreno/: armadas con herramientas/armar_texturas.py a partir de texturas de Poly Haven (polyhaven.com), licencia CC0:
+forrest_ground_01, dry_ground_rocks, rock_face_03 y bark_brown_02. Las hojas y el humo son propios.

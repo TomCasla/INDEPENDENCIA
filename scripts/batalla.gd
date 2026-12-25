@@ -1102,6 +1102,7 @@ func _process(delta: float) -> void:
 	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
 	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)
 	cam.look_at(pivote)
+	esc.ralear(regs.values().map(func(r: Regimiento): return Escenario.casilla(r.position)), Vector2i(Vector2(sin(giro), cos(giro)).round()), delta / Engine.time_scale)
 	for id: int in etqs:
 		var r: Regimiento = regs[id]
 		var alto: float = {"C": 1.05, "G": 1.15}.get(r.tipo, .8)

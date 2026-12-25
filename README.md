@@ -2,7 +2,7 @@
 
 Juegazo: batallas por turnos en 3D en las guerras de independencia sudamericanas. Hecho con Godot 4.8.
 
-Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del norte, la batalla personalizada y Cómo jugar, con figuras simples.
+Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del norte, la batalla personalizada y Cómo jugar.
 
 Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso con una flecha, y seis páginas con imágenes que explican la campaña.
 
@@ -33,7 +33,11 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/guia.gd`: la batalla guiada: las tropas, los pasos y sus textos.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
-- `scripts/figuras.gd`: modelos y animaciones provisorios, cuadro por cuadro, a reemplazar por los realistas.
+- `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
+- `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`).
+- `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
+- `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.
+- `imagenes/terreno/`: texturas; se rehacen con `herramientas/armar_texturas.py`.
 
 ## Probar y exportar
 
@@ -59,10 +63,13 @@ godot --path . --script res://pruebas/prueba_personalizada.gd -- carpeta
 godot --path . --resolution 1280x720 --script res://herramientas/sacar_campos.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_paginas.gd
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
+godot --path . --script res://pruebas/muestrario.gd -- foto.png muertes
+godot --path . --script res://pruebas/prueba_muertes.gd -- foto.png lomas lomadas
+godot --path . --script res://pruebas/prueba_vistas.gd -- carpeta monte vado tarde
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics. `muestrario` muestra las figuras (con `muertes`, las caídas), `prueba_muertes`, una fila de caídos sobre el terreno, y `prueba_vistas`, un campo desde varios ángulos.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 
@@ -79,6 +86,6 @@ El mapa de la campaña se rehace con `python herramientas/dibujar_mapa.py datos 
 
 Música de combate propia (`herramientas/armar_musica.py`, banco FluidR3, MIT). Música del menú de Alexander Zhelanov y Stian Grenborgen (FreeCol, CC BY 4.0) y efectos armados con muestras de Freedoom (BSD de 3 cláusulas) y MegaGlest (CC BY-SA 3.0), con `herramientas/armar_sonidos.py`. El detalle está en `sonidos/CREDITOS.txt`; la atribución de la música tiene que seguir en el juego.
 
-El mapa usa Natural Earth (dominio público) y Terrain Tiles de Mapzen (SRTM, GMTED2010 y ETOPO1). Las imágenes del menú son propias (`imagenes/CREDITOS.txt`).
+El mapa usa Natural Earth (dominio público) y Terrain Tiles de Mapzen (SRTM, GMTED2010 y ETOPO1). Las imágenes del menú son propias y las texturas del campo de batalla salen de Poly Haven (CC0) (`imagenes/CREDITOS.txt`).
 
 Tipografías IM Fell English SC y Alegreya, con licencia SIL OFL (en `fuentes/`).

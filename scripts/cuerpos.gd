@@ -12,7 +12,7 @@ const MADERA := Color("6d4426")
 const ORO := Color("cda04a")
 const ACERO := Color("a9adb3")
 const PELO := Color("33241a")
-const CASACA := [Color("2b5aa8"), Color("a82a24"), Color("5a4632")]
+const CASACA := [Color("2c5491"), Color("a3302a"), Color("5a4632")]
 const VIVO := {"F0": Color("e2be46"), "I0": Color("bf3a2c"), "F1": Color("e8d79c"), "I1": Color("e4dcc8"), "F2": Color("8c5a34"), "I2": Color("7a2f22")}
 const PELAJES := [Color("7d4d2b"), Color("4d2f1c"), Color("33231a"), Color("8a5a3c"), Color("a39a90")]
 

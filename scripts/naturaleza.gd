@@ -8,8 +8,13 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform sampler2D hojas : source_color, filter_linear_mipmap;
 uniform float viento = 1.0;
+uniform sampler2D claros : hint_default_black, filter_nearest;  // por casilla: 1 si hay algo que ver debajo
+uniform vec2 tablero = vec2(1.0);
 varying vec3 tinte;
+varying flat float ralea;
 void vertex() {
+	vec2 en = MODEL_MATRIX[3].xz / tablero + 0.5;
+	ralea = clamp(en, vec2(0.0), vec2(1.0)) == en ? textureLod(claros, en, 0.0).r : 0.0;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float s = sin(TIME * 1.3 + w.x * 0.7 + w.z * 0.5) + 0.5 * sin(TIME * 3.1 + w.x * 2.3 + w.y * 3.0);
 	VERTEX.xz += vec2(0.012, 0.007) * s * VERTEX.y * viento;
@@ -17,6 +22,7 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(hojas, UV);
+	if (ralea > 0.01 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) < ralea * 0.72) discard;
 	ALBEDO = tinte * (0.12 + 2.3 * t.r);
 	ALPHA = t.a * 1.25;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
@@ -82,6 +88,12 @@ static func _material(cual: String) -> Material:
 				m.set_shader_parameter("roca", load(TEX + "roca.webp"))
 			_mat[cual] = m
 	return _mat[cual]
+
+
+## Las copas de esas casillas se ven a través; un punto por casilla.
+static func ralear(claros: Texture2D, tablero: Vector2) -> void:
+	_material("copa").set_shader_parameter("claros", claros)
+	_material("copa").set_shader_parameter("tablero", tablero)
 
 
 class Malla:
@@ -187,7 +199,7 @@ static func mata() -> ArrayMesh:
 		for i in 9:
 			var g := i * 2.4
 			var en := Vector3(cos(g) * .06, .07 + .03 * (i % 3), sin(g) * .06)
-			h.ramo(en, .11, Basis.from_euler(Vector3(r.randf_range(-.9, .2), g, r.randf() * TAU)), Vector3(en.x * 5, 1, en.z * 5).normalized(), Color("747a48").lerp(Color("968a58"), r.randf()))
+			h.ramo(en, .11, Basis.from_euler(Vector3(r.randf_range(-.9, .2), g, r.randf() * TAU)), Vector3(en.x * 5, 1, en.z * 5).normalized(), Color("5d6540").lerp(Color("7d754c"), r.randf()))
 		var m := ArrayMesh.new()
 		h.cerrar(m, _material("mata"))
 		return m)
@@ -302,7 +314,7 @@ static func pasto() -> ArrayMesh:
 			var f := Vector3(cos(g), 0, sin(g))
 			var l := Vector3(-f.z, 0, f.x) * r.randf_range(.005, .008)
 			var o := f * r.randf_range(0, .045)
-			var alto := r.randf_range(.055, .115)
+			var alto := r.randf_range(.045, .09)
 			var q := p.v.size()
 			var medio := o + f * alto * .18 + Vector3(0, alto * .6, 0)
 			p.v.append_array([o - l, o + l, medio - l * .75, medio + l * .75, o + f * alto * .6 + Vector3(0, alto, 0)])
