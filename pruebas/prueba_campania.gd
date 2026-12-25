@@ -14,6 +14,14 @@ func ok(cond: bool, que: String) -> void:
 		print("FALLA: ", que)
 
 
+## Que estén todas, cada una en una casilla suya que pueda pisar.
+func entran(est: Reglas, n: int, donde: String) -> void:
+	var usadas := {}
+	for f in est.fichas:
+		if f.pos.x >= 0 and f.pos.x < Reglas.ANCHO and f.pos.y >= 0 and f.pos.y < Reglas.ALTO and Reglas.puede_pisar(f.tipo, f.pos): usadas[f.pos] = true
+	ok(usadas.size() == n, "%s: %d de %d ubicadas" % [donde, usadas.size(), n])
+
+
 func _init() -> void:
 	Campania.dado.seed = 5
 	Campania.ARCHIVO = "user://prueba-%d.sav" % OS.get_process_id()
@@ -425,6 +433,28 @@ func contratos() -> void:
 			suma += f.hombres
 			ok(f.hombres > 0 and f.hombres <= (20 if f.tipo == "A" else 50), "ficha rival con %d: %s" % [n, f])
 		ok(suma == n, "suma de %d rivales" % n)
+	ok([170, 219, 220, 320].map(func(n): return Campania.fichas_rivales("ejercito", n).size()) == [7, 7, 8, 8], "los rivales llegan a 8 unidades con 220 hombres")
+	# Se arman 8 unidades, ni una más, y entran en todos los campos
+	ok(Campania.puede_dividir(1), "con 7 unidades se puede armar otra")
+	Campania.dividir(1)
+	ok(e.ejercito.size() == 8 and Campania.max_fichas() == 8 and "8 unidades" in Campania.traba_formar("I") and not Campania.puede_dividir(1), "tope de 8 unidades")
+	for t: String in Reglas.ESCARAMUZAS:
+		for m: String in Reglas.MEDIDAS:
+			for c: Dictionary in Reglas.campos(t, m):
+				for emboscada in [false, true]:
+					Reglas.usar_campo(c.merged({espejo = false, hora = "mañana"}))
+					if emboscada and "W" in "".join(Reglas.MAPA): continue
+					var est := Reglas.new()
+					est.armar({cansados = false, propias = e.ejercito, rivales = Campania.fichas_rivales("ejercito", 320), emboscada = emboscada})
+					entran(est, 16, "8 contra 8 en %s %s" % [t, c])
+	# En una defensa se suman hasta 4 unidades de vecinos
+	for ciudad: String in Reglas.CIUDADES:
+		for defiende in 2:
+			Reglas.usar_campo({ciudad = ciudad, defiende = defiende, barricadas = 2, plus = 1, espejo = false, hora = "mañana"})
+			var est := Reglas.new()
+			var vecinos := ["I", "F", "I", "A"].map(func(k): return {tipo = k, hombres = 10}) if defiende == 0 else []
+			est.armar({cansados = false, propias = e.ejercito + vecinos, rivales = Campania.fichas_rivales("ejercito", 320)})
+			entran(est, 16 + vecinos.size(), "8 contra 8 en la ciudad %s, defiende %d" % [ciudad, defiende])
 	# Una partida de antes de los contratos empieza el primero al cargarla
 	e = capitan()
 	e.dia = 40
