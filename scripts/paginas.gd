@@ -11,7 +11,7 @@ const PAGINAS := [
 	["general", "Mejorar a tu general", "Cada combate da [b]experiencia[/b]: un punto por cada hombre del rival si ganás, y más por una ciudad. Con esos puntos aprendés cinco [b]habilidades[/b] en «Tu general». Dos valen siempre: el séquito a caballo y la voz de mando. Las otras tres son [b]órdenes[/b] que das en la batalla: una por turno, y cada una una vez por batalla."],
 	["expedicion", "Salir de expedición", "Desde los lugares con realistas cerca podés salir a [b]buscar pelea[/b]. Después de cada encuentro elegís si seguís o volvés. En territorio realista hay más peligro y mejor botín. Los heridos se reincorporan al volver."],
 	["sitio", "Defender ciudades", "Cuando ya tenés jefe, los realistas bajan a [b]sitiar ciudades[/b]. Desde el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla. En «Defensas» se compran barricadas, milicianos, víveres y un cañón. Si caen Salta y Tucumán, perdés la campaña."],
-	["ciudad", "Pelear en una ciudad", "El que ataca tiene [b]15 rondas[/b] para vencer a todos o pisar una de las [b]dos entradas[/b], las del arco y la bandera. En las azoteas entran la infantería y los fusileros, y ahí están a cubierto. Los cañones rompen casas y barricadas. Así también se conquistan Tupiza, Tarija y Potosí."],
+	["ciudad", "Pelear en una ciudad", "El que ataca tiene [b]15 rondas[/b] para vencer a todos o pisar una de las [b]dos entradas[/b], las del arco y la bandera. En las azoteas entran la infantería y los fusileros, y ahí están a cubierto. Los cañones rompen casas y barricadas. Así se conquistan Tupiza y Potosí, que cierran el capítulo 1, y también Tarija."],
 ]
 
 

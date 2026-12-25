@@ -40,7 +40,7 @@ const ICONOS := {
 	"normal": preload("res://iconos/normal.svg"), "linea": preload("res://iconos/linea.svg"), "columna": preload("res://iconos/columna.svg"), "cuadro": preload("res://iconos/cuadro.svg"),
 	"rapido": preload("res://iconos/rapido.svg"), "guardar": preload("res://iconos/guardar.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
 	"arenga": preload("res://iconos/arenga.svg"), "voz": preload("res://iconos/voz.svg"), "sequito": preload("res://iconos/C.svg"),
-	"ataque": preload("res://iconos/carga.svg"), "otra": preload("res://iconos/otra.svg"),
+	"leyenda": preload("res://iconos/leyenda.svg"), "ataque": preload("res://iconos/carga.svg"), "otra": preload("res://iconos/otra.svg"),
 	"moneda": preload("res://iconos/moneda.svg"), "calendario": preload("res://iconos/calendario.svg"),
 	"fogata": preload("res://iconos/fogata.svg"), "grado": preload("res://iconos/grado.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
@@ -888,7 +888,7 @@ func con(foto: String, alto := 210.0) -> Variant:
 	return self
 
 
-## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos.
+## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos y uno sin acción válida queda apagado.
 func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false, pie := "") -> void:
 	if _cartel:
 		_cartel.queue_free()
@@ -951,6 +951,7 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		if vertical:
 			b.custom_minimum_size.x = 320
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.disabled = not x[1].is_valid()
 		b.pressed.connect(func():
 			_cartel.queue_free()
 			_cartel = null

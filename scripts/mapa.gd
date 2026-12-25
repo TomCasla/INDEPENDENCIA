@@ -9,6 +9,7 @@ const Habilidades := preload("res://scripts/habilidades.gd")
 const Categorias := preload("res://scripts/categorias.gd")
 const Tropa := preload("res://scripts/tropa.gd")
 const Historia := preload("res://scripts/historia.gd")
+const Capitulos := preload("res://scripts/capitulos.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -60,7 +61,7 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
 [b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad realista (bandera roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas.
 [b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
-[b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. Si querés ir por más, liberá Tupiza, Tarija y Potosí.
+[b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. El capítulo 1 se cierra cuando Tupiza y Potosí son patriotas a la vez; Tarija es optativa.
 [b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
 
 var ui: Interfaz
@@ -569,7 +570,7 @@ func _armar_paneles() -> void:
 	arriba.add_theme_constant_override("separation", 8)
 	arriba.position = Vector2(24, 20)
 	ui.raiz.add_child(arriba)
-	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver todo el mapa o volver al norte (M)", _ver_todo]]:
+	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver todo el mapa o volver al norte (M)", _ver_todo], ["leyenda", "El capítulo y su objetivo", _ver_capitulo]]:
 		var b := Button.new()
 		b.icon = Interfaz.ICONOS[x[0]]
 		b.tooltip_text = x[1]
@@ -578,6 +579,14 @@ func _armar_paneles() -> void:
 		b.pressed.connect(x[2])
 		ui._animar(b)
 		arriba.add_child(b)
+	# En qué anda el capítulo, al lado del botón que lo explica
+	var cinta := PanelContainer.new()
+	cinta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cinta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cinta.add_theme_stylebox_override("panel", Adornos.Marco.new(16, 6))
+	arriba.add_child(cinta)
+	_estado.capitulo = ui._rico(330)
+	cinta.add_child(_estado.capitulo)
 
 	_armar_barra()
 
@@ -748,6 +757,7 @@ func actualizar() -> void:
 	if e.sitio:
 		_estado.cerco.text = "%s sitiada: %s" % [Campania.LUGARES[e.sitio.lugar].nombre, "hoy es el asalto" if Campania.faltan() == 0 else "el asalto es en %s" % _dias(Campania.faltan())]
 		_estado.sitio.reset_size.call_deferred()
+	_estado.capitulo.text = Capitulos.resumen()
 	_armar_lugar()
 
 
@@ -979,8 +989,26 @@ func _noticia(luego: Callable) -> bool:
 			ui.con("defensa").cartel("%s resistió" % l.nombre, "[center]Los vecinos rechazaron el asalto desde las azoteas y la columna se volvió al norte. La guarnición quedó golpeada: [b]%d[/b] hombres.[/center]" % Campania.e.ciudades[n.lugar].guarnicion, [["Seguir", luego]], 700)
 		"potosi":
 			son.tocar("fusiles")
-			ui.con("potosi").cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña, por ahora.\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra()], [["Seguir", luego]], 800)
+			ui.con("potosi").cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña.%s\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra(), "" if Campania.propia("tupiza") else " Para cerrar el capítulo falta recuperar [b]Tupiza[/b]."], [["Seguir", luego]], 800)
+		"capitulo":
+			son.tocar("fusiles")
+			_cierre(luego)
 	return true
+
+
+func _ver_capitulo() -> void:
+	if not viajando:
+		Capitulos.objetivo(ui, _cierre)
+
+
+## El final del capítulo 1; luego es lo que sigue en el mapa.
+func _cierre(luego := func(): pass) -> void:
+	var x := {seguir = luego, menu = _al_menu}
+	x.nueva = func():
+		Capitulos.al_abrir = true
+		_al_menu()
+	x.guardar = func(): _elegir_donde(func(pie := ""): Capitulos.final(ui, x, pie))
+	Capitulos.cierre(ui, x)
 
 
 ## Muestra lo que falta contar y, si hoy asaltan la ciudad donde está la tropa, el asalto.
@@ -1543,22 +1571,26 @@ func _pausar() -> void:
 
 
 func _ver_guardar() -> void:
-	if viajando:
-		return
+	if not viajando:
+		_elegir_donde(avisar)
+
+
+## listo recibe lo que pasó al guardar, o nada si se vuelve sin guardar.
+func _elegir_donde(listo: Callable) -> void:
 	var l := []
 	for n in range(1, Campania.PARTIDAS_GUARDADAS + 1):
 		var r := Campania.resumen(n)
-		l.append(["%d. %s" % [n, r if r else "Vacía"], _guardar_en.bind(n) if r == "" else _reemplazar.bind(n, r)])
-	l.append_array([[], ["Volver", func(): pass]])
+		l.append(["%d. %s" % [n, r if r else "Vacía"], _guardar_en.bind(n, listo) if r == "" else _reemplazar.bind(n, r, listo)])
+	l.append_array([[], ["Volver", (func(): pass) if listo == avisar else listo]])
 	ui.con("despacho", 150).cartel("Guardar partida", "[center]Elegí dónde guardarla.[/center]", l, 640, true)
 
 
-func _reemplazar(n: int, r: String) -> void:
-	ui.con("despacho").cartel("¿Reemplazar la partida %d?" % n, "[center]Se pierde la que estaba guardada: %s.[/center]" % r, [["Reemplazar", _guardar_en.bind(n)], ["Volver", _ver_guardar]], 640)
+func _reemplazar(n: int, r: String, listo: Callable) -> void:
+	ui.con("despacho").cartel("¿Reemplazar la partida %d?" % n, "[center]Se pierde la que estaba guardada: %s.[/center]" % r, [["Reemplazar", _guardar_en.bind(n, listo)], ["Volver", _elegir_donde.bind(listo)]], 640)
 
 
-func _guardar_en(n: int) -> void:
-	avisar("Partida %d guardada" % n if Campania.guardar(n) else "No se pudo guardar: revisá el espacio del disco")
+func _guardar_en(n: int, listo: Callable) -> void:
+	listo.call("Partida %d guardada" % n if Campania.guardar(n) else "No se pudo guardar: revisá el espacio del disco")
 
 
 func _ver_cargar() -> void:

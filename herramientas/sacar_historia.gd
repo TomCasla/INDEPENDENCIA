@@ -1,5 +1,5 @@
 extends SceneTree
-## Saca las escenas de la historia (imagenes/historia/). El mapa lo hace dibujar_ruta.py.
+## Saca las escenas de la historia (imagenes/historia/ y capitulos/cierre.webp). El mapa lo hace dibujar_ruta.py.
 ## godot --path . --resolution 1600x900 --script res://herramientas/sacar_historia.gd [-- nombre]
 const Campania := preload("res://scripts/campania.gd")
 const Escenario := preload("res://scripts/escenario.gd")
@@ -14,6 +14,8 @@ const ESCENAS := {
 		tropa = [["G", 0, 5, 5, 0, 3]]},
 	"leales": {terreno = "lomas", cual = 1, hora = "mañana", de = Vector3(1.5, 1.3, 3.6), a = Vector3(-.35, .4, -.4),
 		tropa = [["G", 0, 5, 6, 2, 10], ["I", 0, 4, 6, 2, 10], ["F", 0, 6, 6, 2, 10]]},
+	"cierre": {terreno = "quebrada", cual = 0, hora = "tarde", de = Vector3(-2.4, 1.35, 3.8), a = Vector3(.5, .45, -1.4),
+		tropa = [["G", 0, 5, 6, 0, 24], ["C", 0, 4, 6, 0, 20], ["I", 0, 6, 5, 0, 30], ["F", 0, 5, 5, 0, 26], ["F", 0, 7, 4, 0, 26], ["I", 0, 5, 4, 0, 30], ["A", 0, 6, 3, 0, 8], ["I", 0, 7, 3, 0, 30]]},
 }
 
 
@@ -52,6 +54,6 @@ func _init() -> void:
 		var i := root.get_texture().get_image()
 		i = i.get_region(Rect2i(0, 83, 1600, 733))
 		i.resize(1200, 550, Image.INTERPOLATE_LANCZOS)
-		i.save_webp("res://imagenes/historia/%s.webp" % n, true, .86)
+		i.save_webp("res://imagenes/%s/%s.webp" % ["capitulos" if n == "cierre" else "historia", n], true, .86)
 		print(n)
 	quit()

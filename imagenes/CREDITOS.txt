@@ -19,3 +19,5 @@ historia/: escenas del juego (herramientas/sacar_historia.gd) y retirada.webp, u
 (herramientas/dibujar_ruta.py). El recorrido es orientativo.
 
 carteles/ y tropa/: escenas del juego (herramientas/sacar_carteles.gd y sacar_uniformes.gd).
+capitulos/: recortes de mapa.jpg con rutas aproximadas (herramientas/dibujar_capitulos.py) y cierre.webp, una escena del juego
+(herramientas/sacar_historia.gd).

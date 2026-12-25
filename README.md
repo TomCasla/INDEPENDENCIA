@@ -14,6 +14,8 @@ Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. S
 
 El general del jugador aprende cinco habilidades con la experiencia de sus combates. Dos valen siempre (el séquito a caballo y la voz de mando) y tres son órdenes que se dan en la batalla. Con cada ascenso, los realistas mandan un 10 % más de gente en su territorio.
 
+La campaña se divide en tres capítulos, que se eligen y se leen en «Nueva campaña»: el norte, el cruce de los Andes y la liberación del Perú. Solo el primero se puede jugar. Se cierra cuando Tupiza y Potosí son patriotas a la vez (`OBJETIVO`, en `scripts/campania.gd`), con el llamado de San Martín; después se puede guardar, seguir en el norte o empezar otra.
+
 En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de las dos entradas del fondo o si derrota a todos; el que defiende, si aguanta. Las casas dan altura y reparo, las barricadas frenan, y los cañones rompen las dos cosas.
 
 ## Jugar
@@ -40,6 +42,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/menu.gd`: menú principal.
 - `scripts/guia.gd`: la batalla guiada: las tropas, los pasos y sus textos.
 - `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
+- `scripts/capitulos.gd`: los tres capítulos, sus textos históricos y el cierre del primero. Los mapas de `imagenes/capitulos/` se rehacen con `python herramientas/dibujar_capitulos.py imagenes` y `cierre.webp`, con `herramientas/sacar_historia.gd -- cierre`.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
 - `scripts/adornos.gd`: marcos, cintas, la barra de fuerzas y las fotos de los carteles. Las imágenes de `imagenes/carteles/` se rehacen con `herramientas/sacar_carteles.gd`; para ponerle una a un cartel: `ui.con("nombre").cartel(...)`.
@@ -67,6 +70,8 @@ godot --path . --script res://pruebas/prueba_unir.gd -- carpeta
 godot --path . --script res://pruebas/prueba_general.gd -- carpeta
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
 godot --path . --script res://pruebas/prueba_historia.gd -- carpeta
+godot --headless --path . --script res://pruebas/prueba_capitulos.gd
+godot --path . --script res://pruebas/prueba_capitulos.gd -- carpeta
 godot --path . --script res://pruebas/prueba_expedicion.gd -- carpeta
 godot --path . --script res://pruebas/prueba_contratos.gd -- carpeta
 godot --path . --script res://pruebas/prueba_sitios.gd -- carpeta asalto
@@ -94,7 +99,7 @@ godot --path . --script res://pruebas/prueba_vistas.gd -- carpeta monte vado tar
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_habilidades` revisa el árbol y cada habilidad (con un número y una lista, mide cuánto se gana con ellas); `prueba_general` las recorre con clics; `prueba_categorias` revisa las categorías, los rivales y unir unidades (con un número, mide cuánto pesa cada categoría), y `prueba_unir` recluta, asciende y une con clics; `prueba_formaciones` revisa las formaciones y mide cuánto pesan (con `pantalla`, las prueba con clics); `prueba_mapa` recorre la campaña con clics, `prueba_historia`, el comienzo con cada final de la batalla del valle, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics. `muestrario` muestra las figuras (con `muertes`, las caídas; con `categorias`, los uniformes), `prueba_muertes`, una fila de caídos sobre el terreno, y `prueba_vistas`, un campo desde varios ángulos.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_habilidades` revisa el árbol y cada habilidad (con un número y una lista, mide cuánto se gana con ellas); `prueba_general` las recorre con clics; `prueba_categorias` revisa las categorías, los rivales y unir unidades (con un número, mide cuánto pesa cada categoría), y `prueba_unir` recluta, asciende y une con clics; `prueba_formaciones` revisa las formaciones y mide cuánto pesan (con `pantalla`, las prueba con clics); `prueba_mapa` recorre la campaña con clics, `prueba_historia`, el comienzo con cada final de la batalla del valle, `prueba_capitulos`, los capítulos, el cierre y el guardado, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics. `muestrario` muestra las figuras (con `muertes`, las caídas; con `categorias`, los uniformes), `prueba_muertes`, una fila de caídos sobre el terreno, y `prueba_vistas`, un campo desde varios ángulos.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 
