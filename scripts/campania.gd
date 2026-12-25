@@ -101,6 +101,8 @@ const RIVALES := {
 }
 ## Unidades de los rivales que no tienen lista propia: las primeras 3 a 8, según cuántos hombres sean.
 const COLUMNA := ["I", "F", "C", "I", "G", "A", "F", "I"]
+## Cada habilidad del general lo hace más temido: parte de más que mandan los realistas en territorio enemigo, tope incluido.
+const FAMA := .07
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
 const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
@@ -348,7 +350,8 @@ static func zona_de(camino: int) -> String:
 
 static func cuantos(p: Dictionary) -> int:
 	var r: Dictionary = RIVALES[p.clase]
-	return clampi(roundi(p.k * en_pie()), r.get("piso", 5), r.tope + r.get("crece", 0) * maxi(0, e.grado - 1))
+	var fama: float = 1 + FAMA * e.habilidades.size() if r.has("crece") else 1.0
+	return mini(clampi(roundi(p.k * en_pie() * fama), r.get("piso", 5), roundi((r.tope + r.get("crece", 0) * maxi(0, e.grado - 1)) * fama)), COLUMNA_REALISTA.tope)
 
 
 ## Lo que se cuenta en los pueblos, con un margen de error.

@@ -788,7 +788,7 @@ func _ver_general() -> void:
 	var v := ui._columna(16)
 	var r := ui._rico(1400)
 	r.text = "[center]Experiencia: [b]%s[/b] puntos   ·   Habilidades: [b]%d[/b] de %d\n%s[/center]" % [e.experiencia, e.habilidades.size(), Habilidades.TODAS.size(),
-		Interfaz._pintar("Cada victoria da un punto por cada hombre del rival. Las órdenes se dan en la batalla: una por turno, y cada una una vez por batalla.", Interfaz.APAGADO)]
+		Interfaz._pintar("Cada victoria da un punto por cada hombre del rival. Las órdenes se dan en la batalla: una por turno, y cada una una vez por batalla.\nCuanto más sepas, más gente mandan los realistas a frenarte.", Interfaz.APAGADO)]
 	v.add_child(r)
 	var a := Arbol.crear(ui, e.habilidades, e.experiencia)
 	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

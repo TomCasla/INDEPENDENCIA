@@ -292,12 +292,44 @@ func pelear(semilla: int) -> Array:
 			if bando == 1 and (est.rival_perdido() or est.aguanto()):
 				return ["gana", filas(est, todas, p), not est.rival_perdido(), est.medio_turno / 2]
 			est.empezar_turno(bando)
+			if bando == 0: dar_orden(est)
 			var d := Rival.pensar(est, bando, "normal", p.estilo if bando == 1 else "equilibrado", rng)
 			var q := RandomNumberGenerator.new()
 			q.seed = d.semilla
 			Rival.jugar_fichas(est, bando, d.plan, q, rng)
 			if est.ganador() >= 0: break
+			if bando == 0 and "firmes" in est.habilidades and est.traba_orden("firmes") == "" and a_tiro(est, 1).x + a_tiro(est, 1).y >= 2: est.ordenar("firmes")
 	return ["gana" if est.ganador() == 0 else ("pierde" if est.ganador() == 1 else "retirada"), filas(est, todas, p), false, est.medio_turno / 2]
+
+
+## Cuántas unidades de ese bando llegan a disparar (x) y a cargar (y) en este turno.
+func a_tiro(est: Reglas, bando: int) -> Vector2i:
+	var r := Vector2i.ZERO
+	for f in est.fichas:
+		if f.bando != bando: continue
+		var alc := est.alcanzables(f)
+		for b in est.fichas:
+			var op := est.mejor_ataque(f, b, alc) if b.bando != bando else {}
+			if op:
+				r[int(op.modo == "choque")] += 1
+				break
+	return r
+
+
+## La orden del general que más sirva, con un criterio simple. "Una vez más" no la usa.
+func dar_orden(est: Reglas) -> void:
+	if est.habilidades.is_empty(): return
+	var n := a_tiro(est, 0)
+	for x: Array in [["arenga", n.x + n.y >= 2], ["carga", n.y >= 3], ["descarga", n.x >= 2], ["redoblado", n.y in [1, 2]]]:
+		if x[0] in est.habilidades and x[1] and est.traba_orden(x[0]) == "": est.ordenar(x[0])
+
+
+## Aprende las habilidades en un orden razonable, apenas le alcanza.
+func aprender() -> void:
+	for k in ["arenga", "voz", "cirujano", "veteranos", "carga", "descarga", "firmes", "leyenda", "redoblado"]:
+		if not k in Campania.e.habilidades:
+			if Campania.traba_aprender(k): return
+			Campania.aprender(k)
 
 
 func filas(est: Reglas, todas: Array, p: Dictionary) -> Array:
@@ -427,6 +459,10 @@ func contratos() -> void:
 	# Los rivales crecen con el grado y entran en sus unidades
 	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50}, {tipo = "I", hombres = 50}, {tipo = "F", hombres = 50}, {tipo = "C", hombres = 50}, {tipo = "C", hombres = 50}, {tipo = "A", hombres = 20}]
 	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 210 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 300 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "topes de coronel")
+	# Y con cada habilidad del general, salvo los bandidos y demás partidas chicas
+	e.habilidades = ["arenga", "voz"]
+	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 239 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 320 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "fama del general")
+	e.habilidades = []
 	for n in range(60, 321):
 		var suma := 0
 		for f: Dictionary in Campania.fichas_rivales("ejercito", n):
@@ -557,6 +593,7 @@ func conquistar() -> void:
 
 func comprar() -> void:
 	var e := Campania.e
+	aprender()
 	for t: String in ["A", "C", "F", "C", "I", "F"]:
 		if Campania.cuantas(t) < (2 if t in ["C", "F"] else 1): Campania.formar(t)
 	for paso in 400:
