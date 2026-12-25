@@ -8,7 +8,7 @@ Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso c
 
 En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
 
-La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 7 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí.
+La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general da 600 pesos y el grado de capitán: hasta 170 hombres en 7 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí.
 
 En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de las dos entradas del fondo o si derrota a todos; el que defiende, si aguanta. Las casas dan altura y reparo, las barricadas frenan, y los cañones rompen las dos cosas.
 
@@ -31,6 +31,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal.
 - `scripts/guia.gd`: la batalla guiada: las tropas, los pasos y sus textos.
+- `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
 - `scripts/figuras.gd`: modelos y animaciones provisorios, cuadro por cuadro, a reemplazar por los realistas.
@@ -44,6 +45,7 @@ godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_asalto.gd
 godot --headless --path . --script res://pruebas/prueba_guerra.gd
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
+godot --path . --script res://pruebas/prueba_historia.gd -- carpeta
 godot --path . --script res://pruebas/prueba_expedicion.gd -- carpeta
 godot --path . --script res://pruebas/prueba_contratos.gd -- carpeta
 godot --path . --script res://pruebas/prueba_sitios.gd -- carpeta asalto
@@ -58,11 +60,12 @@ godot --headless --path . --script res://pruebas/prueba_personalizada.gd
 godot --path . --script res://pruebas/prueba_personalizada.gd -- carpeta
 godot --path . --resolution 1280x720 --script res://herramientas/sacar_campos.gd
 godot --path . --resolution 1600x900 --script res://herramientas/sacar_paginas.gd
+godot --path . --resolution 1600x900 --script res://herramientas/sacar_historia.gd
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_mapa` recorre la campaña con clics, `prueba_historia`, el comienzo con cada final de la batalla del valle, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 
