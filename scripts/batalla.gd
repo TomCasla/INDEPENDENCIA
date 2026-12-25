@@ -301,7 +301,7 @@ func _se_ubica(c: Vector2i, quien: Reglas.Ficha = null) -> bool:
 		return false
 	if Reglas.DEFIENDE == 0:
 		return Reglas.adentro(c) and Reglas.en_ciudad(c) and not Reglas.terreno(c) in ["R", "X"]
-	return Reglas.adentro(c) and c.y >= Reglas.ALTO - (3 if est.aguante else 2) and Reglas.terreno(c) != "R"
+	return Reglas.adentro(c) and c.y >= Reglas.ALTO - (3 if est.aguante else 2) and not Reglas.terreno(c) in ["R", "W"]
 
 
 # --- Turno del jugador ---
