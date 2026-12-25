@@ -40,6 +40,10 @@ const ASALTO := 15  # rondas que tiene el atacante para tomar la ciudad
 const HUYE := 0.25
 const AZAR := 0.3
 const RADIO_GENERAL := 2
+## Habilidades del general (ver habilidades.gd): una orden por turno y cada una una sola vez por batalla.
+const Habilidades := preload("res://scripts/habilidades.gd")
+const B_ORDEN := 2  # puntos de Descarga cerrada, A la carga y Ni un paso atrás
+const RADIO_ARENGA := 3
 
 ## Los tableros. B bosque, L loma, R roca, W agua, V vado, U puente, P pirca, H casa. El lado realista
 ## es el patriota dado vuelta.
@@ -389,6 +393,10 @@ var escaramuza := false
 var _iniciales: Array[int] = [0, 0]
 var aguante := 0  # rondas que tiene que resistir el jugador para ganar; 0 es una pelea común
 var imaginada := false  # una copia del rival para pensar: no derrumba nada de verdad
+var habilidades: Array = []  # las del general del jugador
+var dadas: Array = []  # las órdenes que ya dio en esta batalla
+var orden := ""  # la que vale ahora
+var dio_orden := false  # en este turno
 var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
@@ -428,6 +436,10 @@ func copia() -> RefCounted:
 	n.imaginada = true
 	n.cansados = cansados
 	n.aguante = aguante
+	n.habilidades = habilidades
+	n.dadas = dadas.duplicate()
+	n.orden = orden
+	n.dio_orden = dio_orden
 	n._iniciales = _iniciales.duplicate()
 	for f in fichas:
 		n.fichas.append(f.copia())
@@ -451,6 +463,7 @@ func armar(p: Dictionary) -> void:
 	escaramuza = true
 	cansados = p.cansados
 	aguante = p.get("aguante", 0)
+	habilidades = p.get("habilidades", [])
 	var emboscada: bool = p.get("emboscada", false)
 	for bando in 2:
 		var l: Array = p.propias if bando == 0 else p.rivales
@@ -480,6 +493,10 @@ func armar(p: Dictionary) -> void:
 			else:
 				if cansados:
 					f.moral = 0
+				if "leyenda" in habilidades and f.tipo in ["G", "I"]:
+					f.moral += 1
+				if "veteranos" in habilidades:
+					f.huye = Habilidades.HUYE_VETERANOS
 				if emboscada:
 					f.mira = 1  # iban en marcha: los atacan de costado
 
@@ -610,6 +627,7 @@ func rival_perdido() -> bool:
 ## Devuelve las fichas a las que el general les levantó el ánimo.
 func empezar_turno(bando: int) -> Array[Ficha]:
 	medio_turno += 1
+	_vence_orden(bando)
 	var g := general(bando)
 	var animadas: Array[Ficha] = []
 	for f in fichas:
@@ -618,10 +636,74 @@ func empezar_turno(bando: int) -> Array[Ficha]:
 		f.movidos = 0
 		f.frenada = false
 		f.ataco = false
-		if f.moral == 0 and g and not (cansados and bando == 0) and distancia(f.pos, g.pos) <= RADIO_GENERAL:
+		if f.moral == 0 and g and not (cansados and bando == 0) and distancia(f.pos, g.pos) <= radio(bando):
 			f.moral = 1
 			animadas.append(f)
 	return animadas
+
+
+## Hasta cuántas casillas ayuda el general de ese bando.
+func radio(bando: int) -> int:
+	return Habilidades.RADIO_VOZ if bando == 0 and "voz" in habilidades else RADIO_GENERAL
+
+
+## Las órdenes de ataque y de marcha valen por el turno del jugador; la de aguantar, hasta el siguiente.
+func _vence_orden(bando: int) -> void:
+	if bando == 0:
+		dio_orden = false
+	elif orden == "firmes":
+		return
+	if orden == "redoblado":
+		for f in fichas:
+			if f.bando == 0:
+				f.pasos -= 1
+	orden = ""
+
+
+## Por qué el general no puede dar esa orden ahora, o "" si puede. f es la unidad elegida.
+func traba_orden(cual: String, f: Ficha = null) -> String:
+	if cual in dadas:
+		return "Ya la usaste en esta batalla"
+	if general(0) == null:
+		return "Tu general ya no está en el campo"
+	if dio_orden:
+		return "Solo una orden por turno"
+	if cual == "otra" and (f == null or not fichas.has(f) or f.bando != 0 or not f.ataco):
+		return "Elegí antes una unidad que ya haya atacado"
+	if cual == "arenga" and _al_alcance_de_la_arenga().is_empty():
+		return "Los que están cerca ya tienen la moral alta"
+	return ""
+
+
+func _al_alcance_de_la_arenga() -> Array[Ficha]:
+	var g := general(0)
+	return fichas.filter(func(f: Ficha): return f.bando == 0 and f.moral < 2 and distancia(f.pos, g.pos) <= RADIO_ARENGA)
+
+
+## El general da una orden. Devuelve las unidades a las que les cambia algo.
+func ordenar(cual: String, f: Ficha = null) -> Array[Ficha]:
+	var r: Array[Ficha] = []
+	if traba_orden(cual, f):
+		return r
+	dadas.append(cual)
+	dio_orden = true
+	match cual:
+		"arenga":
+			r = _al_alcance_de_la_arenga()
+			for x in r:
+				x.moral += 1
+		"otra":
+			f.ataco = false
+			f.movidos = 0
+			f.frenada = false
+			r.append(f)
+		_:
+			orden = cual
+			r = fichas.filter(func(x: Ficha): return x.bando == 0 and (cual != "descarga" or x.tiro > 0) and (cual != "carga" or x.tipo != "A"))
+			if cual == "redoblado":
+				for x in r:
+					x.pasos += 1
+	return r
 
 
 ## Casillas a las que llega con lo que le queda: casilla -> [pasos, frena, anterior]. Incluye la propia.
@@ -763,7 +845,7 @@ static func por_la_espalda(b: Ficha, desde: Vector2i, choque: bool) -> bool:
 
 func general_cerca(f: Ficha) -> bool:
 	var g := general(f.bando)
-	return g != null and g != f and distancia(f.pos, g.pos) <= RADIO_GENERAL
+	return g != null and g != f and distancia(f.pos, g.pos) <= radio(f.bando)
 
 
 ## Puntos de cada lado cuando a ataca a b, como listas de [motivo, puntos]. El primero es el valor propio.
@@ -784,6 +866,10 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 		at.append(["Loma", B_LOMA])
 	if tb == "L" and ta != "L":
 		de.append(["Loma", B_LOMA])
+	if a.bando == 0 and orden == ("carga" if choque else "descarga"):
+		at.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
+	if b.bando == 0 and orden == "firmes":
+		de.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
 	if b.movidos == 0:
 		de.append(["Mantiene posición", B_FIRME])
 	if choque:

@@ -4,6 +4,8 @@ extends Node2D
 
 const Campania := preload("res://scripts/campania.gd")
 const Paginas := preload("res://scripts/paginas.gd")
+const Arbol := preload("res://scripts/arbol.gd")
+const Habilidades := preload("res://scripts/habilidades.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -45,6 +47,7 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Partidas:[/b] las marcas con sables son bandidos o realistas que se sabe que andan por ahí. Si tomás ese camino, te los cruzás.
 [b]Expediciones:[/b] desde un lugar con realistas cerca podés salir a buscar pelea. Pasan los días hasta que ocurre algo; después de cada pelea, y cada 10 días sin novedad, elegís si seguís o volvés. Los heridos se reincorporan al volver. Con un general podés entrar en territorio realista desde los lugares de frontera: hay más peligro y mejor botín.
 [b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival, 3 en territorio realista y 6 por una caravana. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
+[b]Tu general:[/b] cada pelea ganada da un punto de experiencia por cada hombre del rival; por una ciudad, la mitad más; resistiendo en posición, la mitad. Con esos puntos aprendés habilidades desde el botón «Tu general».
 [b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
 [b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad, y cobrás 600 pesos para la tropa. Si se vence, no ascendés y el siguiente viene sin esos 600, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, defender una ciudad y conquistarla, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
@@ -679,6 +682,12 @@ func _armar_lugar() -> void:
 	r.add_theme_font_size_override("normal_font_size", 19)
 	v.add_child(r)
 	_boton(v, "Tu tropa y reclutar", _ver_tropa, "", "hombres")
+	var alcanza := Habilidades.puede_alguna(e.habilidades, e.experiencia)
+	var tuyo := _boton(v, "Tu general: ¡habilidad nueva!" if alcanza else "Tu general: %d puntos" % e.experiencia, _ver_general, "", "G")
+	tuyo.name = "General"
+	tuyo.tooltip_text = "Tenés %d puntos de experiencia para aprender habilidades" % e.experiencia
+	if alcanza:
+		tuyo.add_theme_color_override("font_color", Interfaz.VERDE)
 	_boton(v, "Descansar %d días" % Campania.DESCANSO, _descansar, "" if e.peleas > 0 or e.sin_descanso > 0 else "La tropa ya está descansada")
 	if e.jefe:
 		_boton(v, "Defensas: %d vecinos" % e.ciudades[e.lugar].guarnicion, _ver_defensas, "", "defensa").name = "Defensas"
@@ -769,6 +778,27 @@ func _cambio_tropa() -> void:
 	Campania.guardar()
 	actualizar()
 	_ver_tropa()
+
+
+## El árbol de habilidades.
+func _ver_general() -> void:
+	var e := Campania.e
+	var v := ui._columna(16)
+	var r := ui._rico(1400)
+	r.text = "[center]Experiencia: [b]%s[/b] puntos   ·   Habilidades: [b]%d[/b] de %d\n%s[/center]" % [e.experiencia, e.habilidades.size(), Habilidades.TODAS.size(),
+		Interfaz._pintar("Cada victoria da un punto por cada hombre del rival. Las órdenes se dan en la batalla: una por turno, y cada una una vez por batalla.", Interfaz.APAGADO)]
+	v.add_child(r)
+	var a := Arbol.crear(ui, e.habilidades, e.experiencia)
+	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	a.elegida.connect(_aprender)
+	v.add_child(a)
+	ui.cartel("Tu general", v, [["Listo", actualizar]], 1400)
+
+
+func _aprender(cual: String) -> void:
+	var h: Dictionary = Habilidades.TODAS[cual]
+	ui.cartel(h.nombre, "[center]%s\n\nCuesta [b]%d[/b] de tus %d puntos de experiencia.[/center]" % [h.texto, Habilidades.costo(cual), Campania.e.experiencia],
+		[["Aprender", func(): Campania.aprender(cual); actualizar(); _ver_general()], ["Volver", _ver_general]], 640)
 
 
 func _descansar() -> void:

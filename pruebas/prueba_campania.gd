@@ -557,7 +557,7 @@ func medir_contratos(de: int, a: int) -> void:
 			if Campania.puede_firmar():
 				if e.vencido: vencidos += 1
 				Campania.firmar()
-				t += " | %s día %d, %d hombres, %d pesos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata]
+				t += " | %s día %d, %d hombres, %d pesos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata] + " (%d exp.)" % e.experiencia
 				g = e.grado
 			comprar()
 			Campania.descansar(); atender()
@@ -579,4 +579,4 @@ func medir_contratos(de: int, a: int) -> void:
 					var r := pelear(semilla[0])
 					Campania.cerrar_pelea(r[0], r[1], r[2])
 				if e.expedicion: Campania.volver()
-		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d vencidos; ciudades %s, patriotas %d" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, vencidos, cuenta, Campania.LUGARES.keys().filter(func(k): return Campania.propia(k)).size()])
+		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d de experiencia, %d vencidos; ciudades %s, patriotas %d" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, e.experiencia, vencidos, cuenta, Campania.LUGARES.keys().filter(func(k): return Campania.propia(k)).size()])

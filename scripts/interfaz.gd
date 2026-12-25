@@ -11,8 +11,10 @@ signal rapido
 signal saltear
 signal tarjeta(id: int)
 signal sonar(cual: String)
+signal orden(cual: String)
 
 const Reglas := preload("res://scripts/reglas.gd")
+const Habilidades := preload("res://scripts/habilidades.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Retrato := preload("res://scripts/retrato.gd")
 const TITULOS := preload("res://fuentes/titulos.woff2")
@@ -33,6 +35,10 @@ const ICONOS := {
 	"girar": preload("res://iconos/girar.svg"), "deshacer": preload("res://iconos/deshacer.svg"), "retirada": preload("res://iconos/retirada.svg"),
 	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
 	"rapido": preload("res://iconos/rapido.svg"), "guardar": preload("res://iconos/guardar.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
+	"arenga": preload("res://iconos/arenga.svg"), "voz": preload("res://iconos/voz.svg"), "cirujano": preload("res://iconos/cirujano.svg"),
+	"descarga": preload("res://iconos/descarga.svg"), "carga": preload("res://iconos/carga.svg"), "firmes": preload("res://iconos/firmes.svg"),
+	"veteranos": preload("res://iconos/veteranos.svg"), "redoblado": preload("res://iconos/redoblado.svg"), "otra": preload("res://iconos/otra.svg"),
+	"leyenda": preload("res://iconos/leyenda.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
 	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
 }
@@ -136,6 +142,7 @@ var aviso: Label
 var registro: Label
 var barra: HBoxContainer
 var tarjetas: VBoxContainer
+var ordenes: HBoxContainer  # las habilidades del general que se usan en la batalla
 var b_fin: Button
 var b_girar: Button
 var b_deshacer: Button
@@ -186,6 +193,16 @@ func _ready() -> void:
 	tarjetas.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	tarjetas.offset_right = -24
 	tarjetas.offset_bottom = -100
+
+	ordenes = HBoxContainer.new()
+	ordenes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ordenes.add_theme_constant_override("separation", 6)
+	raiz.add_child(ordenes)
+	ordenes.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	ordenes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ordenes.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ordenes.offset_right = -24 - 112 - 18
+	ordenes.offset_bottom = -100
 
 	barra = HBoxContainer.new()
 	barra.alignment = BoxContainer.ALIGNMENT_END
@@ -509,6 +526,7 @@ func modo(m: String) -> void:
 	b_rapido.visible = m == "rival"
 	b_saltear.visible = m == "rival"
 	tarjetas.visible = m != "nada"
+	ordenes.visible = m == "jugador"
 	b_fin.text = "Fin del turno"
 	if m != "jugador":
 		mostrar_ataque(null, null, {}, "", false)
@@ -538,6 +556,33 @@ func armar_tarjetas(l: Array) -> void:
 				sonar.emit("clic")
 				tarjeta.emit(f.id))
 		tarjetas.add_child(t)
+
+
+## Un botón por cada orden que sabe dar el general.
+func armar_ordenes(l: Array) -> void:
+	for x in ordenes.get_children():
+		ordenes.remove_child(x)
+		x.queue_free()
+	for k: String in l:
+		var b := Button.new()
+		b.name = k
+		b.icon = ICONOS[k]
+		b.add_theme_constant_override("icon_max_width", 34)
+		b.pressed.connect(func(): orden.emit(k))
+		_animar(b)
+		ordenes.add_child(b)
+
+
+## trabas: por cada orden, por qué no se puede dar ahora, o "". usadas: las que ya no vuelven en esta batalla.
+func mostrar_ordenes(trabas: Dictionary, usadas: Array, vale: String) -> void:
+	var i := 0
+	for b: Button in ordenes.get_children():
+		i += 1
+		var k := String(b.name)
+		var h: Dictionary = Habilidades.TODAS[k]
+		b.disabled = trabas[k] != ""
+		b.modulate.a = .45 if k in usadas and k != vale else 1.0
+		b.tooltip_text = "%s (tecla %d)\n%s\n%s" % [h.nombre, i, h.texto, "Vale en este momento" if k == vale else (trabas[k] if trabas[k] else "Una vez por batalla")]
 
 
 func anotar(t: String) -> void:

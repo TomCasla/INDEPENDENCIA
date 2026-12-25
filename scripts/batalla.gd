@@ -12,6 +12,7 @@ const Opciones := preload("res://scripts/opciones.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const Campania := preload("res://scripts/campania.gd")
 const Guia := preload("res://scripts/guia.gd")
+const Habilidades := preload("res://scripts/habilidades.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
@@ -27,6 +28,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
 [b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
+[b]Tu general:[/b] en la campaña aprende habilidades. Las que son órdenes tienen su botón abajo a la derecha: una sola por turno, y cada una una vez por batalla. Si tu general huye, no puede dar más.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
 const MENU := "res://escenas/menu.tscn"
@@ -109,6 +111,7 @@ func _ready() -> void:
 	ui.saltear.connect(func(): salteando = fase == "rival")
 	ui.tarjeta.connect(_tarjeta)
 	ui.sonar.connect(son.tocar)
+	ui.orden.connect(_ordenar)
 	_leer_opciones()
 	var g := GradientTexture2D.new()
 	g.fill = GradientTexture2D.FILL_RADIAL
@@ -159,6 +162,7 @@ func _nueva() -> void:
 	ui.estado.text = "" if suelta else Campania.fecha() if escaramuza and Campania.e else "Enero de 1816"
 	ui.ronda.text = ""
 	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
+	ui.armar_ordenes(Habilidades.ordenes(est.habilidades))
 	_refrescar_todas()
 	if escaramuza and pelea.get("emboscada", false):
 		nivel = pelea.nivel
@@ -347,6 +351,39 @@ func _turno_jugador() -> void:
 	_marcar()
 
 
+## Las habilidades del general que se pueden usar ahora.
+func _mostrar_ordenes() -> void:
+	var trabas := {}
+	for k in Habilidades.ordenes(est.habilidades):
+		trabas[k] = est.traba_orden(k, elegida)
+	ui.mostrar_ordenes(trabas, est.dadas, est.orden)
+
+
+func _ordenar(cual: String) -> void:
+	if fase != "jugador" or ocupado or ui.hay_cartel():
+		return
+	var traba := est.traba_orden(cual, elegida)
+	if traba:
+		ui.avisar(traba, 1.6)
+		return
+	var h: Dictionary = Habilidades.TODAS[cual]
+	var quienes := est.ordenar(cual, elegida)
+	deshacer.clear()  # si no, se podría acercar al general, dar la orden y volver
+	ui.avisar(h.grito, 1.8)
+	ui.anotar("Tu general da una orden: %s." % h.nombre)
+	if cual == "carga":
+		son.tocar("choque")
+	for f in quienes:
+		_texto(regs[f.id].position, {"arenga": "Moral ↑", "descarga": "+2", "carga": "+2", "firmes": "+2", "redoblado": "+1", "otra": "¡De nuevo!"}[cual], Color("9be86a"))
+	_refrescar_todas()
+	_marcar()
+	var g: Regimiento = regs[est.general(0).id]
+	g.pose("festejo")
+	await _espera(1.2)
+	if is_instance_valid(g) and g._anim == "festejo" and fase != "fin":
+		g.pose("quieto")
+
+
 func _mostrar_ronda() -> void:
 	var tope: int = Reglas.ASALTO if Reglas.DEFIENDE == 1 else est.aguante
 	ui.ronda.text = "Ronda %d" % _ronda() + (" de %d" % tope if tope else "")
@@ -373,6 +410,7 @@ func _marcar() -> void:
 	ui.mostrar_ataque(null, null, {}, "", false)
 	ui.b_girar.disabled = elegida == null or elegida.ataco
 	ui.b_deshacer.disabled = deshacer.is_empty()
+	_mostrar_ordenes()
 	var vista := elegida if elegida else sobre
 	ui.mostrar_ficha(vista, fase == "jugador", _bonos(vista, vista.pos, vista.movidos) if vista else [])
 	if ocupado or fase == "menu" or fase == "fin":
@@ -475,6 +513,8 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 		r.append(["defiende la ciudad", Reglas.PLUS])
 	if movidos == 0:
 		r.append(["mantiene posición", Reglas.B_FIRME])
+	if f.bando == 0 and (est.orden in ["firmes", "carga"] or (est.orden == "descarga" and f.tiro)) and (est.orden != "carga" or f.tipo != "A"):
+		r.append([{"firmes": "de defensa", "carga": "al cargar", "descarga": "al tirar"}[est.orden], Reglas.B_ORDEN])
 	return r
 
 
@@ -1195,6 +1235,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_Z: _deshacer()
 			KEY_ENTER, KEY_KP_ENTER: _terminar_turno()
 			KEY_TAB: _siguiente()
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+				var l := Habilidades.ordenes(est.habilidades)
+				if ev.keycode - KEY_1 < l.size():
+					_ordenar(l[ev.keycode - KEY_1])
 			KEY_F11: _opcion("completa", not opciones.completa)
 			KEY_ESCAPE: _pausar()
 	if ui.hay_cartel():

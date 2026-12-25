@@ -50,7 +50,11 @@ func _init() -> void:
 	m._presentarse()
 	await foto("contrato", medio)
 	partida("humahuaca")
+	Campania.e.experiencia = 450
+	Campania.e.habilidades = ["arenga", "voz", "carga"]
 	m = await recargar()
+	m._ver_general()
+	await foto("general", Rect2i(60, 170, 1480, 678))
 	Campania.salir_expedicion("territorio")
 	m = await recargar()
 	Campania.viaje.evento = {clase = "patrulla", k = 1.0, hombres = 95}
