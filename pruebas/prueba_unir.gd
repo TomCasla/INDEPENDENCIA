@@ -138,6 +138,7 @@ func _init() -> void:
 	await foto("u-5-unidas")
 	# Las bajas vuelven a cada una
 	l[1].hombres = 30
+	b.velocidad = 8.0  # así el final no espera el clic
 	b._final("gana")
 	await cartel()
 	await foto("u-6-final")

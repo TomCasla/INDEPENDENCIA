@@ -54,7 +54,7 @@ func _init() -> void:
 	Campania.e.habilidades = ["arenga", "sequito", "voz"]
 	m = await recargar()
 	m._ver_general()
-	await foto("general", Rect2i(80, 206, 1440, 660))  # el árbol
+	await foto("general", Rect2i(80, 100, 1440, 660))  # el árbol
 	Campania.salir_expedicion("territorio")
 	m = await recargar()
 	Campania.viaje.evento = {clase = "patrulla", k = 1.0, hombres = 95}
