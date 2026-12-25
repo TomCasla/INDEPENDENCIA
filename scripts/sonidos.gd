@@ -1,58 +1,55 @@
 extends Node
-## Sonidos hechos por programa, provisorios hasta tener grabaciones.
+## Música y efectos, cada uno con su volumen. Los créditos están en sonidos/CREDITOS.txt.
 
-const HZ := 22050
-var _s := {}
+const EFECTOS := {
+	"fusiles": [preload("res://sonidos/fusiles1.ogg"), preload("res://sonidos/fusiles2.ogg"), preload("res://sonidos/fusiles3.ogg")],
+	"canon": [preload("res://sonidos/canon1.ogg"), preload("res://sonidos/canon2.ogg")],
+	"choque": [preload("res://sonidos/choque1.ogg"), preload("res://sonidos/choque2.ogg")],
+	"clic": [preload("res://sonidos/clic.ogg")],
+	"paso": [preload("res://sonidos/paso.ogg")],
+}
+const TEMAS := [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")]
+
 var _voces: Array[AudioStreamPlayer] = []
-var mudo := false
+var _musica: AudioStreamPlayer
+var _tema := 0
 
 
 func _ready() -> void:
-	_s["fusiles"] = _hacer(1.1, func(t: float) -> float:
-		var v := 0.0
-		for k in 7:
-			var u := t - k * .035 - (k % 3) * .02
-			if u > 0:
-				v += randf_range(-1, 1) * exp(-u * 26) * .5
-		return v, .45)
-	_s["canon"] = _hacer(1.8, func(t: float) -> float:
-		return randf_range(-1, 1) * exp(-t * 5) * .8 + sin(TAU * (48 - 12 * t) * t) * exp(-t * 3.5), .12)
-	_s["choque"] = _hacer(.8, func(t: float) -> float:
-		var v := randf_range(-1, 1) * exp(-t * 9) * .3
-		for k in 4:
-			var u := t - k * .13
-			if u > 0:
-				v += sin(TAU * (1700 + k * 410) * u) * exp(-u * 22) * .16
-		return v, .6)
-	for i in 5:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for nombre in ["Musica", "Efectos"]:
+		if AudioServer.get_bus_index(nombre) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, nombre)
+	for i in 8:
 		var a := AudioStreamPlayer.new()
+		a.bus = "Efectos"
 		add_child(a)
 		_voces.append(a)
+	_musica = AudioStreamPlayer.new()
+	_musica.bus = "Musica"
+	add_child(_musica)
+	_musica.finished.connect(_siguiente)
+	_siguiente()
 
 
-## suave: cuánto pasa de cada muestra nueva (menos es más grave).
-func _hacer(largo: float, f: Callable, suave: float) -> AudioStreamWAV:
-	var n := int(largo * HZ)
-	var d := PackedByteArray()
-	d.resize(n * 2)
-	var y := 0.0
-	for i in n:
-		y = lerpf(y, f.call(float(i) / HZ), suave)
-		d.encode_s16(i * 2, int(clampf(y * 1.3, -1, 1) * 30000 * minf(1, (n - i) / 800.0)))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = HZ
-	w.data = d
-	return w
+func _siguiente() -> void:
+	_musica.stream = TEMAS[_tema]
+	_tema = (_tema + 1) % TEMAS.size()
+	_musica.play()
+
+
+## De 0 a 1.
+func volumen(bus: String, v: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, .0001)))
+	AudioServer.set_bus_mute(i, v <= .001)
 
 
 func tocar(cual: String) -> void:
-	if mudo:
-		return
 	for v in _voces:
 		if not v.playing:
-			v.stream = _s[cual]
-			v.volume_db = -8
-			v.pitch_scale = randf_range(.92, 1.08)
+			v.stream = EFECTOS[cual].pick_random()
+			v.pitch_scale = randf_range(.94, 1.06)
 			v.play()
 			return

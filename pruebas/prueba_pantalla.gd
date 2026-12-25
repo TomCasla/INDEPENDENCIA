@@ -45,6 +45,30 @@ func en(c: Vector2i) -> Vector2:
 	return root.get_final_transform() * b.cam.unproject_position(Escenario.centro(c))
 
 
+func tecla(k: Key) -> void:
+	for v in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.pressed = v
+		root.push_input(e)
+	await process_frame
+	await process_frame
+
+
+## Apunta a una casilla donde te pueden atacar.
+func peligro() -> void:
+	for u in b.est.fichas.duplicate():
+		if u.bando == 1 or u.ataco: continue
+		b._elegir(u)
+		for c in b.alcanza:
+			if c != u.pos and not b.est.peligros(u, c).is_empty():
+				await mover_mouse(en(c))
+				await foto("5-peligro")
+				b._elegir(null)
+				return
+	b._elegir(null)
+
+
 func boton(t: String) -> void:
 	for x: Button in b.ui.raiz.find_children("*", "Button", true, false):
 		if x.text == t and x.is_visible_in_tree():
@@ -89,12 +113,31 @@ func _init() -> void:
 	await clic(en(Vector2i(8, 8)), MOUSE_BUTTON_RIGHT)
 	if b.elegida.mira != 1: push_error("clic derecho no gira")
 	await foto("3-mover")
+	await mover_mouse(en(Vector2i(5, 7)))
+	await foto("3-alcance")
 	await boton("Deshacer")
 	if b.est.en(Vector2i(4, 9)) == null: push_error("no deshizo")
+	# Aviso de unidades sin usar, pausa y opciones
 	await clic(en(Vector2i(4, 9)))
+	b.opciones.avisar = true
+	await boton(b.ui.b_fin.text)
+	if b.fase != "jugador" or b.ui.b_fin.text != "¿Terminar igual?": push_error("no avisó")
+	b.opciones.avisar = false
+	b._pausar()
+	await process_frame
+	await foto("8-pausa")
+	if not paused: push_error("no pausó")
+	await boton("Opciones")
+	await foto("9-opciones")
+	await boton("Volver")
+	await boton("Seguir")
+	if paused or b.ui.hay_cartel(): push_error("no siguió")
+	if b.elegida == null: await clic(en(Vector2i(4, 9)))
 	var q := RandomNumberGenerator.new()
 	q.seed = 5
 	var fotos := 0
+	var tiros := 0
+	var de_unas := 0
 	while b.fase != "fin" and b._ronda() < (60 if rapida else 16):
 		for u in Rival.orden(b.est, 0, q):
 			if b.fase != "jugador" or not b.est.fichas.has(u): continue
@@ -103,7 +146,9 @@ func _init() -> void:
 			await clic(en(u.pos))
 			if b.elegida != u:
 				push_error("no eligió %s en %s" % [u.tipo, u.pos]); continue
-			if d.hasta != u.pos:
+			var op: Dictionary = b.est.mejor_ataque(u, d.blanco, b.alcanza) if d.blanco else {}
+			var de_una: bool = d.blanco != null and d.hasta != u.pos and op.get("desde") == d.hasta
+			if d.hasta != u.pos and not de_una:
 				await clic(en(d.hasta))
 				await libre()
 				if u.pos != d.hasta: push_error("no llegó a %s, apuntó %s" % [d.hasta, b._apuntada])
@@ -115,15 +160,35 @@ func _init() -> void:
 					await foto("4-atacar-%d" % fotos)
 				var antes: int = d.blanco.hombres
 				await clic(en(d.blanco.pos))
-				if d.blanco.hombres >= antes: push_error("el ataque no pegó")
-				if fotos == 1: await create_timer(.7).timeout; await foto("5-golpe"); fotos = 2
+				await process_frame
+				if not d.choque and tiros < 1 and b._ronda() > 2:
+					tiros += 1
+					while b.campo.find_children("*", "CPUParticles3D", false, false).is_empty() and b.ocupado: await process_frame
+					for k in 4: await process_frame
+					await foto("7-humo")
 				await libre()
-		if b.fase == "jugador": await boton("Fin del turno")
+				de_unas += int(de_una)
+				if d.blanco.hombres >= antes: push_error("el ataque no pegó")
+				await libre()
+		if b._ronda() == 3 and not rapida: await peligro()
+		if b.fase == "jugador": await boton(b.ui.b_fin.text)
+		if b.fase == "rival" and n == 1:
+			await foto("5-rival")
+			await tecla(KEY_ESCAPE)
+			if not paused: push_error("Esc no pausó")
+			await tecla(KEY_ESCAPE)
+			if paused or b.ui.hay_cartel(): push_error("Esc no siguió")
+			await boton("Saltear")
 		while b.fase == "rival": await process_frame
 		n += 1
 	if not rapida:
-		await foto("6-ronda5"); quit(); return
+		await foto("6-ronda5")
+		b.est.fichas.filter(func(f): return f.bando == 1)
+		b._final("gana")
 	await create_timer(3).timeout
+	RenderingServer.render_loop_enabled = true
+	await foto("6-final")
+	print("Ataques de un clic: ", de_unas)
 	print("Terminó en ronda ", b._ronda(), " con ", b.est.cantidad(0), " contra ", b.est.cantidad(1))
 	await boton("Jugar de nuevo")
 	for i in 5: await process_frame

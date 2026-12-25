@@ -15,11 +15,21 @@ const FINALES := {
 	"pierde": ["Derrota", "El regimiento quedó deshecho en el valle. El mando busca un culpable, y usted había desobedecido la orden. Le quitan el grado."],
 	"retirada": ["Retirada", "Salvó a sus hombres, pero ya era tarde para explicaciones. Había desobedecido la orden. Le quitan el grado y el regimiento."],
 }
-const AYUDA := "[b]Tu turno:[/b] clic en una ficha tuya, clic en una casilla verde para moverla y clic en un enemigo marcado en rojo para atacarlo. Podés usar todas tus fichas, algunas o ninguna.
-[b]Hacia dónde mira importa:[/b] la flecha del suelo es el frente. De costado se hacen 50 % más de bajas y por la espalda, el doble. Al moverse, cada ficha queda mirando al enemigo más cercano; con clic derecho en una casilla la hacés mirar hacia ahí.
-[b]Terreno:[/b] desde la loma se pega más, el bosque frena y cubre de los disparos, y las rocas no se pisan.
+const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca.
+[b]Peligro:[/b] al apuntar a una casilla verde, un signo de exclamación marca a los enemigos que te podrían atacar ahí.
+[b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno).
+[b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
-[b]Teclas:[/b] G gira la ficha, Z deshace un movimiento, Enter termina el turno, Espacio acelera al rival, M apaga el sonido, F11 cambia pantalla completa."
+[b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
+const CREDITOS := "[center]Música: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.
+Licencia Creative Commons Atribución 4.0 (creativecommons.org/licenses/by/4.0). Se les emparejó el volumen.
+
+Efectos: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
+Copyright 2001-2024 Contributors to the Freedoom project.
+
+Tipografías: IM Fell English SC y Alegreya, licencia SIL OFL.
+Hecho con Godot Engine (godotengine.org/license).[/center]"
+const OPCIONES := "user://opciones.cfg"
 
 var est: Reglas
 var fase := "menu"  # menu, ubicar, jugador, rival, fin
@@ -44,6 +54,10 @@ var velocidad := 1.0  # la usan las pruebas
 var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
 var _humo: Texture2D
+var opciones := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true}
+var cuentas := {}
+var salteando := false
+var _confirmar_fin := false
 
 
 func _ready() -> void:
@@ -62,6 +76,12 @@ func _ready() -> void:
 	ui.girar.connect(_girar_elegida)
 	ui.deshacer.connect(_deshacer)
 	ui.retirada.connect(_pedir_retirada)
+	ui.pausa.connect(_pausar)
+	ui.rapido.connect(func(): _opcion("rapido", ui.b_rapido.button_pressed))
+	ui.saltear.connect(func(): salteando = fase == "rival")
+	ui.tarjeta.connect(_tarjeta)
+	ui.sonar.connect(son.tocar)
+	_leer_opciones()
 	var g := GradientTexture2D.new()
 	g.fill = GradientTexture2D.FILL_RADIAL
 	g.fill_from = Vector2(.5, .5)
@@ -90,6 +110,8 @@ func _nueva() -> void:
 	regs.clear()
 	etqs.clear()
 	est = Reglas.new()
+	cuentas.clear()
+	salteando = false
 	for x: Array in FORMACION:
 		_poner(x, 0)
 	for x: Array in Rival.FORMACIONES[azar.randi() % 3]:
@@ -100,8 +122,68 @@ func _nueva() -> void:
 	ui.avisar("")
 	ui.mostrar_ficha(null, false)
 	ui.estado.text = "Enero de 1816"
-	ui.cartel("La batalla del valle", "[i]%s[/i]\n\n%s\n\n[center]¿Qué tan bien piensa el comandante realista? Sus tropas valen siempre lo mismo que las tuyas.[/center]" % [INTRO, AYUDA],
-		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")]], 1000)
+	ui.ronda.text = ""
+	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
+	_refrescar_todas()
+	_inicio()
+
+
+func _inicio() -> void:
+	ui.cartel("La batalla del valle", "[center][i]%s[/i]\n\n¿Qué tan bien piensa el comandante realista?\nSus tropas valen siempre lo mismo que las tuyas.[/center]" % INTRO,
+		[["Fácil", _ubicar.bind("facil")], ["Normal", _ubicar.bind("normal")], ["Difícil", _ubicar.bind("dificil")],
+		["Cómo se juega", _ayuda.bind(_inicio)], ["Opciones", _ver_opciones.bind(_inicio)], ["Créditos", _creditos.bind(_inicio)]], 900)
+
+
+func _ayuda(volver: Callable) -> void:
+	ui.cartel("Cómo se juega", AYUDA, [["Volver", volver]], 1050)
+
+
+func _creditos(volver: Callable) -> void:
+	ui.cartel("Créditos", CREDITOS, [["Volver", volver]], 900)
+
+
+# --- Pausa y opciones ---
+
+func _pausar() -> void:
+	if fase == "menu" or fase == "fin" or (ui.hay_cartel() and not get_tree().paused):
+		return
+	get_tree().paused = true
+	ui.al_cerrar(func(): get_tree().paused = false)
+	ui.cartel("Pausa", "", [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
+		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", func(): get_tree().paused = false; _nueva()], ["Salir", get_tree().quit]], 420, true)
+
+
+func _ver_opciones(volver: Callable) -> void:
+	ui.cartel("Opciones", ui.cuerpo_opciones(opciones, _opcion), [["Volver", volver]])
+
+
+func _leer_opciones() -> void:
+	var c := ConfigFile.new()
+	if c.load(OPCIONES) == OK:
+		for k: String in opciones:
+			opciones[k] = c.get_value("juego", k, opciones[k])
+	for k: String in opciones:
+		_aplicar(k)
+
+
+func _opcion(k: String, v: Variant) -> void:
+	opciones[k] = v
+	_aplicar(k)
+	var c := ConfigFile.new()
+	for x: String in opciones:
+		c.set_value("juego", x, opciones[x])
+	c.save(OPCIONES)
+
+
+func _aplicar(k: String) -> void:
+	match k:
+		"musica": son.volumen("Musica", opciones.musica)
+		"efectos": son.volumen("Efectos", opciones.efectos)
+		"rapido": ui.b_rapido.set_pressed_no_signal(opciones.rapido)
+		"completa":
+			var m := Window.MODE_FULLSCREEN if opciones.completa else Window.MODE_WINDOWED
+			if get_window().mode != m and not OS.has_feature("editor") and not "--windowed" in OS.get_cmdline_args():
+				get_window().mode = m
 
 
 func _poner(x: Array, bando: int) -> void:
@@ -110,21 +192,21 @@ func _poner(x: Array, bando: int) -> void:
 	campo.add_child(r)
 	r.armar(f)
 	regs[f.id] = r
+	cuentas[f.id] = {tipo = f.tipo, bando = bando, inicial = f.inicial, hizo = 0, sufrio = 0, huyeron = 0}
 	var e := Interfaz.Etiqueta.new()
 	e.bando = bando
 	e.inicial = f.inicial
 	e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.etiquetas.add_child(e)
 	etqs[f.id] = e
-	_refrescar(f)
 
 
 func _ubicar(n: String) -> void:
 	nivel = n
 	fase = "ubicar"
 	ui.modo("ubicar")
-	ui.avisar("Ubicá tus fichas en las dos primeras filas")
-	ui.estado.text = "Clic en una ficha y clic en una casilla celeste"
+	ui.avisar("Ubicá tus unidades en las dos primeras filas")
+	ui.estado.text = "Clic en una unidad y en una casilla celeste"
 	_marcar()
 
 
@@ -147,7 +229,10 @@ func _turno_jugador() -> void:
 	elegida = null
 	deshacer.clear()
 	ui.modo("jugador")
-	ui.estado.text = "Enero de 1816 · Ronda %d · Juegan los patriotas" % _ronda()
+	salteando = false
+	_confirmar_fin = false
+	ui.ronda.text = "Ronda %d" % _ronda()
+	ui.estado.text = "Juegan los patriotas"
 	ui.avisar("Tu turno", 1.2)
 	for f in animadas:
 		ui.anotar("Tu general levanta el ánimo de %s." % _nombre(f))
@@ -166,12 +251,17 @@ func _marcar() -> void:
 	alcanza = {}
 	for id: int in etqs:
 		etqs[id].elegida = elegida != null and elegida.id == id
+		etqs[id].peligro = false
 		etqs[id].queue_redraw()
+	for t in ui.tarjetas.get_children():
+		t.elegida = elegida != null and t.name == "T%d" % elegida.id
+		t.queue_redraw()
 	var sobre := est.en(_apuntada)
-	ui.mostrar_ataque(null, null, {}, "")
+	ui.mostrar_ataque(null, null, {}, "", false)
 	ui.b_girar.disabled = elegida == null or elegida.ataco
 	ui.b_deshacer.disabled = deshacer.is_empty()
-	ui.mostrar_ficha(elegida if elegida else sobre, fase == "jugador")
+	var vista := elegida if elegida else sobre
+	ui.mostrar_ficha(vista, fase == "jugador", _bonos(vista, vista.pos, vista.movidos) if vista else [])
 	if ocupado or fase == "menu" or fase == "fin":
 		return
 	if fase == "ubicar":
@@ -185,21 +275,54 @@ func _marcar() -> void:
 		return
 	if elegida:
 		alcanza = est.alcanzables(elegida)
+		# El alcance se ve desde donde está o, si se apunta a una casilla verde, desde ahí
+		var desde := _apuntada if alcanza.has(_apuntada) else elegida.pos
+		var tiro := est.alcance_de_tiro(elegida, desde, alcanza[desde][0])
+		for c: Vector2i in tiro:
+			esc.marcar(c, "tiro")
 		for c: Vector2i in alcanza:
-			esc.marcar(c, "mover")
+			esc.marcar(c, "mover_tiro" if tiro.has(c) else "mover")
 		esc.marcar(elegida.pos, "elegida")
 		for e in est.fichas:
-			if e.bando == 1 and est.ataque_posible(elegida, e, elegida.pos, elegida.movidos) != "":
+			if e.bando == 1 and not est.mejor_ataque(elegida, e, alcanza).is_empty():
 				esc.marcar(e.pos, "atacar")
 		if sobre and sobre.bando == 1:
-			var m := est.ataque_posible(elegida, sobre, elegida.pos, elegida.movidos)
-			if m != "":
-				ui.mostrar_ataque(elegida, sobre, est.prevision(elegida, sobre, m == "choque"), m)
-			ui.mostrar_ficha(sobre, true)
+			var op := est.mejor_ataque(elegida, sobre, alcanza)
+			if not op.is_empty():
+				esc.marcar(op.desde, "elegida")
+				ui.mostrar_ataque(elegida, sobre, est.prevision(elegida, sobre, op.modo == "choque", op.desde), op.modo, op.desde != elegida.pos)
+			ui.mostrar_ficha(sobre, true, _bonos(sobre, sobre.pos, sobre.movidos))
+		elif desde != elegida.pos:
+			var quienes: Array[String] = []
+			for e in est.peligros(elegida, desde):
+				etqs[e.id].peligro = true
+				quienes.append(Interfaz.NOMBRES[e.tipo])
+			ui.mostrar_ficha(elegida, true, _bonos(elegida, desde, alcanza[desde][0]), ", ".join(quienes))
 	elif sobre and sobre.bando == 1:
 		# Hasta dónde puede pegar ese enemigo en su próximo turno
 		for c: Vector2i in _amenaza(sobre):
 			esc.marcar(c, "amenaza")
+
+
+## Bonificadores que tendría la unidad parada en c, para el panel.
+func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
+	var r := []
+	var antes := f.pos
+	f.pos = c
+	if f.moral != 1:
+		r.append(["moral", Reglas.B_MORAL[f.moral]])
+	if est.general_cerca(f):
+		r.append(["general cerca", Reglas.B_GENERAL])
+	f.pos = antes
+	match Reglas.terreno(c):
+		"L": r.append(["loma", Reglas.B_LOMA])
+		"B":
+			if f.tipo == "C":
+				r.append(["en bosque", Reglas.B_BOSQUE_CABALLERIA])
+			r.append(["contra disparos", Reglas.B_BOSQUE_TIRO])
+	if movidos == 0:
+		r.append(["mantiene posición", Reglas.B_FIRME])
+	return r
 
 
 func _amenaza(f: Reglas.Ficha) -> Dictionary:
@@ -248,14 +371,17 @@ func _clic(c: Vector2i) -> void:
 	if f and f.bando == 0:
 		_elegir(null if f == elegida else f)
 	elif elegida and f:
-		var m := est.ataque_posible(elegida, f, elegida.pos, elegida.movidos)
-		if m == "":
+		var op := est.mejor_ataque(elegida, f, alcanza)
+		if op.is_empty():
 			ui.avisar(_por_que_no(elegida, f), 1.6)
 			return
-		deshacer.clear()
-		ocupado = true
+		var a := elegida
 		var p := partida
-		await _atacar(elegida, f, m == "choque")
+		ocupado = true
+		if op.desde != a.pos and not await _mover(a, op.desde):
+			return
+		deshacer.clear()
+		await _atacar(a, f, op.modo == "choque")
 		if p != partida:
 			return
 		ocupado = false
@@ -265,16 +391,10 @@ func _clic(c: Vector2i) -> void:
 	elif elegida and alcanza.has(c):
 		var u := elegida
 		deshacer.append({ficha = u, pos = u.pos, mira = u.mira, movidos = u.movidos, frenada = u.frenada})
-		var camino := Reglas.camino(alcanza, c)
-		var desde := u.pos
-		est.mover(u, alcanza, c)
-		Rival.mirar_al_mas_cercano(est, u)
 		ocupado = true
-		esc.limpiar_marcas()
-		var p := partida
-		await regs[u.id].marchar(camino, desde)
-		if p != partida:
+		if not await _mover(u, c):
 			return
+		var p := partida
 		await regs[u.id].girar(u.mira)
 		if p != partida:
 			return
@@ -285,10 +405,45 @@ func _clic(c: Vector2i) -> void:
 		_elegir(null)
 
 
+## Mueve y espera. Devuelve false si mientras tanto se empezó otra partida.
+func _mover(u: Reglas.Ficha, c: Vector2i) -> bool:
+	var p := partida
+	var camino := Reglas.camino(alcanza, c)
+	var desde := u.pos
+	est.mover(u, alcanza, c)
+	Rival.mirar_al_mas_cercano(est, u)
+	esc.limpiar_marcas()
+	ui.mostrar_ataque(null, null, {}, "", false)
+	await regs[u.id].marchar(camino, desde)
+	return p == partida
+
+
+func _sin_usar() -> Array[Reglas.Ficha]:
+	var r: Array[Reglas.Ficha] = []
+	for f in est.fichas:
+		if f.bando == 0 and f.movidos == 0 and not f.ataco:
+			r.append(f)
+	return r
+
+
+func _siguiente() -> void:
+	var l := _sin_usar()
+	if fase == "jugador" and not ocupado and l:
+		_elegir(l[(l.find(elegida) + 1) % l.size()])
+
+
+func _tarjeta(id: int) -> void:
+	if ocupado or not fase in ["jugador", "ubicar"]:
+		return
+	for f in est.fichas:
+		if f.id == id:
+			_elegir(null if f == elegida else f)
+
+
 func _por_que_no(a: Reglas.Ficha, b: Reglas.Ficha) -> String:
 	var d := Reglas.distancia(a.pos, b.pos)
 	if a.ataco:
-		return "Esa ficha ya atacó"
+		return "Esa unidad ya atacó"
 	if a.movidos >= a.pasos or (a.tipo == "A" and a.movidos > 0):
 		return "Ya no le quedan acciones"
 	if a.tipo == "A" and d == 1:
@@ -331,8 +486,22 @@ func _pedir_retirada() -> void:
 
 
 func _terminar_turno() -> void:
-	if fase == "jugador" and not ocupado and not ui.hay_cartel():
-		_turno_rival()
+	if fase != "jugador" or ocupado or ui.hay_cartel():
+		return
+	var l := _sin_usar()
+	if opciones.avisar and l and not _confirmar_fin:
+		# La primera vez se marcan; la segunda termina el turno igual
+		_confirmar_fin = true
+		ui.b_fin.text = "¿Terminar igual?"
+		ui.avisar("Te queda una unidad sin usar" if l.size() == 1 else "Te quedan %d unidades sin usar" % l.size(), 2.2)
+		for f in l:
+			etqs[f.id].recordar = true
+			etqs[f.id].queue_redraw()
+			var t := ui.tarjetas.get_node("T%d" % f.id)
+			t.recordar = true
+			t.queue_redraw()
+		return
+	_turno_rival()
 
 
 # --- Turno del rival ---
@@ -353,7 +522,7 @@ func _turno_rival() -> void:
 		ui.anotar("El general realista levanta el ánimo de %s." % _nombre(f))
 	_refrescar_todas()
 	_marcar()
-	ui.estado.text = "Enero de 1816 · Ronda %d · Juegan los realistas" % _ronda()
+	ui.estado.text = "Juegan los realistas"
 	ui.avisar("Turno realista", 1.0)
 	await _espera(.6)
 	if p != partida:
@@ -409,8 +578,14 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	for f in est.fichas:
 		moral[f] = f.moral
 	esc.limpiar_marcas()
-	ui.mostrar_ataque(null, null, {}, "")
+	ui.mostrar_ataque(null, null, {}, "", false)
 	var r := est.atacar(a, b, choque, azar)
+	cuentas[a.id].hizo += r.caidos
+	cuentas[b.id].sufrio += r.caidos
+	cuentas[b.id].hizo += r.respuesta
+	cuentas[a.id].sufrio += r.respuesta
+	cuentas[a.id].huyeron += int(r.huye)
+	cuentas[b.id].huyeron += int(r.atacante_huye)
 	await ra.girar(a.mira)
 	if choque:
 		ra.pose("carga")
@@ -441,29 +616,42 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		linea = linea.replace(": caen", " de costado: caen")
 	if r.huye:
 		linea += " ¡Huye!" if b.tipo in ["I", "C", "G"] else " ¡Huyen!"
-	elif r.respuesta:
-		linea += " Responde y caen %d." % r.respuesta if b.tipo in ["I", "C", "G"] else " Responden y caen %d." % r.respuesta
+	if r.respuesta:
+		linea += " Al contestar, caen %d." % r.respuesta
 	ui.anotar(linea)
-	if r.huye:
-		_sacar(b)
-		if r.ocupa:
-			await ra.ir(hacia, .35)
-	elif choque:
-		await _espera(.35)
-		son.tocar("choque")
+	if r.respuesta:
+		await _espera(.3)
+		if choque:
+			son.tocar("choque")
+		else:
+			rb.pose("apunta")
+			await rb.girar(Reglas.rumbo(b.pos, a.pos))
+			son.tocar("fusiles")
+			var vuelta := (de - hacia).normalized()
+			for i in [-1, 0, 1]:
+				_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
+			await _espera(.2)
 		ra.quedan(a.hombres, campo)
 		_numero(ra.position, r.respuesta)
 		_refrescar(a)
-		if r.atacante_huye:
-			_sacar(a)
-			ui.anotar("%s se desbanda." % _mayus(_nombre(a)) if a.tipo in ["I", "C", "G"] else "%s se desbandan." % _mayus(_nombre(a)))
-		else:
-			await _espera(.2)
-			await ra.ir(de, .25)
+	if r.atacante_huye:
+		ui.anotar(("%s se desbanda." if a.tipo in ["I", "C", "G"] else "%s se desbandan.") % _mayus(_nombre(a)))
+		_sacar(a)
+	if r.huye:
+		_sacar(b)
+	else:
+		rb.pose("marcha")
+		if not choque and r.respuesta:
+			rb.girar(b.mira)
+	if r.ocupa:
+		await ra.ir(hacia, .35)
+	elif choque and not r.atacante_huye:
+		await _espera(.2)
+		await ra.ir(de, .25)
 	if not r.atacante_huye:
 		ra.pose("marcha")
 	if (r.huye and b.tipo == "G") or (r.atacante_huye and a.tipo == "G"):
-		var caido := b if r.huye else a
+		var caido := b if r.huye and b.tipo == "G" else a
 		ui.avisar("El general realista huye herido" if caido.bando == 1 else "Tu general huye herido", 2.2)
 	for f in est.fichas:
 		if moral.has(f) and f.moral != moral[f]:
@@ -487,6 +675,10 @@ func _sacar(f: Reglas.Ficha) -> void:
 	regs.erase(f.id)
 	etqs[f.id].queue_free()
 	etqs.erase(f.id)
+	if ui.tarjetas.has_node("T%d" % f.id):
+		var t := ui.tarjetas.get_node("T%d" % f.id)
+		ui.tarjetas.remove_child(t)
+		t.queue_free()
 
 
 func _humear(en: Vector3, cuantas: int, col: Color, tam: float) -> void:
@@ -552,16 +744,27 @@ func _final(como: String) -> void:
 	await _espera(1.1)
 	if p != partida:
 		return
-	var quedan := est.hombres_de(0)
-	var rivales := est.hombres_de(1)
-	ui.cartel(FINALES[como][0], "[center]%s\n\nRondas: [b]%d[/b] · Te quedan [b]%d[/b] de 164 hombres y [b]%d[/b] de 7 fichas\nA los realistas les quedan [b]%d[/b] hombres y [b]%d[/b] fichas[/center]" % [FINALES[como][1], _ronda(), quedan, est.cantidad(0), rivales, est.cantidad(1)],
-		[["Jugar de nuevo", _nueva], ["Salir", get_tree().quit]], 760)
+	var filas := []
+	var mejor := 0
+	for c: Dictionary in cuentas.values():
+		if c.bando == 0:
+			mejor = maxi(mejor, c.hizo + 5 * c.huyeron)
+	for id: int in cuentas:
+		var c: Dictionary = cuentas[id]
+		if c.bando == 0:
+			var vive := est.fichas.any(func(f): return f.id == id)
+			var puntos: int = c.hizo + 5 * c.huyeron
+			filas.append([c.tipo, 0, c.inicial - c.sufrio if vive else 0, c.inicial, c.hizo, c.sufrio, c.huyeron, puntos == mejor and mejor > 0])
+			if puntos == mejor:
+				mejor = -1
+	ui.cartel(FINALES[como][0], ui.cuerpo_resumen("[center]%s\n\n[b]%d[/b] rondas · Te quedan [b]%d[/b] de 164 hombres · A los realistas les quedan [b]%d[/b][/center]" % [FINALES[como][1], _ronda(), est.hombres_de(0), est.hombres_de(1)], filas),
+		[["Jugar de nuevo", _nueva], ["Salir", get_tree().quit]])
 
 
 # --- Pantalla, cámara y teclas ---
 
 func _espera(s: float) -> void:
-	await get_tree().create_timer(s).timeout
+	await get_tree().create_timer(s, false).timeout
 
 
 func _refrescar(f: Reglas.Ficha) -> void:
@@ -571,16 +774,32 @@ func _refrescar(f: Reglas.Ficha) -> void:
 	e.hombres = f.hombres
 	e.moral = f.moral
 	e.usada = fase == "jugador" and f.bando == 0 and (f.ataco or f.movidos >= f.pasos)
+	e.recordar = false
 	e.queue_redraw()
+	if f.bando == 0 and ui.tarjetas.has_node("T%d" % f.id):
+		var t := ui.tarjetas.get_node("T%d" % f.id)
+		t.hombres = f.hombres
+		t.usada = e.usada
+		t.recordar = false
+		t.queue_redraw()
 
 
 func _refrescar_todas() -> void:
 	for f in est.fichas:
 		_refrescar(f)
+	ui.mostrar_fuerzas(est)
+
+
+func _ritmo() -> float:
+	if fase != "rival":
+		return 1.0
+	if salteando:
+		return 40.0
+	return 3.0 if opciones.rapido or Input.is_key_pressed(KEY_SPACE) else 1.0
 
 
 func _process(delta: float) -> void:
-	Engine.time_scale = velocidad * (3.0 if fase == "rival" and Input.is_key_pressed(KEY_SPACE) else 1.0)
+	Engine.time_scale = velocidad * _ritmo()
 	if not ui.hay_cartel():
 		var v := Vector3.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
@@ -611,7 +830,7 @@ func _bajo_mouse() -> Vector2i:
 	if elegida and f and f.bando == 0:
 		var s := _buscar(false)
 		var e := est.en(s)
-		if alcanza.has(s) and e == null or e and e.bando == 1 and est.ataque_posible(elegida, e, elegida.pos, elegida.movidos) != "":
+		if alcanza.has(s) and e == null or e and e.bando == 1 and not est.mejor_ataque(elegida, e, alcanza).is_empty():
 			return s
 	return c
 
@@ -653,13 +872,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_G: _girar_elegida()
 			KEY_Z: _deshacer()
 			KEY_ENTER, KEY_KP_ENTER: _terminar_turno()
-			KEY_M: son.mudo = not son.mudo
-			KEY_F11:
-				var w := get_window()
-				w.mode = Window.MODE_WINDOWED if w.mode != Window.MODE_WINDOWED else Window.MODE_FULLSCREEN
-			KEY_ESCAPE:
-				if not ui.hay_cartel():
-					ui.cartel("Pausa", AYUDA, [["Seguir", func(): pass], ["Empezar de nuevo", _nueva], ["Salir", get_tree().quit]], 1000)
+			KEY_TAB: _siguiente()
+			KEY_F11: _opcion("completa", not opciones.completa)
+			KEY_ESCAPE: _pausar()
 	if ui.hay_cartel():
 		return
 	if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_MIDDLE:

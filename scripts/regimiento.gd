@@ -130,7 +130,11 @@ func pose(nombre: String) -> void:
 
 
 func girar(mira: int, tiempo := .18) -> void:
-	var a := rotation.y + wrapf(angulo(mira) - rotation.y, -PI, PI)
+	await _girar_a(angulo(mira), tiempo)
+
+
+func _girar_a(meta: float, tiempo: float) -> void:
+	var a := rotation.y + wrapf(meta - rotation.y, -PI, PI)
 	if absf(a - rotation.y) < .01:
 		return
 	var t := create_tween()
@@ -151,7 +155,7 @@ func ir(p: Vector3, tiempo: float) -> void:
 func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 	var a := desde
 	for c in camino:
-		await girar(Reglas.rumbo(a, c), .1)
+		await _girar_a(atan2(c.x - a.x, c.y - a.y), .1)
 		await ir(Escenario.centro(c), .24 if tipo == "C" else .32)
 		a = c
 

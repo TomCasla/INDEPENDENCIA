@@ -13,6 +13,7 @@ Por ahora tiene la batalla de prueba 7 contra 7, con figuras simples, para ver s
 
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
+- `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
 - `scripts/figuras.gd`: modelos provisorios, a reemplazar por los realistas.
 
 ## Probar y exportar
@@ -25,5 +26,9 @@ godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
 La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). La segunda juega una batalla entera con clics.
+
+## Créditos
+
+Música de Alexander Zhelanov y Stian Grenborgen (FreeCol, CC BY 4.0) y efectos armados con muestras de Freedoom (BSD de 3 cláusulas), con `herramientas/armar_sonidos.py`. El detalle está en `sonidos/CREDITOS.txt`; la atribución de la música tiene que seguir en el juego.
 
 Tipografías IM Fell English SC y Alegreya, con licencia SIL OFL (en `fuentes/`).

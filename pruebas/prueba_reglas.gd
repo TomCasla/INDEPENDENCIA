@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --headless --path . --script res://pruebas/prueba_reglas.gd -- [batallas por nivel]
+## godot --headless --path . --script res://pruebas/prueba_reglas.gd -- [batallas por nivel] [nivel]
 const Reglas := preload("res://scripts/reglas.gd")
 const Rival := preload("res://scripts/rival.gd")
 var fallas := 0
@@ -11,28 +11,38 @@ func ok(cond: bool, que: String) -> void:
 		print("FALLA: ", que)
 
 
-func choque(ta: String, tb: String, mira: int, modo_choque := true, donde := Vector2i(5, 1)) -> Array:
+## Bajas esperadas [defensor, atacante] de dos fichas completas en terreno abierto.
+func pelea(ta: String, tb: String, mira: int, modo_choque := true, donde := Vector2i(5, 1)) -> Array:
 	var e := Reglas.new()
 	var a := e.agregar(ta, 0, donde + Vector2i(0, 1 if modo_choque else 3))
 	var b := e.agregar(tb, 1, donde)
 	b.mira = mira
-	var k := Reglas.redondear(Reglas.bajas(a, b, a.pos, modo_choque, a.hombres), b.hombres)
-	var queda := b.hombres - k
-	if not modo_choque or Reglas.huiria(b, queda):
-		return [k, 0]
-	return [k, Reglas.redondear(Reglas.bajas(b, a, b.pos, true, queda, true), a.hombres)]
+	b.movidos = 1
+	var k := e.bajas(a, b, modo_choque)
+	return [Reglas.redondear(k.x, b.hombres), Reglas.redondear(k.y, a.hombres) if k.y > 0 else 0]
 
 
 func _init() -> void:
-	# Tabla de ejemplos del documento de reglas
-	ok(choque("F", "I", 2, false) == [6, 0], "fusileros a infantería")
-	ok(choque("F", "I", 2, false, Vector2i(2, 3)) == [3, 0], "fusileros a infantería en bosque")
-	ok(choque("A", "F", 2, false) == [8, 0], "cañones a fusileros")
-	ok(choque("I", "I", 2) == [13, 7], "infantería de frente")
-	ok(choque("I", "I", 1) == [20, 4], "infantería de costado")
-	ok(choque("I", "F", 2) == [18, 2], "infantería a fusileros")
-	ok(choque("C", "I", 2) == [14, 7], "caballería de frente")
-	ok(choque("C", "I", 0) == [28, 0], "caballería por la espalda")
+	# Quién pierde qué
+	for x in [["I", "I", 2, true], ["I", "I", 1, true], ["I", "I", 0, true], ["I", "F", 2, true], ["F", "I", 2, true],
+			["C", "I", 2, true], ["C", "I", 1, true], ["C", "I", 0, true], ["C", "F", 2, true], ["I", "C", 2, true], ["C", "A", 2, true],
+			["F", "F", 2, false], ["F", "F", 0, false], ["F", "I", 2, false], ["A", "F", 2, false], ["A", "I", 2, false]]:
+		print("  %s a %s %s %s: %s" % [x[0], x[1], "choque" if x[3] else "fuego", ["espalda", "costado", "frente"][x[2]], pelea(x[0], x[1], x[2], x[3])])
+	var parejo := pelea("I", "I", 2)
+	ok(parejo[0] > parejo[1] and parejo[1] >= parejo[0] * .8, "atacar primero da una ventaja leve")
+	ok(pelea("I", "I", 0)[1] == 0 and pelea("F", "F", 0, false)[1] == 0, "por la espalda no hay respuesta")
+	ok(pelea("I", "I", 1)[1] > 0, "de costado sí hay respuesta")
+	var ff := pelea("F", "F", 2, false)
+	ok(ff[1] > 0 and ff[1] * 2 < ff[0], "los fusileros contestan con mucho menos")
+	ok(pelea("F", "A", 2, false)[1] == 0 and pelea("F", "I", 2, false)[1] == 0, "cañones e infantería no contestan el fuego")
+	# El ejemplo del usuario: un defensor con bonificadores le gana al que ataca
+	var ej := Reglas.new()
+	var ea := ej.agregar("I", 0, Vector2i(5, 2))
+	var eb := ej.agregar("I", 1, Vector2i(5, 1))
+	eb.moral = 2
+	ej.agregar("G", 1, Vector2i(5, 0))
+	var ek := ej.bajas(ea, eb, true)
+	ok(Reglas.sumar(ej.puntos(ea, eb, true).defensa) == 9 and ek.y > ek.x, "gana el defensor con bonificadores")
 	for t in {"I": 7, "F": 5, "C": 4, "A": 2, "G": 5}.keys():
 		var lim: int = {"I": 7, "F": 5, "C": 4, "A": 2, "G": 5}[t]
 		var f := Reglas.new().agregar(t, 0, Vector2i.ZERO)
@@ -51,6 +61,12 @@ func _init() -> void:
 	var cab := e.agregar("C", 0, Vector2i(2, 5))
 	var alc := e.alcanzables(cab)
 	ok(alc[Vector2i(3, 5)][1] and not alc.has(Vector2i(1, 5)), "bosque frena, roca no se pisa")
+	ok(alc[Vector2i(4, 7)][0] == 2, "la diagonal cuesta un movimiento")
+	var cerco := Reglas.new()
+	var enc := cerco.agregar("I", 0, Vector2i(5, 9))
+	cerco.agregar("I", 1, Vector2i(5, 8)); cerco.agregar("I", 1, Vector2i(6, 9))
+	ok(not cerco.alcanzables(enc).has(Vector2i(6, 8)), "no se cuela entre dos fichas en diagonal")
+	ok(cerco.alcanzables(enc)[Vector2i(4, 8)][0] == 1, "diagonal libre")
 	ok(alc.has(Vector2i(2, 8)) and not alc.has(Vector2i(2, 9)), "caballería mueve tres")
 	var can := e.agregar("A", 0, Vector2i(5, 9))
 	var obj := e.agregar("I", 1, Vector2i(5, 5))
@@ -68,11 +84,19 @@ func _init() -> void:
 	rng.seed = 1
 	var r := e.atacar(at, g, true, rng)
 	ok(r.huye and at.pos == Vector2i(5, 1) and at.moral == 2 and i1.moral == 0, "huye el general")
+	# Mover y atacar de una
+	e = Reglas.new()
+	var ca := e.agregar("C", 0, Vector2i(5, 9))
+	var bl := e.agregar("F", 1, Vector2i(5, 6))
+	bl.mira = 0
+	var op := e.mejor_ataque(ca, bl, e.alcanzables(ca))
+	ok(op.get("desde") == Vector2i(5, 7) and op.modo == "choque", "elige pegar por la espalda")
+	ok(e.peligros(bl, bl.pos) == [ca] and e.peligros(bl, Vector2i(5, 1)).is_empty(), "peligro en una casilla")
 	print("Reglas: ", "todo bien" if fallas == 0 else "%d fallas" % fallas)
 
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
-		for nivel in ["facil", "normal", "dificil"]:
+		for nivel in ([args[1]] if args.size() > 1 else ["facil", "normal", "dificil"]):
 			medir(nivel, int(args[0]))
 	quit(1 if fallas else 0)
 

@@ -1,0 +1,75 @@
+extends SubViewportContainer
+## Retrato en vivo de una unidad: la misma figura del campo, de cerca.
+
+const Figuras := preload("res://scripts/figuras.gd")
+var _vista: SubViewport
+var _eje: Node3D
+var _figura: MeshInstance3D
+var _extra: MeshInstance3D
+var _cam: Camera3D
+var _t := 0.0
+
+
+func _init(lado := 118) -> void:
+	custom_minimum_size = Vector2(lado, lado)
+	stretch = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vista = SubViewport.new()
+	_vista.own_world_3d = true
+	_vista.msaa_3d = Viewport.MSAA_4X
+	_vista.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	add_child(_vista)
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("54603a")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("c9d4e0")
+	e.ambient_light_energy = .6
+	var w := WorldEnvironment.new()
+	w.environment = e
+	_vista.add_child(w)
+	var s := DirectionalLight3D.new()
+	s.rotation_degrees = Vector3(-35, -40, 0)
+	s.light_color = Color("ffe7c2")
+	s.light_energy = 1.4
+	_vista.add_child(s)
+	_eje = Node3D.new()
+	_vista.add_child(_eje)
+	_figura = MeshInstance3D.new()
+	_eje.add_child(_figura)
+	_extra = MeshInstance3D.new()
+	_eje.add_child(_extra)
+	_cam = Camera3D.new()
+	_cam.fov = 30
+	_vista.add_child(_cam)
+
+
+func mostrar(tipo: String, bando: int) -> void:
+	_extra.mesh = null
+	_figura.position = Vector3.ZERO
+	var mira := Vector3(0, .88, 0)
+	var lejos := 1.5
+	match tipo:
+		"C":
+			_figura.mesh = Figuras.montado(bando, 0)
+			mira.y = 1.0
+			lejos = 2.9
+		"A":
+			_figura.mesh = Figuras.soldado("I", bando, "nada")
+			_figura.position = Vector3(-.42, 0, -.1)
+			_extra.mesh = Figuras.canon()
+			_extra.scale = Vector3.ONE * 1.6
+			_extra.position = Vector3(.15, 0, 0)
+			mira.y = .6
+			lejos = 2.7
+		"G": _figura.mesh = Figuras.soldado("J", bando, "nada")
+		"F": _figura.mesh = Figuras.soldado("F", bando, "apunta")
+		_: _figura.mesh = Figuras.soldado(tipo, bando, "marcha")
+	_cam.position = mira + Vector3(0, .12, lejos)
+	_cam.look_at_from_position(_cam.position, mira)
+
+
+func _process(d: float) -> void:
+	if is_visible_in_tree():
+		_t += d
+		_eje.rotation.y = -.45 + sin(_t * .8) * .22

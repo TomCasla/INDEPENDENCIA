@@ -34,16 +34,21 @@ const MARCA := "
 shader_type spatial;
 render_mode unshaded, shadows_disabled, cull_disabled;
 uniform vec4 color : source_color;
+uniform vec4 fondo : source_color;
 void fragment() {
 	vec2 d = abs(UV - 0.5) * 2.0;
 	float b = max(d.x, d.y);
-	ALBEDO = color.rgb;
-	ALPHA = color.a * (b > 0.93 ? 0.0 : (b > 0.84 ? 1.0 : 0.3));
+	bool borde = b > 0.84;
+	ALBEDO = borde ? color.rgb : fondo.rgb;
+	ALPHA = b > 0.93 ? 0.0 : (borde ? color.a : fondo.a);
 }"
 const COLORES := {
 	"mover": Color(0.75, 1.0, 0.7, 0.75), "elegida": Color(1.0, 0.9, 0.45, 1.0), "atacar": Color(1.0, 0.2, 0.12, 0.95),
 	"amenaza": Color(1.0, 0.5, 0.2, 0.6), "ubicar": Color(0.55, 0.8, 1.0, 0.7),
+	"tiro": Color(1.0, 0.62, 0.15, 0.7), "mover_tiro": Color(0.75, 1.0, 0.7, 0.9),
 }
+## Las casillas adonde se puede mover y también disparar: borde verde y fondo naranja.
+const FONDOS := {"tiro": Color(1.0, 0.6, 0.12, 0.34), "mover_tiro": Color(1.0, 0.6, 0.12, 0.34)}
 
 static var _lomas: Array[Vector2] = []
 var _marcas := {}
@@ -221,6 +226,7 @@ func _casillas() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = sh
 		m.set_shader_parameter("color", COLORES[k])
+		m.set_shader_parameter("fondo", FONDOS.get(k, Color(COLORES[k], COLORES[k].a * 0.3)))
 		_materiales[k] = m
 	for y in Reglas.ALTO:
 		for x in Reglas.ANCHO:

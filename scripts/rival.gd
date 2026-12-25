@@ -59,6 +59,7 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 	var temor := -maxf(0.15, 1 - riesgo * 0.5) * 0.6 * vu * (1.4 if u.tipo == "G" else 1.0)
 	var alc := est.alcanzables(u)
 	var origen := u.pos
+	var movidos := u.movidos
 	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false}
 	var mejor_v := -INF
 	for c: Vector2i in alc:
@@ -66,14 +67,15 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 		var ter: String = Reglas.MAPA[c.y][c.x]
 		# Las bajas sobre u dependen de dónde está parada, así que se la prueba en c
 		u.pos = c
+		u.movidos = pasos
 		var cerca := 99
 		var peligro := 0.0
 		for e in enemigos:
 			var d := Reglas.distancia(c, e.pos)
 			cerca = mini(cerca, d)
 			if e.tiro > 0 and d <= e.alcance + (0 if e.tipo == "A" else 1):
-				peligro += Reglas.bajas(e, u, e.pos, false, e.hombres)
-			elif e.choque > 1 and d <= e.pasos:
+				peligro += est.bajas(e, u, false).x
+			elif e.choque > 1 and Reglas.pasos_para_chocar(c, e.pos) <= e.pasos:
 				peligro += e.hombres * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
 		var base: float = temor * peligro + q.randf() * plan.ruido
 		if not (u.tipo == "A" and cerca <= 6):
@@ -94,19 +96,20 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 			if modo == "":
 				continue
 			var choque := modo == "choque"
-			var k := minf(e.hombres, Reglas.bajas(u, e, c, choque, u.hombres))
+			var b := est.bajas(u, e, choque)
+			var k := minf(e.hombres, b.x)
 			var v: float = k * VALOR[e.tipo]
 			if Reglas.huiria(e, int(e.hombres - k)):
 				v += 6 * VALOR[e.tipo]
-			elif choque:
-				var r := Reglas.bajas(e, u, e.pos, true, int(e.hombres - k), true)
-				v -= r * vu * 0.8 * (1 - minf(0.5, riesgo * 0.4))
-				if u.hombres - r < Reglas.HUYE * u.inicial:
-					v -= 6 * vu
+			var r := minf(u.hombres, b.y)
+			v -= r * vu * 0.8 * (1 - minf(0.5, riesgo * 0.4))
+			if Reglas.huiria(u, int(u.hombres - r)):
+				v -= 6 * vu
 			if base + v > mejor_v:
 				mejor_v = base + v
 				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque
 	u.pos = origen
+	u.movidos = movidos
 	return mejor
 
 

@@ -3,22 +3,30 @@ extends RefCounted
 ## Los valores para ajustar jugando están todos acá arriba.
 
 const TIPOS := {
-	"I": {nombre = "Infantería", hombres = 30, tiro = 0, choque = 5, defensa = 4, alcance = 0, pasos = 2},
+	"I": {nombre = "Infantería", hombres = 30, tiro = 0, choque = 5, defensa = 5, alcance = 0, pasos = 2},
 	"F": {nombre = "Fusileros", hombres = 24, tiro = 4, choque = 3, defensa = 3, alcance = 4, pasos = 2},
 	"C": {nombre = "Caballería", hombres = 20, tiro = 0, choque = 8, defensa = 4, alcance = 0, pasos = 3},
 	"A": {nombre = "Cañones", hombres = 12, tiro = 8, choque = 1, defensa = 2, alcance = 6, pasos = 1},
-	"G": {nombre = "General", hombres = 24, tiro = 0, choque = 6, defensa = 5, alcance = 0, pasos = 2},
+	"G": {nombre = "General", hombres = 24, tiro = 0, choque = 6, defensa = 6, alcance = 0, pasos = 2},
 }
-const FACTOR_TIRO := 0.25
-const FACTOR_CHOQUE := 0.35
-const COSTADO := 1.5
-const ESPALDA := 2.0
-const LOMA := 1.25
-const BOSQUE_TIRO := 0.5
-const BOSQUE_CABALLERIA := 1.0 / 3.0
+## Bajas = hombres × (puntos de ataque / puntos de defensa) × factor.
+const FACTOR_TIRO := 0.27
+const FACTOR_CHOQUE := 0.4
+## El atacado contesta a la vez, un poco más flojo en el choque y mucho más en el fuego.
+const RESPUESTA_CHOQUE := 0.85
+const RESPUESTA_TIRO := 0.35
+## Bonificadores, en puntos. Se suman al ataque o a la defensa de cada ficha.
+const B_MORAL := [-1, 0, 2]
+const B_GENERAL := 1
+const B_LOMA := 1
+const B_FIRME := 1
+const B_COSTADO := 2
+const B_ESPALDA := 5
+const B_BOSQUE_TIRO := 3
+const B_BOSQUE_CHOQUE := 1
+const B_BOSQUE_CABALLERIA := -5
 const HUYE := 0.25
 const AZAR := 0.1
-const MORAL := [0.75, 1.0, 1.25]
 const RADIO_GENERAL := 2
 
 const ANCHO := 12
@@ -39,6 +47,11 @@ const MAPA := [
 ]
 ## Norte, este, sur, oeste.
 const DIR := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+## Para mover valen también las diagonales, y cada una cuesta un movimiento.
+const PASOS := [
+	Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0),
+	Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1),
+]
 
 
 class Ficha:
@@ -83,6 +96,13 @@ static func adentro(c: Vector2i) -> bool:
 
 static func distancia(a: Vector2i, b: Vector2i) -> int:
 	return absi(a.x - b.x) + absi(a.y - b.y)
+
+
+## Movimientos que hacen falta para chocar con alguien, contando el del choque, sin estorbos.
+static func pasos_para_chocar(a: Vector2i, b: Vector2i) -> int:
+	var x := absi(a.x - b.x)
+	var y := absi(a.y - b.y)
+	return maxi(x, y) + int(x == y)
 
 
 static func rumbo(desde: Vector2i, hacia: Vector2i) -> int:
@@ -189,16 +209,23 @@ func alcanzables(f: Ficha) -> Dictionary:
 		var e: Array = r[c]
 		if e[0] >= f.pasos or e[1]:
 			continue
-		for d: Vector2i in DIR:
+		for d: Vector2i in PASOS:
 			var q := c + d
 			if not adentro(q) or r.has(q) or ocupadas.has(q):
 				continue
 			var t: String = MAPA[q.y][q.x]
 			if t == "R":
 				continue
+			# En diagonal no se pasa si las dos casillas de los costados están tapadas
+			if d.x != 0 and d.y != 0 and _tapada(Vector2i(q.x, c.y), ocupadas) and _tapada(Vector2i(c.x, q.y), ocupadas):
+				continue
 			r[q] = [e[0] + 1, t == "B", c]
 			cola.append(q)
 	return r
+
+
+static func _tapada(c: Vector2i, ocupadas: Dictionary) -> bool:
+	return ocupadas.has(c) or MAPA[c.y][c.x] == "R"
 
 
 static func camino(r: Dictionary, hasta: Vector2i) -> Array[Vector2i]:
@@ -254,6 +281,23 @@ func ataque_posible(a: Ficha, b: Ficha, desde: Vector2i, movidos: int) -> String
 	return "tiro" if ve(desde, b.pos) else ""
 
 
+## Casillas a las que llegan los disparos de una ficha parada en "desde". Vacío si no puede tirar.
+func alcance_de_tiro(a: Ficha, desde: Vector2i, movidos: int) -> Dictionary:
+	var r := {}
+	if a.tiro == 0 or a.ataco or movidos >= a.pasos or (a.tipo == "A" and movidos > 0):
+		return r
+	for e in fichas:
+		if e.bando != a.bando and distancia(desde, e.pos) == 1:
+			return r
+	for y in ALTO:
+		for x in ANCHO:
+			var q := Vector2i(x, y)
+			var d := distancia(desde, q)
+			if d > 1 and d <= a.alcance and MAPA[y][x] != "R" and ve(desde, q):
+				r[q] = true
+	return r
+
+
 ## Desde dónde golpea alguien parado en "desde": frente, costado o espalda.
 static func lado(b: Ficha, desde: Vector2i) -> String:
 	if b.pos + DIR[b.mira] == desde:
@@ -263,24 +307,91 @@ static func lado(b: Ficha, desde: Vector2i) -> String:
 	return "costado"
 
 
-## Bajas sin azar ni redondeo. La respuesta del defensor no suma costado ni espalda.
-static func bajas(a: Ficha, b: Ficha, desde: Vector2i, choque: bool, hombres: int, respuesta := false) -> float:
-	var k: float = hombres * (a.choque * FACTOR_CHOQUE if choque else a.tiro * FACTOR_TIRO) / b.defensa * MORAL[a.moral]
-	var ta: String = MAPA[desde.y][desde.x]
+## Lo mismo para los disparos, que pueden venir de lejos.
+static func por_la_espalda(b: Ficha, desde: Vector2i, choque: bool) -> bool:
+	if choque:
+		return b.pos - DIR[b.mira] == desde
+	var d := desde - b.pos
+	var m: Vector2i = DIR[b.mira]
+	var atras := -(d.x * m.x + d.y * m.y)
+	return atras > absi(d.x * m.y) + absi(d.y * m.x)
+
+
+func general_cerca(f: Ficha) -> bool:
+	var g := general(f.bando)
+	return g != null and g != f and distancia(f.pos, g.pos) <= RADIO_GENERAL
+
+
+## Puntos de cada lado cuando a ataca a b, como listas de [motivo, puntos]. El primero es el valor propio.
+func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
+	var ta: String = MAPA[a.pos.y][a.pos.x]
 	var tb: String = MAPA[b.pos.y][b.pos.x]
+	var at := [["Choque" if choque else "Tiro", a.choque if choque else a.tiro]]
+	var de := [["Defensa", b.defensa]]
+	if a.moral != 1:
+		at.append(["Moral alta" if a.moral == 2 else "Moral baja", B_MORAL[a.moral]])
+	if b.moral != 1:
+		de.append(["Moral alta" if b.moral == 2 else "Moral baja", B_MORAL[b.moral]])
+	if general_cerca(a):
+		at.append(["General cerca", B_GENERAL])
+	if general_cerca(b):
+		de.append(["General cerca", B_GENERAL])
 	if ta == "L" and tb != "L":
-		k *= LOMA
+		at.append(["Loma", B_LOMA])
+	if tb == "L" and ta != "L":
+		de.append(["Loma", B_LOMA])
+	if b.movidos == 0:
+		de.append(["Mantiene posición", B_FIRME])
 	if choque:
 		if a.tipo == "C" and (ta == "B" or tb == "B"):
-			k *= BOSQUE_CABALLERIA
-		if not respuesta:
-			if b.pos - DIR[b.mira] == desde:
-				k *= ESPALDA
-			elif b.pos + DIR[b.mira] != desde:
-				k *= COSTADO
+			at.append(["Caballería en bosque", B_BOSQUE_CABALLERIA])
+		elif tb == "B":
+			de.append(["Bosque", B_BOSQUE_CHOQUE])
+		var l := lado(b, a.pos)
+		if l == "espalda":
+			at.append(["Por la espalda", B_ESPALDA])
+		elif l == "costado":
+			at.append(["De costado", B_COSTADO])
 	elif tb == "B":
-		k *= BOSQUE_TIRO
-	return k
+		de.append(["Bosque", B_BOSQUE_TIRO])
+	return {ataque = at, defensa = de}
+
+
+static func sumar(l: Array) -> int:
+	var n := 0
+	for x: Array in l:
+		n += x[1]
+	return maxi(1, n)
+
+
+## Si b puede contestar: nunca por la espalda; al fuego solo contestan los fusileros
+## que ven al atacante, lo tienen a su alcance y no tienen a otro enemigo pegado.
+func contesta(a: Ficha, b: Ficha, choque: bool) -> bool:
+	if por_la_espalda(b, a.pos, choque):
+		return false
+	if choque:
+		return true
+	if b.tipo != "F" or distancia(a.pos, b.pos) > b.alcance:
+		return false
+	for e in fichas:
+		if e.bando != b.bando and distancia(b.pos, e.pos) == 1:
+			return false
+	return true
+
+
+## Bajas de los dos lados sin azar ni redondeo: x las de b, y las de a.
+func bajas(a: Ficha, b: Ficha, choque: bool) -> Vector2:
+	var p := puntos(a, b, choque)
+	var at := float(sumar(p.ataque))
+	var de := float(sumar(p.defensa))
+	var r := Vector2(a.hombres * at / de * (FACTOR_CHOQUE if choque else FACTOR_TIRO), 0)
+	if contesta(a, b, choque):
+		if choque:
+			r.y = b.hombres * de / at * FACTOR_CHOQUE * RESPUESTA_CHOQUE
+		else:
+			var q := puntos(b, a, false)
+			r.y = b.hombres * float(sumar(q.ataque)) / sumar(q.defensa) * FACTOR_TIRO * RESPUESTA_TIRO
+	return r
 
 
 static func redondear(k: float, tope: int) -> int:
@@ -291,25 +402,74 @@ static func huiria(f: Ficha, hombres: int) -> bool:
 	return hombres < HUYE * f.inicial
 
 
-## Lo que se muestra antes de confirmar un ataque.
-func prevision(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
-	var k := bajas(a, b, a.pos, choque, a.hombres)
-	var lo := redondear(k * (1 - AZAR), b.hombres)
-	var hi := redondear(k * (1 + AZAR), b.hombres)
+## Lo que se muestra antes de confirmar un ataque. Se puede probar desde otra casilla.
+func prevision(a: Ficha, b: Ficha, choque: bool, desde: Vector2i) -> Dictionary:
+	var antes := a.pos
+	a.pos = desde
+	var k := bajas(a, b, choque)
 	var r := {
-		min = lo, max = hi, huye = huiria(b, b.hombres - lo), puede_huir = huiria(b, b.hombres - hi),
-		resp_min = 0, resp_max = 0, lado = lado(b, a.pos) if choque else "",
+		min = redondear(k.x * (1 - AZAR), b.hombres), max = redondear(k.x * (1 + AZAR), b.hombres),
+		resp_min = 0, resp_max = 0, contesta = k.y > 0, puntos = puntos(a, b, choque),
+		espalda = por_la_espalda(b, desde, choque),
 	}
-	if choque and not r.huye:
-		r.resp_max = redondear(bajas(b, a, b.pos, true, b.hombres - lo, true) * (1 + AZAR), a.hombres)
-		if not r.puede_huir:
-			r.resp_min = redondear(bajas(b, a, b.pos, true, b.hombres - hi, true) * (1 - AZAR), a.hombres)
+	if r.contesta:
+		r.resp_min = redondear(k.y * (1 - AZAR), a.hombres)
+		r.resp_max = redondear(k.y * (1 + AZAR), a.hombres)
+	r.huye = huiria(b, b.hombres - r.min)
+	r.puede_huir = huiria(b, b.hombres - r.max)
+	r.propia_huye = huiria(a, a.hombres - r.resp_min)
+	r.propia_puede_huir = huiria(a, a.hombres - r.resp_max)
+	a.pos = antes
 	return r
 
 
-## Saca hombres y ajusta la moral. Devuelve [caídos, huyó].
-func _golpe(a: Ficha, b: Ficha, k: float, rng: RandomNumberGenerator) -> Array:
-	var n := redondear(k * rng.randf_range(1 - AZAR, 1 + AZAR), b.hombres)
+## Desde dónde conviene atacar a b en este turno: {desde, modo}, o vacío si no llega.
+## Si ya puede desde donde está, ataca desde ahí. Los fusileros prefieren tirar a chocar.
+func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
+	var modo := ataque_posible(a, b, a.pos, a.movidos)
+	if modo != "":
+		return {desde = a.pos, modo = modo}
+	var antes := a.pos
+	var mejor := {}
+	var mejor_v := -INF
+	for c: Vector2i in alc:
+		modo = ataque_posible(a, b, c, alc[c][0])
+		if modo == "":
+			continue
+		a.pos = c
+		var k := bajas(a, b, modo == "choque")
+		var v: float = minf(k.x, b.hombres) - 0.3 * minf(k.y, a.hombres) - 0.01 * alc[c][0]
+		if modo == "tiro":
+			v += 1000
+		if v > mejor_v:
+			mejor_v = v
+			mejor = {desde = c, modo = modo}
+	a.pos = antes
+	return mejor
+
+
+## Enemigos que podrían atacar a f en su próximo turno si queda en c.
+func peligros(f: Ficha, c: Vector2i) -> Array[Ficha]:
+	var r: Array[Ficha] = []
+	var antes := f.pos
+	f.pos = c
+	for e in fichas:
+		if e.bando == f.bando:
+			continue
+		var g := [e.movidos, e.frenada, e.ataco]
+		e.movidos = 0; e.frenada = false; e.ataco = false
+		var alc := alcanzables(e)
+		for q: Vector2i in alc:
+			if ataque_posible(e, f, q, alc[q][0]) != "":
+				r.append(e)
+				break
+		e.movidos = g[0]; e.frenada = g[1]; e.ataco = g[2]
+	f.pos = antes
+	return r
+
+
+## Saca hombres y ajusta la moral. Devuelve si huyó.
+func _golpe(a: Ficha, b: Ficha, n: int) -> bool:
 	var antes := b.hombres
 	b.hombres -= n
 	if huiria(b, b.hombres):
@@ -319,28 +479,30 @@ func _golpe(a: Ficha, b: Ficha, k: float, rng: RandomNumberGenerator) -> Array:
 			for f in fichas:
 				if f.bando == b.bando:
 					f.moral = maxi(0, f.moral - 1)
-		return [n, true]
+		return true
 	if antes * 2 > b.inicial and b.hombres * 2 <= b.inicial:
 		b.moral = maxi(0, b.moral - 1)
-	return [n, false]
+	return false
 
 
 func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dictionary:
 	var donde := b.pos
-	var desde_lado := lado(b, a.pos) if choque else ""
+	var espalda := por_la_espalda(b, a.pos, choque)
+	var k := bajas(a, b, choque)
+	var r := {
+		caidos = redondear(k.x * rng.randf_range(1 - AZAR, 1 + AZAR), b.hombres), respuesta = 0,
+		lado = lado(b, a.pos) if choque else ("espalda" if espalda else ""), ocupa = false,
+	}
+	if k.y > 0:
+		r.respuesta = redondear(k.y * rng.randf_range(1 - AZAR, 1 + AZAR), a.hombres)
 	a.mira = rumbo(a.pos, donde)
 	a.ataco = true
-	var g := _golpe(a, b, bajas(a, b, a.pos, choque, a.hombres), rng)
-	var r := {caidos = g[0], huye = g[1], respuesta = 0, atacante_huye = false, lado = desde_lado, ocupa = false}
-	if not choque:
-		return r
-	if r.huye:
-		a.pos = donde
-		r.ocupa = true
-		return r
-	if desde_lado == "espalda":
+	r.huye = _golpe(a, b, r.caidos)
+	r.atacante_huye = r.respuesta > 0 and _golpe(b, a, r.respuesta)
+	if choque and espalda and not r.huye:
 		b.moral = maxi(0, b.moral - 1)
-	var h := _golpe(b, a, bajas(b, a, donde, true, b.hombres, true), rng)
-	r.respuesta = h[0]
-	r.atacante_huye = h[1]
+	if choque and r.huye and not r.atacante_huye:
+		a.pos = donde
+		a.movidos = a.pasos
+		r.ocupa = true
 	return r

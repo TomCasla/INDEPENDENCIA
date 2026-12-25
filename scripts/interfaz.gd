@@ -1,23 +1,41 @@
 extends CanvasLayer
-## Carteles, botones y etiquetas. Avisa con señales; no toca las reglas.
+## Paneles, botones, carteles y etiquetas. Avisa con señales; no toca las reglas.
 
-signal nivel_elegido(nivel: String)
 signal batalla
 signal fin_turno
 signal girar
 signal deshacer
 signal retirada
-signal otra
+signal pausa
+signal rapido
+signal saltear
+signal tarjeta(id: int)
+signal sonar(cual: String)
 
 const Reglas := preload("res://scripts/reglas.gd")
+const Retrato := preload("res://scripts/retrato.gd")
 const TITULOS := preload("res://fuentes/titulos.woff2")
 const TEXTO := preload("res://fuentes/texto.woff2")
 const NEGRITA := preload("res://fuentes/texto-negrita.woff2")
 const DORADO := Color("f7e3b0")
 const CLARO := Color("e8d9b8")
-const MORAL := ["Moral baja", "Moral normal", "Moral alta"]
+const APAGADO := Color("b9a37c")
+const VERDE := Color("9be86a")
+const NARANJA := Color("ffb52e")
+const COLORADO := Color("ff8a6d")
 const AZUL := Color("1f4e96")
 const ROJO := Color("a32520")
+const MORAL := ["Moral baja", "Moral normal", "Moral alta"]
+const ICONOS := {
+	"hombres": preload("res://iconos/hombres.svg"), "tiro": preload("res://iconos/tiro.svg"), "choque": preload("res://iconos/choque.svg"),
+	"defensa": preload("res://iconos/defensa.svg"), "alcance": preload("res://iconos/alcance.svg"), "pasos": preload("res://iconos/pasos.svg"),
+	"girar": preload("res://iconos/girar.svg"), "deshacer": preload("res://iconos/deshacer.svg"), "retirada": preload("res://iconos/retirada.svg"),
+	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
+	"rapido": preload("res://iconos/rapido.svg"), "saltear": preload("res://iconos/saltear.svg"),
+	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
+	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
+}
+const NOMBRES := {"I": "la infantería", "F": "los fusileros", "C": "la caballería", "A": "los cañones", "G": "el general"}
 
 
 class Etiqueta extends Control:
@@ -28,13 +46,15 @@ class Etiqueta extends Control:
 	var bando := 0
 	var usada := false
 	var elegida := false
+	var peligro := false
+	var recordar := false
 
 	func _draw() -> void:
 		var fondo := AZUL if bando == 0 else ROJO
 		if usada:
 			fondo = fondo.lerp(Color("55524e"), .75)
 		var r := Rect2(-19, -26, 38, 24)
-		draw_rect(r.grow(1.5), Color("ffe680") if elegida else Color("e7cd8c", .9))
+		draw_rect(r.grow(1.5), Color("ffe680") if elegida or recordar else Color("e7cd8c", .9))
 		draw_rect(r, fondo)
 		draw_string(NEGRITA, Vector2(-19, -7), str(hombres), HORIZONTAL_ALIGNMENT_CENTER, 38, 20, Color.WHITE)
 		draw_rect(Rect2(-22, 1, 44, 6), Color("1a1412"))
@@ -45,49 +65,91 @@ class Etiqueta extends Control:
 			var c := Vector2(30, -14)
 			var p := PackedVector2Array([c + Vector2(-7, -5 * s), c + Vector2(7, -5 * s), c + Vector2(0, 7 * s)])
 			draw_colored_polygon(p, Color("9be86a") if moral == 2 else Color("ff6a4d"))
+		if peligro:
+			draw_circle(Vector2(-30, -14), 11, Color("1a1412"))
+			draw_circle(Vector2(-30, -14), 9.5, Color("ffb52e"))
+			draw_string(NEGRITA, Vector2(-40, -7), "!", HORIZONTAL_ALIGNMENT_CENTER, 20, 20, Color("1a1412"))
+
+
+class Barra extends Control:
+	## Barra de hombres. "caen" y "quizas" muestran las bajas esperadas.
+	var valor := 1.0
+	var caen := 0.0
+	var quizas := 0.0
+	var tono := Color("8fd05e")
+
+	func _init(alto := 14) -> void:
+		custom_minimum_size = Vector2(60, alto)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("120d0a"))
+		var a := size - Vector2(4, 4)
+		draw_rect(Rect2(2, 2, a.x * valor, a.y), Color("d8402c"))
+		draw_rect(Rect2(2, 2, a.x * maxf(0, valor - caen), a.y), Color("f0a03c"))
+		draw_rect(Rect2(2, 2, a.x * maxf(0, valor - quizas), a.y), tono)
+		draw_rect(Rect2(2, 2, a.x * valor, a.y * .35), Color(1, 1, 1, .16))
+		draw_rect(Rect2(Vector2.ZERO, size), Color("b98f45"), false, 1.5)
+
+
+class Tarjeta extends Control:
+	## Acceso rápido a una unidad propia.
+	var tipo := "I"
+	var hombres := 0
+	var inicial := 1
+	var usada := false
+	var elegida := false
+	var recordar := false
+	var encima := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(112, 50)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color("4a3222") if encima else Color("2a1d15", .93))
+		draw_rect(Rect2(0, 0, 5, size.y), Color("55524e") if usada else Color("3f7fd6"))
+		var c := Color(1, 1, 1, .4 if usada else 1.0)
+		draw_texture_rect(ICONOS[tipo], Rect2(13, 8, 32, 32), false, c)
+		draw_string(NEGRITA, Vector2(54, 27), str(hombres), HORIZONTAL_ALIGNMENT_LEFT, 50, 21, Color(CLARO, c.a))
+		var f := float(hombres) / inicial
+		draw_rect(Rect2(54, 34, 46, 6), Color("120d0a"))
+		draw_rect(Rect2(55, 35, 44 * f, 4), Color("8fd05e") if f > .5 else (Color("f0b23c") if f > .3 else Color("ea4a35")))
+		draw_rect(r, Color("ffe680") if elegida or recordar else Color("b98f45"), false, 3.0 if elegida or recordar else 1.5)
 
 
 var raiz: Control
 var tema: Theme
 var etiquetas: Control
-var titulo_estado: Label
 var estado: Label
+var ronda: Label
+var fuerzas: Array[Barra] = []
+var fuerzas_num: Array[Label] = []
 var panel_ficha: PanelContainer
-var texto_ficha: RichTextLabel
 var panel_ataque: PanelContainer
-var texto_ataque: RichTextLabel
 var aviso: Label
 var registro: Label
 var barra: HBoxContainer
+var tarjetas: VBoxContainer
 var b_fin: Button
 var b_girar: Button
 var b_deshacer: Button
 var b_retirada: Button
 var b_batalla: Button
+var b_rapido: Button
+var b_saltear: Button
+var b_pausa: Button
 var _cartel: Control
+var _al_cerrar := Callable()
 var _lineas: Array[String] = []
+var _f := {}
+var _a := {}
 
 
 func _ready() -> void:
-	tema = Theme.new()
-	tema.default_font = TEXTO
-	tema.default_font_size = 21
-	tema.set_stylebox("panel", "PanelContainer", _caja(Color("2a1d15", .93), 18, 12))
-	tema.set_color("font_color", "Label", CLARO)
-	tema.set_color("default_color", "RichTextLabel", CLARO)
-	tema.set_font("normal_font", "RichTextLabel", TEXTO)
-	tema.set_font("bold_font", "RichTextLabel", NEGRITA)
-	tema.set_font_size("normal_font_size", "RichTextLabel", 21)
-	tema.set_font_size("bold_font_size", "RichTextLabel", 21)
-	tema.set_font("font", "Button", TITULOS)
-	tema.set_font_size("font_size", "Button", 25)
-	tema.set_color("font_color", "Button", DORADO)
-	tema.set_color("font_hover_color", "Button", Color.WHITE)
-	tema.set_color("font_disabled_color", "Button", Color("8a7a60"))
-	tema.set_stylebox("normal", "Button", _caja(Color("2a1d15", .95), 20, 8))
-	tema.set_stylebox("hover", "Button", _caja(Color("4a3222", .97), 20, 8))
-	tema.set_stylebox("pressed", "Button", _caja(Color("5d3f2a"), 20, 8))
-	tema.set_stylebox("disabled", "Button", _caja(Color("241a14", .8), 20, 8, Color("6b5636")))
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_armar_tema()
 	raiz = Control.new()
 	raiz.theme = tema
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,81 +158,257 @@ func _ready() -> void:
 	etiquetas = Control.new()
 	etiquetas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.add_child(etiquetas)
-
-	var izq := VBoxContainer.new()
-	izq.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	izq.position = Vector2(24, 20)
-	raiz.add_child(izq)
-	var p := PanelContainer.new()
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	izq.add_child(p)
-	var v := VBoxContainer.new()
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(v)
-	titulo_estado = _titulo("La batalla del valle", 31)
-	v.add_child(titulo_estado)
-	estado = Label.new()
-	v.add_child(estado)
-	registro = Label.new()
-	registro.add_theme_font_size_override("font_size", 19)
-	registro.add_theme_color_override("font_color", Color.WHITE)
-	registro.add_theme_color_override("font_outline_color", Color("1a1412"))
-	registro.add_theme_constant_override("outline_size", 6)
-	izq.add_child(registro)
-
-	panel_ficha = PanelContainer.new()
-	panel_ficha.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texto_ficha = _rico(380)
-	panel_ficha.add_child(texto_ficha)
-	_esquina(panel_ficha, Control.PRESET_BOTTOM_LEFT)
-	panel_ataque = PanelContainer.new()
-	panel_ataque.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texto_ataque = _rico(330)
-	panel_ataque.add_child(texto_ataque)
-	_esquina(panel_ataque, Control.PRESET_TOP_RIGHT)
+	_armar_estado()
+	_armar_ficha()
+	_armar_ataque()
 
 	aviso = _titulo("", 34)
 	aviso.add_theme_color_override("font_outline_color", Color("1a1412"))
 	aviso.add_theme_constant_override("outline_size", 10)
 	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.add_child(aviso)
 	aviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	aviso.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	aviso.offset_top = 26
 
+	tarjetas = VBoxContainer.new()
+	tarjetas.add_theme_constant_override("separation", 5)
+	tarjetas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(tarjetas)
+	tarjetas.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	tarjetas.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tarjetas.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tarjetas.offset_right = -24
+	tarjetas.offset_bottom = -100
+
 	barra = HBoxContainer.new()
 	barra.alignment = BoxContainer.ALIGNMENT_END
 	barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	barra.add_theme_constant_override("separation", 10)
-	b_retirada = _boton("Retirada", retirada)
-	b_deshacer = _boton("Deshacer", deshacer)
-	b_girar = _boton("Girar", girar)
-	b_fin = _boton("Fin del turno", fin_turno)
-	b_batalla = _boton("Empezar la batalla", batalla)
-	for b: Button in [b_retirada, b_deshacer, b_girar, b_fin, b_batalla]:
+	b_retirada = _boton("Retirada", retirada, "retirada", "Abandonar el campo y salvar a los que quedan")
+	b_deshacer = _boton("Deshacer", deshacer, "deshacer", "Volver atrás el último movimiento (Z)")
+	b_girar = _boton("Girar", girar, "girar", "Girar la unidad elegida (G, o clic derecho en una casilla)")
+	b_fin = _boton("Fin del turno", fin_turno, "fin", "Terminar el turno (Enter)")
+	b_batalla = _boton("Empezar la batalla", batalla, "batalla", "")
+	b_rapido = _boton("Rápido", rapido, "rapido", "Cámara rápida en el turno realista (Espacio la acelera un momento)")
+	b_rapido.toggle_mode = true
+	b_saltear = _boton("Saltear", saltear, "saltear", "Ir directo al final del turno realista")
+	for b: Button in [b_retirada, b_deshacer, b_girar, b_fin, b_batalla, b_rapido, b_saltear]:
 		barra.add_child(b)
 	_esquina(barra, Control.PRESET_BOTTOM_RIGHT)
 	modo("nada")
 
+
+func _armar_tema() -> void:
+	tema = Theme.new()
+	tema.default_font = TEXTO
+	tema.default_font_size = 21
+	tema.set_stylebox("panel", "PanelContainer", _caja(Color("2a1d15", .94), 16, 12))
+	tema.set_stylebox("panel", "TooltipPanel", _caja(Color("1a1412", .97), 10, 6))
+	tema.set_color("font_color", "TooltipLabel", CLARO)
+	tema.set_font_size("font_size", "TooltipLabel", 18)
+	tema.set_color("font_color", "Label", CLARO)
+	tema.set_color("default_color", "RichTextLabel", CLARO)
+	tema.set_font("normal_font", "RichTextLabel", TEXTO)
+	tema.set_font("bold_font", "RichTextLabel", NEGRITA)
+	tema.set_font_size("normal_font_size", "RichTextLabel", 21)
+	tema.set_font_size("bold_font_size", "RichTextLabel", 21)
+	tema.set_constant("h_separation", "Button", 9)
+	tema.set_constant("icon_max_width", "Button", 26)
+	tema.set_font("font", "Button", TITULOS)
+	tema.set_font_size("font_size", "Button", 24)
+	tema.set_color("font_color", "Button", DORADO)
+	tema.set_color("font_hover_color", "Button", Color.WHITE)
+	tema.set_color("font_pressed_color", "Button", Color.WHITE)
+	tema.set_color("font_disabled_color", "Button", Color("8a7a60"))
+	tema.set_color("icon_disabled_color", "Button", Color(1, 1, 1, .35))
+	tema.set_stylebox("normal", "Button", _caja(Color("3a281c", .97), 16, 9))
+	tema.set_stylebox("hover", "Button", _caja(Color("63452e"), 16, 9, Color("ffe08a")))
+	tema.set_stylebox("pressed", "Button", _caja(Color("7a4b22"), 16, 9, Color("ffe08a")))
+	tema.set_stylebox("hover_pressed", "Button", _caja(Color("8a5a2c"), 16, 9, Color("ffe08a")))
+	tema.set_stylebox("disabled", "Button", _caja(Color("241a14", .85), 16, 9, Color("6b5636")))
+	tema.set_font("font", "CheckButton", TEXTO)
+	tema.set_font_size("font_size", "CheckButton", 23)
+	tema.set_color("font_color", "CheckButton", CLARO)
+	for e in ["normal", "hover", "pressed", "hover_pressed"]:
+		tema.set_stylebox(e, "CheckButton", StyleBoxEmpty.new())
+
+
+func _armar_estado() -> void:
+	var izq := VBoxContainer.new()
+	izq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	izq.add_theme_constant_override("separation", 8)
+	izq.position = Vector2(24, 20)
+	raiz.add_child(izq)
+	var fila := HBoxContainer.new()
+	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fila.add_theme_constant_override("separation", 8)
+	izq.add_child(fila)
+	var p := _panel()
+	fila.add_child(p)
+	var v := _columna(2)
+	p.add_child(v)
+	var t := HBoxContainer.new()
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var ti := _titulo("La batalla del valle", 28)
+	ti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_child(ti)
+	ronda = _titulo("", 22)
+	t.add_child(ronda)
+	estado = Label.new()
+	estado.add_theme_font_size_override("font_size", 19)
+	v.add_child(estado)
+	for i in 2:
+		var h := HBoxContainer.new()
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(h)
+		var l := Label.new()
+		l.text = ["Patriotas", "Realistas"][i]
+		l.custom_minimum_size.x = 84
+		l.add_theme_font_size_override("font_size", 18)
+		h.add_child(l)
+		var b := Barra.new(12)
+		b.custom_minimum_size.x = 170
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.tono = [Color("4d8fe0"), Color("d8483c")][i]
+		h.add_child(b)
+		fuerzas.append(b)
+		var n := Label.new()
+		n.custom_minimum_size.x = 40
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		n.add_theme_font_override("font", NEGRITA)
+		n.add_theme_font_size_override("font_size", 18)
+		h.add_child(n)
+		fuerzas_num.append(n)
+	b_pausa = _boton("", pausa, "pausa", "Pausa y opciones (Esc)")
+	b_pausa.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	fila.add_child(b_pausa)
+	registro = Label.new()
+	registro.add_theme_font_size_override("font_size", 18)
+	registro.add_theme_color_override("font_color", Color.WHITE)
+	registro.add_theme_color_override("font_outline_color", Color("1a1412"))
+	registro.add_theme_constant_override("outline_size", 6)
+	izq.add_child(registro)
+
+
+func _armar_ficha() -> void:
+	panel_ficha = _panel()
+	var v := _columna(7)
+	panel_ficha.add_child(v)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 14)
+	v.add_child(h)
+	_f.marco = PanelContainer.new()
+	_f.marco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(_f.marco)
+	_f.retrato = Retrato.new(112)
+	_f.marco.add_child(_f.retrato)
+	var d := _columna(3)
+	d.custom_minimum_size.x = 270
+	h.add_child(d)
+	_f.titulo = _titulo("", 29)
+	d.add_child(_f.titulo)
+	var hh := HBoxContainer.new()
+	hh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.add_child(hh)
+	_f.barra = Barra.new(16)
+	_f.barra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(_f.barra)
+	_f.hombres = Label.new()
+	_f.hombres.add_theme_font_override("font", NEGRITA)
+	hh.add_child(_f.hombres)
+	_f.datos = HBoxContainer.new()
+	_f.datos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_f.datos.add_theme_constant_override("separation", 6)
+	d.add_child(_f.datos)
+	_f.bonos = _rico(398)
+	v.add_child(_f.bonos)
+	_f.accion = _rico(398)
+	v.add_child(_f.accion)
+	_esquina(panel_ficha, Control.PRESET_BOTTOM_LEFT)
+
+
+func _armar_ataque() -> void:
+	panel_ataque = _panel()
+	var v := _columna(6)
+	panel_ataque.add_child(v)
+	_a.titulo = _titulo("", 26)
+	_a.titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_a.titulo)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	for i in 2:
+		var c := _columna(4)
+		c.custom_minimum_size.x = 196
+		h.add_child(c)
+		var fila := HBoxContainer.new()
+		fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fila.add_theme_constant_override("separation", 10)
+		var marco := PanelContainer.new()
+		marco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marco.add_theme_stylebox_override("panel", _caja(Color("120d0a"), 3, 3, [Color("4d8fe0"), Color("d8483c")][i]))
+		var r := Retrato.new(82)
+		marco.add_child(r)
+		var num := _titulo("", 58)
+		num.custom_minimum_size.x = 60
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		for x: Control in ([marco, num] if i == 0 else [num, marco]):
+			fila.add_child(x)
+		if i == 1:
+			fila.alignment = BoxContainer.ALIGNMENT_END
+		c.add_child(fila)
+		var b := Barra.new(14)
+		b.tono = [Color("4d8fe0"), Color("d8483c")][i]
+		c.add_child(b)
+		var pierde := _rico(196)
+		c.add_child(pierde)
+		var lista := _rico(196)
+		lista.add_theme_font_size_override("normal_font_size", 18)
+		lista.add_theme_font_size_override("bold_font_size", 18)
+		c.add_child(lista)
+		_a[i] = {retrato = r, num = num, barra = b, pierde = pierde, lista = lista}
+	_a.pie = _rico(404)
+	v.add_child(_a.pie)
+	_esquina(panel_ataque, Control.PRESET_TOP_RIGHT)
+
+
+# --- Piezas ---
 
 func _caja(c: Color, mx: int, my: int, borde := Color("b98f45")) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = c
 	s.border_color = borde
 	s.set_border_width_all(2)
-	s.set_corner_radius_all(5)
+	s.set_corner_radius_all(6)
 	s.content_margin_left = mx; s.content_margin_right = mx
 	s.content_margin_top = my; s.content_margin_bottom = my
-	s.shadow_color = Color(0, 0, 0, .35)
+	s.shadow_color = Color(0, 0, 0, .4)
 	s.shadow_size = 5
+	s.shadow_offset = Vector2(0, 2)
 	return s
+
+
+func _panel() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func _columna(sep: int) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", sep)
+	return v
 
 
 func _titulo(t: String, tam: int) -> Label:
 	var l := Label.new()
 	l.text = t
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_override("font", TITULOS)
 	l.add_theme_font_size_override("font_size", tam)
 	l.add_theme_color_override("font_color", DORADO)
@@ -187,12 +425,41 @@ func _rico(ancho: int) -> RichTextLabel:
 	return t
 
 
-func _boton(t: String, s: Signal) -> Button:
+func _icono(cual: String, tam := 24) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = ICONOS[cual]
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(tam, tam)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+func _boton(t: String, s: Signal, icono := "", ayuda := "") -> Button:
 	var b := Button.new()
 	b.text = t
-	b.focus_mode = Control.FOCUS_NONE
+	if icono:
+		b.icon = ICONOS[icono]
+	b.tooltip_text = ayuda
 	b.pressed.connect(func(): s.emit())
+	_animar(b)
 	return b
+
+
+## Los botones crecen al pasar el mouse y suenan.
+func _animar(b: Button) -> void:
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): sonar.emit("clic"))
+	var a := func(k: float):
+		b.pivot_offset = b.size / 2
+		b.create_tween().tween_property(b, "scale", Vector2.ONE * k, .09)
+	b.mouse_entered.connect(func():
+		if not b.disabled:
+			sonar.emit("paso")
+			a.call(1.06))
+	b.mouse_exited.connect(a.bind(1.0))
+	b.button_down.connect(a.bind(.95))
+	b.button_up.connect(a.bind(1.0))
 
 
 func _esquina(c: Control, donde: Control.LayoutPreset) -> void:
@@ -202,19 +469,57 @@ func _esquina(c: Control, donde: Control.LayoutPreset) -> void:
 	c.grow_vertical = Control.GROW_DIRECTION_END if donde == Control.PRESET_TOP_RIGHT else Control.GROW_DIRECTION_BEGIN
 
 
+## Deja el panel del tamaño justo de lo que muestra, pegado a su esquina.
+func _ajustar(p: Control, arriba: bool) -> void:
+	p.reset_size()
+	if not arriba:
+		p.position.y = raiz.size.y - 24 - p.size.y
+
+
+# --- Estado general ---
+
 ## nada, ubicar, jugador, rival
 func modo(m: String) -> void:
-	barra.visible = m == "ubicar" or m == "jugador"
 	b_batalla.visible = m == "ubicar"
 	for b: Button in [b_retirada, b_deshacer, b_girar, b_fin]:
 		b.visible = m == "jugador"
+	b_rapido.visible = m == "rival"
+	b_saltear.visible = m == "rival"
+	tarjetas.visible = m != "nada"
+	b_fin.text = "Fin del turno"
 	if m != "jugador":
-		mostrar_ataque(null, null, {}, "")
+		mostrar_ataque(null, null, {}, "", false)
+
+
+func mostrar_fuerzas(est: Reglas) -> void:
+	for i in 2:
+		fuerzas[i].valor = est.hombres_de(i) / 164.0
+		fuerzas[i].queue_redraw()
+		fuerzas_num[i].text = str(est.hombres_de(i))
+
+
+func armar_tarjetas(l: Array) -> void:
+	for x in tarjetas.get_children():
+		tarjetas.remove_child(x)
+		x.queue_free()
+	for f: Reglas.Ficha in l:
+		var t := Tarjeta.new()
+		t.name = "T%d" % f.id
+		t.tipo = f.tipo
+		t.inicial = f.inicial
+		t.tooltip_text = Reglas.TIPOS[f.tipo].nombre
+		t.mouse_entered.connect(func(): t.encima = true; t.queue_redraw())
+		t.mouse_exited.connect(func(): t.encima = false; t.queue_redraw())
+		t.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				sonar.emit("clic")
+				tarjeta.emit(f.id))
+		tarjetas.add_child(t)
 
 
 func anotar(t: String) -> void:
 	_lineas.append(t)
-	if _lineas.size() > 5:
+	if _lineas.size() > 4:
 		_lineas.pop_front()
 	registro.text = "\n".join(_lineas)
 
@@ -236,109 +541,262 @@ static func rango(a: int, b: int) -> String:
 	return str(a) if a == b else "%d a %d" % [a, b]
 
 
-static func titulo_bb(t: String) -> String:
-	return "[font=res://fuentes/titulos.woff2][font_size=28][color=#f7e3b0]%s[/color][/font_size][/font]\n" % t
+static func _pintar(t: String, c: Color) -> String:
+	return "[color=#%s]%s[/color]" % [c.to_html(false), t]
 
 
-func mostrar_ficha(f: Reglas.Ficha, jugando: bool) -> void:
+# --- Panel de la unidad ---
+
+## bonos: lista de [motivo, puntos, "ataque"|"defensa"|"los dos"]. peligro: quiénes pueden atacar la casilla apuntada.
+func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -> void:
 	panel_ficha.visible = f != null
 	if f == null:
 		return
-	var t := titulo_bb(Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista")))
-	t += "Hombres [b]%d[/b] de %d · %s\n" % [f.hombres, f.inicial, MORAL[f.moral]]
-	t += ("Tiro %d (alcance %d) · " % [f.tiro, f.alcance] if f.tiro else "") + "Choque %d · Defensa %d\n" % [f.choque, f.defensa]
-	var ter := Reglas.terreno(f.pos)
-	if ter == "L":
-		t += "[color=#bfe08a]En una loma: +25 % de bajas contra el que está abajo[/color]\n"
-	elif ter == "B":
-		t += "[color=#bfe08a]En el bosque: recibe la mitad de los disparos[/color]\n"
-	if f.bando == 0 and jugando:
-		var q := f.pasos - f.movidos
-		if f.ataco:
-			t += "[color=#b9a37c]Ya atacó[/color]"
-		elif q <= 0:
-			t += "[color=#b9a37c]Ya no puede moverse ni atacar[/color]"
-		elif f.tipo == "A":
-			t += "[color=#f0cf7a]Puede mover una casilla o disparar[/color]"
-		elif f.frenada:
-			t += "[color=#f0cf7a]El bosque la frenó, pero puede atacar[/color]"
-		else:
-			t += "[color=#f0cf7a]Le quedan %d acciones; atacar usa una y es lo último[/color]" % q if q > 1 else "[color=#f0cf7a]Le queda una acción: mover o atacar[/color]"
+	var color: Color = [Color("4d8fe0"), Color("d8483c")][f.bando]
+	_f.marco.add_theme_stylebox_override("panel", _caja(Color("120d0a"), 3, 3, color))
+	_f.retrato.mostrar(f.tipo, f.bando)
+	_f.titulo.text = Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista"))
+	_f.barra.valor = float(f.hombres) / f.inicial
+	_f.barra.tono = Color("8fd05e") if _f.barra.valor > .5 else (Color("f0b23c") if _f.barra.valor > .3 else Color("ea4a35"))
+	_f.barra.queue_redraw()
+	_f.hombres.text = " %d / %d" % [f.hombres, f.inicial]
+	for x in _f.datos.get_children():
+		_f.datos.remove_child(x)
+		x.queue_free()
+	var datos := [["choque", f.choque], ["defensa", f.defensa], ["pasos", f.pasos]]
+	if f.tiro:
+		datos = [["tiro", f.tiro], ["alcance", f.alcance]] + datos
+	for x: Array in datos:
+		_f.datos.add_child(_icono(x[0], 22))
+		var l := Label.new()
+		l.text = str(x[1]) + " "
+		l.add_theme_font_override("font", NEGRITA)
+		_f.datos.add_child(l)
+	var t: String = _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
+	for x: Array in bonos:
+		t += "  ·  " + _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)
+	_f.bonos.text = t
+	var q := f.pasos - f.movidos
+	if peligro:
+		t = _pintar("Ahí te pueden atacar: %s" % peligro, NARANJA)
+	elif f.bando == 1 or not jugando:
+		t = _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * Reglas.HUYE) - 1), APAGADO)
+	elif f.ataco:
+		t = _pintar("Ya atacó", APAGADO)
+	elif q <= 0:
+		t = _pintar("Ya no puede moverse ni atacar", APAGADO)
+	elif f.tipo == "A":
+		t = _pintar("Puede mover una casilla o disparar", DORADO)
+	elif f.frenada:
+		t = _pintar("El bosque la frenó, pero puede atacar", DORADO)
+	elif q > 1:
+		t = _pintar("Le quedan %d acciones; atacar es lo último" % q, DORADO)
 	else:
-		t += "Huye con %d hombres o menos" % (ceili(f.inicial * Reglas.HUYE) - 1)
-	texto_ficha.text = t
+		t = _pintar("Le queda una acción: mover o atacar", DORADO)
+	_f.accion.text = t
+	_ajustar.call_deferred(panel_ficha, false)
 
 
-func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque: String) -> void:
+# --- Panel del ataque ---
+
+func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque: String, se_mueve: bool) -> void:
 	panel_ataque.visible = a != null
 	if a == null:
 		return
-	var t := titulo_bb(("Cargar contra " if modo_ataque == "choque" else "Disparar contra ") + {"I": "la infantería", "F": "los fusileros", "C": "la caballería", "A": "los cañones", "G": "el general"}[b.tipo])
-	if p.lado in ["costado", "espalda"]:
-		t += "[color=#f0cf7a]%s[/color]\n" % ("De costado: +50 % de bajas" if p.lado == "costado" else "Por la espalda: el doble de bajas")
-	t += "Bajas del rival: [b]%s[/b]%s\n" % [rango(p.min, p.max), "" if not p.puede_huir else ("  [color=#9be86a]huye[/color]" if p.huye else "  [color=#9be86a]puede huir[/color]")]
-	t += "Bajas propias: [b]%s[/b]\n" % rango(p.resp_min, p.resp_max)
-	t += "[color=#b9a37c]Clic para atacar[/color]"
-	texto_ataque.text = t
+	_a.titulo.text = ("Cargar contra " if modo_ataque == "choque" else "Disparar contra ") + NOMBRES[b.tipo]
+	var lados := [
+		[a, p.puntos.ataque, p.resp_min, p.resp_max, p.propia_huye, p.propia_puede_huir],
+		[b, p.puntos.defensa, p.min, p.max, p.huye, p.puede_huir],
+	]
+	for i in 2:
+		var f: Reglas.Ficha = lados[i][0]
+		var u: Dictionary = _a[i]
+		u.retrato.mostrar(f.tipo, f.bando)
+		u.num.text = str(Reglas.sumar(lados[i][1]))
+		u.barra.valor = float(f.hombres) / f.inicial
+		u.barra.caen = float(lados[i][2]) / f.inicial
+		u.barra.quizas = float(lados[i][3]) / f.inicial
+		u.barra.queue_redraw()
+		var t := "[b]%d[/b] hombres\n" % f.hombres
+		t += "%s [b]%s[/b]" % ["Perdés" if i == 0 else "Pierde", rango(lados[i][2], lados[i][3])]
+		if lados[i][5]:
+			t += "\n" + _pintar("Huye" if lados[i][4] else "Puede huir", COLORADO if i == 0 else VERDE)
+		u.pierde.text = t
+		t = ""
+		for x: Array in lados[i][1]:
+			t += ("%s [b]%d[/b]\n" % [x[0], x[1]]) if t == "" else (_pintar("%s [b]%+d[/b]" % [x[0], x[1]], VERDE if x[1] > 0 else COLORADO) + "\n")
+		u.lista.text = t.strip_edges()
+	var pie := ""
+	var gana: float = (p.min + p.max) / float(b.hombres)
+	var pierde: float = (p.resp_min + p.resp_max) / float(a.hombres)
+	if not p.contesta:
+		pie = _pintar("Por la espalda no te pueden contestar." if p.espalda else "No pueden contestar.", VERDE)
+	elif gana > pierde * 1.5:
+		pie = _pintar("Te conviene.", VERDE)
+	elif gana < pierde:
+		pie = _pintar("No te conviene: buscale el costado o la espalda.", COLORADO)
+	else:
+		pie = _pintar("Está parejo.", DORADO)
+	_a.pie.text = "[center]%s\n%s[/center]" % [pie, _pintar("Clic para acercarte y atacar" if se_mueve else "Clic para atacar", APAGADO)]
+	_ajustar.call_deferred(panel_ataque, true)
 
+
+# --- Carteles ---
 
 func cerrar_cartel() -> void:
 	if _cartel:
 		_cartel.queue_free()
 		_cartel = null
+	if _al_cerrar.is_valid():
+		var f := _al_cerrar
+		_al_cerrar = Callable()
+		f.call()
 
 
-## Cartel central. botones: [[texto, acción], ...]
-func cartel(titulo: String, texto: String, botones: Array, ancho := 860) -> void:
-	cerrar_cartel()
-	_cartel = ColorRect.new()
-	_cartel.color = Color(0.05, 0.03, 0.02, .5)
-	raiz.add_child(_cartel)
-	_cartel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var c := CenterContainer.new()
-	_cartel.add_child(c)
-	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _caja(Color("2a1d15", .97), 40, 28))
-	c.add_child(p)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
-	p.add_child(v)
-	var l := _titulo(titulo, 46)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
-	var r := _rico(ancho)
-	r.add_theme_font_size_override("normal_font_size", 23)
-	r.add_theme_font_size_override("bold_font_size", 23)
-	r.text = texto
-	v.add_child(r)
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 16)
-	v.add_child(h)
-	for x: Array in botones:
-		var b := Button.new()
-		b.text = x[0]
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(func():
-			cerrar_cartel()
-			x[1].call())
-		h.add_child(b)
+func _unhandled_input(ev: InputEvent) -> void:
+	if get_tree().paused and ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		cerrar_cartel()
 
 
 func hay_cartel() -> bool:
 	return _cartel != null
 
 
+## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]
+func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false) -> void:
+	if _cartel:
+		_cartel.queue_free()
+	_cartel = ColorRect.new()
+	_cartel.color = Color(0.05, 0.03, 0.02, .55)
+	raiz.add_child(_cartel)
+	_cartel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var c := CenterContainer.new()
+	_cartel.add_child(c)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _caja(Color("2a1d15", .98), 40, 26))
+	c.add_child(p)
+	var v := _columna(16)
+	p.add_child(v)
+	var l := _titulo(titulo, 46)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	if cuerpo is Control:
+		v.add_child(cuerpo)
+	elif cuerpo:
+		var r := _rico(ancho)
+		r.add_theme_font_size_override("normal_font_size", 23)
+		r.add_theme_font_size_override("bold_font_size", 23)
+		r.text = cuerpo
+		v.add_child(r)
+	var h: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	for x: Array in botones:
+		var b := Button.new()
+		b.text = x[0]
+		if vertical:
+			b.custom_minimum_size.x = 320
+		b.pressed.connect(func():
+			_cartel.queue_free()
+			_cartel = null
+			x[1].call()
+			if _cartel == null and _al_cerrar.is_valid():
+				cerrar_cartel())
+		_animar(b)
+		h.add_child(b)
+	p.modulate.a = 0
+	p.create_tween().tween_property(p, "modulate:a", 1.0, .15)
+
+
+func al_cerrar(f: Callable) -> void:
+	_al_cerrar = f
+
+
+## Controles para las opciones. cambiar(clave, valor) se llama al tocar cada uno.
+func cuerpo_opciones(op: Dictionary, cambiar: Callable) -> Control:
+	var v := _columna(14)
+	v.custom_minimum_size.x = 560
+	for x in [["musica", "Música"], ["efectos", "Efectos"]]:
+		var h := HBoxContainer.new()
+		v.add_child(h)
+		var l := Label.new()
+		l.text = x[1]
+		l.custom_minimum_size.x = 150
+		l.add_theme_font_size_override("font_size", 23)
+		h.add_child(l)
+		var s := HSlider.new()
+		s.name = x[0]
+		s.min_value = 0; s.max_value = 1; s.step = .05
+		s.value = op[x[0]]
+		s.focus_mode = Control.FOCUS_NONE
+		s.custom_minimum_size = Vector2(380, 30)
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.value_changed.connect(func(n: float): cambiar.call(x[0], n))
+		if x[0] == "efectos":
+			s.drag_ended.connect(func(_c: bool): sonar.emit("fusiles"))
+		h.add_child(s)
+	for x in [["rapido", "Turno realista en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["completa", "Pantalla completa"]]:
+		var b := CheckButton.new()
+		b.text = x[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.button_pressed = op[x[0]]
+		b.toggled.connect(func(n: bool):
+			sonar.emit("clic")
+			cambiar.call(x[0], n))
+		v.add_child(b)
+	return v
+
+
+## Tabla del final. filas: [tipo, bando, hombres, inicial, hizo, sufrio, hizo_huir, es_la_mejor]
+func cuerpo_resumen(texto: String, filas: Array) -> Control:
+	var v := _columna(12)
+	var r := _rico(860)
+	r.add_theme_font_size_override("normal_font_size", 22)
+	r.add_theme_font_size_override("bold_font_size", 22)
+	r.text = texto
+	v.add_child(r)
+	var g := GridContainer.new()
+	g.columns = 6
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	g.add_theme_constant_override("h_separation", 26)
+	g.add_theme_constant_override("v_separation", 3)
+	v.add_child(g)
+	var celda := func(t: String, c: Color, centro := true):
+		var l := Label.new()
+		l.text = t
+		l.add_theme_color_override("font_color", c)
+		if centro:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		g.add_child(l)
+	for t in ["", "Tu unidad", "Hombres", "Bajas que hizo", "Bajas que sufrió", "Hizo huir"]:
+		celda.call(t, APAGADO, t != "Tu unidad")
+	for x: Array in filas:
+		var c := Color("ffe680") if x[7] else (CLARO if x[2] > 0 else Color("8a7a60"))
+		var i := _icono(x[0], 24)
+		i.modulate.a = 1.0 if x[2] > 0 else .45
+		g.add_child(i)
+		celda.call(Reglas.TIPOS[x[0]].nombre + (" ★ la mejor" if x[7] else ""), c, false)
+		celda.call("%d de %d" % [x[2], x[3]] if x[2] > 0 else "huyó", c)
+		celda.call(str(x[4]), c)
+		celda.call(str(x[5]), c)
+		celda.call(str(x[6]), c)
+	return v
+
+
 ## Número que sube y se borra: "-6".
 func flotar(en: Vector2, t: String, col: Color) -> void:
 	var l := _titulo(t, 38)
+	l.process_mode = Node.PROCESS_MODE_PAUSABLE
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color("1a1412"))
 	l.add_theme_constant_override("outline_size", 9)
 	l.position = en + Vector2(-20, -50)
 	raiz.add_child(l)
-	var w := create_tween().set_parallel()
+	raiz.move_child(l, 1)
+	var w := l.create_tween().set_parallel()
 	w.tween_property(l, "position:y", l.position.y - 55, 1.3)
 	w.tween_property(l, "modulate:a", 0.0, .5).set_delay(.8)
 	w.chain().tween_callback(l.queue_free)
