@@ -588,7 +588,7 @@ func habla(g: Dictionary, nombre: String, texto: String, escuchan: Array = []) -
 	_respuestas.visible = false
 	_nombre.text = nombre
 	_sigue.text = "Clic para seguir"
-	_cara.mostrar_a("J" if g.tipo == "K" else g.tipo, g.bando, g.pelaje, g.cat)
+	_cara.mostrar_a("J" if g.tipo == "K" else g.tipo, g.bando, g.pelaje, g.cat, g.m.get_meta("propio"))
 	posar(g, "habla")
 	for o: Dictionary in escuchan:
 		posar(o, "quieto" if o.tipo in ["K", "C"] else "escucha")
@@ -651,7 +651,7 @@ func sobre_el_hombro(quien: Dictionary, otro: Dictionary, lado := 1.0, cerca := 
 	var b := cara_de(otro)
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 	var p := Vector3(-d.z, 0, d.x) * lado
-	a.y -= .1 if quien.tipo in ["K", "C"] else .02  # más arriba en el cuadro, que abajo va el cartel
+	a.y -= .1 if quien.tipo in ["K", "C"] else -.05  # más arriba en el cuadro, que abajo va el cartel
 	mirar(12, a + d * cerca + p * .42 + Vector3(0, .05, 0), a - Vector3(0, .13, 0) + d * .08, a + d * (cerca - .13) + p * .36 + Vector3(0, .04, 0), Vector3.INF, 36)
 
 
