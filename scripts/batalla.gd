@@ -504,7 +504,7 @@ func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
 
 
 func _clic(c: Vector2i) -> void:
-	if guia and not guia.deja_clic(c):
+	if guia and fase in ["ubicar", "jugador"] and not guia.deja_clic(c):
 		return
 	var f := est.en(c)
 	if fase == "ubicar":

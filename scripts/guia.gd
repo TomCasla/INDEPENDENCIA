@@ -104,11 +104,11 @@ func _armar_pasos() -> void:
 			quien = "G", girar = true, boton = b.ui.b_girar, listo = func(): return u.G.mira == 0},
 		{texto = "[b]Disparar.[/b] Elegí a los [b]fusileros[/b]: en naranja ves hasta dónde tiran, y en rojo a quién le podés pegar. Hacé clic en el enemigo marcado. Después de atacar, esa unidad ya no se mueve.",
 			quien = "F", meta = _mejor_blanco.bind("F"), listo = func(): return u.F.ataco},
-		{texto = "[b]Cañones.[/b] Son los que más pegan y los que tiran más lejos, pero en cada turno se mueven una casilla o disparan, no las dos cosas. Dispará al enemigo marcado.",
+		{texto = "[b]Cañones.[/b] Son los que tiran más lejos y pegan fuerte con pocos hombres, pero en cada turno se mueven una casilla o disparan, no las dos cosas. Dispará al enemigo marcado.",
 			quien = "A", meta = _mejor_blanco.bind("A"), listo = func(): return u.A.ataco},
 		{texto = "No hace falta usar todas las unidades: la que no se mueve [b]mantiene la posición[/b] y defiende con un punto más. Apretá [b]Fin del turno[/b].",
 			boton = b.ui.b_fin, listo = func(): return b.fase != "jugador"},
-		{texto = "[b]Juegan ellos.[/b] Fijate cómo se acercan: tus unidades contestan solas cuando las atacan de frente.", listo = func(): return b.fase == "jugador"},
+		{texto = "[b]Juegan ellos.[/b] Fijate cómo se acercan. Tus unidades contestan solas cuando las chocan, salvo por la espalda. A los disparos solo contestan los fusileros.", listo = func(): return b.fase == "jugador"},
 		{texto = "[b]Cargar.[/b] La [b]caballería[/b] es la que llega más lejos. Elegila y apuntá al enemigo marcado: arriba a la derecha ves los puntos de cada lado y las bajas que se esperan. Con un clic se acerca y ataca.",
 			quien = "C", meta = _mejor_blanco.bind("C"), listo = func(): return u.C.ataco},
 		{texto = "[b]Cuerpo a cuerpo.[/b] Ahora la [b]infantería[/b]. Cuando a una unidad le queda menos de un cuarto de sus hombres, huye.",
@@ -143,7 +143,7 @@ func soltar() -> void:
 	_flecha.visible = false
 	_saltear.visible = false
 	_cuenta.visible = false
-	_texto.text = LIBRE
+	_texto.text = "Ubicá tu tropa en las casillas celestes y apretá [b]Empezar la batalla[/b].\n" + LIBRE.replace("Ahora mandás vos", "Mandás vos") if b.fase == "ubicar" else LIBRE
 	_panel.reset_size.call_deferred()
 
 
