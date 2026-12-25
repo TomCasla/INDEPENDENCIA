@@ -54,10 +54,10 @@ const FUERZA := 10  # hombres de cada una de las tres fichas del comienzo
 ## Cuántos hombres y unidades se pueden llevar. e.grado es el lugar en esta lista.
 const GRADOS := [
 	{nombre = "Sin jefe", tope = 60, fichas = 5},
-	{nombre = "Capitán", tope = 170, fichas = 7},
-	{nombre = "Mayor", tope = 220, fichas = 7},
-	{nombre = "Teniente coronel", tope = 270, fichas = 7},
-	{nombre = "Coronel", tope = 320, fichas = 7},
+	{nombre = "Capitán", tope = 170, fichas = 8},
+	{nombre = "Mayor", tope = 220, fichas = 8},
+	{nombre = "Teniente coronel", tope = 270, fichas = 8},
+	{nombre = "Coronel", tope = 320, fichas = 8},
 ]
 ## Contratos con un general: ganar unas batallas contra GRANDE hombres o más antes de que venza el plazo.
 ## Cada uno cumplido es un ascenso, hasta coronel.
@@ -99,8 +99,8 @@ const RIVALES := {
 	"emboscada": {de = .7, a = 1.05, piso = 30, tope = 150, crece = 30, nombre = "Emboscada realista", paga = 3},
 	"ejercito": {de = .85, a = 1.25, piso = 120, tope = 240, crece = 20, nombre = "Ejército realista", paga = 3},
 }
-## Unidades de los rivales que no tienen lista propia: las primeras 3 a 7, según cuántos hombres sean.
-const COLUMNA := ["I", "F", "C", "I", "G", "A", "F"]
+## Unidades de los rivales que no tienen lista propia: las primeras 3 a 8, según cuántos hombres sean.
+const COLUMNA := ["I", "F", "C", "I", "G", "A", "F", "I"]
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
 const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
@@ -1128,7 +1128,7 @@ static func fichas_rivales(clase: String, n: int) -> Array:
 		for i in c:
 			r.append({tipo = RIVALES[clase].fichas[i], hombres = n / c + (1 if i < n % c else 0)})
 		return r
-	var cuantas_son := 3 if n < 60 else (4 if n < 90 else (5 if n < 120 else (6 if n < 170 else 7)))
+	var cuantas_son := 3 if n < 60 else (4 if n < 90 else (5 if n < 120 else (6 if n < 170 else (7 if n < 220 else 8))))
 	var total := 0.0
 	for t: String in COLUMNA.slice(0, cuantas_son):
 		total += Reglas.TIPOS[t].hombres
