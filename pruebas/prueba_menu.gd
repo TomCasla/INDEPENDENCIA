@@ -54,7 +54,7 @@ func _init() -> void:
 	if menu.ui.hay_cartel(): push_error("no volvió al menú")
 	await boton("Campaña")
 	await foto("menu-4-campania")
-	await boton("Jugar la batalla del valle")
+	await boton("La batalla del valle")
 	while current_scene == null or current_scene.name != "Batalla": await process_frame
 	await create_timer(.5).timeout
 	await foto("menu-5-batalla")

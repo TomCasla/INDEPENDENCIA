@@ -9,10 +9,12 @@ const MADERA := Color("6b4022")
 const ORO := Color("d9ae4a")
 const ACERO := Color("c8ccd2")
 const BRONCE := Color("8f6b2c")
-const CASACA := [Color("2c62b8"), Color("b02a25")]
-const VIVO := {"F0": Color("e8c24a"), "I0": Color("c23a2c"), "F1": Color("ecdca8"), "I1": Color("e9e2cf")}
+const CASACA := [Color("2c62b8"), Color("b02a25"), Color("5a4632")]
+const VIVO := {"F0": Color("e8c24a"), "I0": Color("c23a2c"), "F1": Color("ecdca8"), "I1": Color("e9e2cf"), "F2": Color("8c5a34"), "I2": Color("7a2f22")}
 
 static var _hechas := {}
+## Si está en true, el bando 1 se dibuja como bandidos (ponchos en lugar de uniformes).
+static var bandidos := false
 static var _material: StandardMaterial3D
 
 
@@ -97,11 +99,15 @@ static func _cuadro(pose: String, k: float) -> int:
 ## tipo: I infantería, F fusilero, J general, S artillero sin fusil. k: avance de la animación, de 0 a 1.
 static func soldado(tipo: String, bando: int, pose: String, k := 0.0) -> ArrayMesh:
 	var n := _cuadro(pose, k)
+	if bandidos and bando == 1:
+		bando = 2
 	return pedir("s%s%d%s%d" % [tipo, bando, pose, n], func(p): _soldado(p, tipo, bando, pose, float(n) / CUADROS.get(pose, 1)))
 
 
 static func montado(bando: int, pelo: int, pose := "quieto", k := 0.0) -> ArrayMesh:
 	var n := _cuadro(pose, k)
+	if bandidos and bando == 1:
+		bando = 2
 	return pedir("c%d%d%s%d" % [bando, pelo, pose, n], func(p): _montado(p, bando, pelo, pose, float(n) / CUADROS.get(pose, 1)))
 
 
@@ -147,6 +153,8 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 	var casaca: Color = CASACA[bando]
 	var vivo: Color = VIVO[("F" if tipo == "F" else "I") + str(bando)]
 	var jefe := tipo == "J"
+	var poncho := bando == 2
+	var pantalon := Color("6e6250") if poncho else BLANCO
 	if jefe:
 		casaca = casaca.darkened(0.3)
 		vivo = ORO
@@ -172,15 +180,18 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 			var pie := Vector3(s * .065, pies[i].x, pies[i].y)
 			var rod := _rodilla(cadera, pie, .216, 1)
 			p.palo(pie, rod, .046, .05, NEGRO)
-			p.palo(rod, cadera, .05, .058, BLANCO)
+			p.palo(rod, cadera, .05, .058, pantalon)
 			p.caja(.075, .05, .14, NEGRO, pie + Vector3(0, -.015, .03))
 	p.palo(o + Vector3(0, .43, 0), o + Vector3(0, .8, inc), .095, .125, casaca, 9)
 	p.bola(.125, casaca, o + Vector3(0, .79, inc), Vector3(1, .5, .75))
-	for s: float in [-1.0, 1.0]:
+	if poncho:
+		p.palo(o + Vector3(0, .5, inc * .3), o + Vector3(0, .84, inc), .2, .07, vivo, 8)
+		p.palo(o + Vector3(0, .56, inc * .4), o + Vector3(0, .6, inc * .5), .187, .175, Color("d8c9a4"), 8)
+	for s: float in ([] if poncho else [-1.0, 1.0]):
 		p.caja(.035, .38, .02, BLANCO, o + Vector3(0, .64, inc * .55 + .112), Vector3(.1 + inc, 0, s * .5))
 		p.bola(.045, vivo, o + Vector3(s * .135, .8, inc), Vector3(1.2, .6, 1), 6)
 	p.palo(o + Vector3(0, .48, 0), o + Vector3(0, .515, 0), .108, .108, ORO if jefe else BLANCO, 9)
-	if not jefe:
+	if not jefe and not poncho:
 		p.caja(.17, .2, .1, MADERA, o + Vector3(0, .72, inc - .16))
 	p.palo(o + Vector3(0, .8, inc), o + Vector3(0, .87, inc), .055, .055, vivo)
 	p.bola(.08, PIEL, o + Vector3(0, .925, inc + .01), Vector3(1, 1.12, 1))
@@ -189,6 +200,9 @@ static func _soldado(p: Pieza, tipo: String, bando: int, pose: String, k: float,
 		p.caja(.38, .13, .1, NEGRO, ch + Vector3(0, .07, 0))
 		p.caja(.39, .025, .11, ORO, ch + Vector3(0, .13, 0))
 		p.palo(ch + Vector3(0, .1, .04), ch + Vector3(0, .27, .04), .025, .02, Color("7db4dc") if bando == 0 else Color("c22"))
+	elif poncho:
+		p.palo(ch + Vector3(0, .01, 0), ch + Vector3(0, .03, 0), .17, .165, Color("3a2a1c"), 10)
+		p.palo(ch + Vector3(0, .03, 0), ch + Vector3(0, .13, 0), .085, .07, Color("3a2a1c"), 8)
 	else:
 		p.palo(ch, ch + Vector3(0, .17, 0), .085, .1, NEGRO, 10)
 		p.caja(.13, .015, .07, NEGRO, ch + Vector3(0, .005, .09))

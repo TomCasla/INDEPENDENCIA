@@ -28,6 +28,7 @@ var _anim := "quieto"
 var _t := 0.0
 var _esparce := 0.0
 var _recarga := 0.0
+var _total := 0
 
 
 func armar(f: Reglas.Ficha) -> void:
@@ -48,9 +49,8 @@ func armar(f: Reglas.Ficha) -> void:
 		_:
 			var filas := 3
 			var por_fila := 5 if tipo == "I" else 4
-			for i in ceili(inicial / POR_FIGURA[tipo]):
+			for i in clampi(ceili(inicial / POR_FIGURA[tipo]), 3, filas * por_fila):
 				lugares.append(Vector2((i % por_fila - (por_fila - 1) / 2.0) * .18, .24 - (i / por_fila) * .24))
-			assert(lugares.size() <= filas * por_fila)
 	for i in lugares.size():
 		var m := MeshInstance3D.new()
 		m.mesh = _malla(i, "quieto", 0)
@@ -60,6 +60,7 @@ func armar(f: Reglas.Ficha) -> void:
 		m.set_meta("d", randf())
 		add_child(m)
 		figuras.append(m)
+	_total = figuras.size()
 	# Flecha en el suelo: hacia dónde mira la ficha
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -251,8 +252,7 @@ func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 ## Caen figuras hasta representar la cantidad de hombres que queda.
 func quedan(hombres: int, campo: Node3D) -> void:
 	mostrados = hombres
-	var total := {"I": 15, "F": 12, "C": 5, "A": 4, "G": 8}[tipo] as int
-	var n := maxi(1, ceili(float(hombres) / inicial * total))
+	var n := maxi(1, ceili(float(hombres) / inicial * _total))
 	while figuras.size() > n:
 		# El general es la figura 0 y cae último
 		var m: MeshInstance3D = figuras.pop_at(randi_range(1, figuras.size() - 1))

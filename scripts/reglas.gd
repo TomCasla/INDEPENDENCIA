@@ -9,6 +9,8 @@ const TIPOS := {
 	"A": {nombre = "Cañones", hombres = 12, tiro = 8, choque = 1, defensa = 2, alcance = 6, pasos = 1},
 	"G": {nombre = "General", hombres = 24, tiro = 0, choque = 6, defensa = 6, alcance = 0, pasos = 2},
 }
+## Cómo se llama cada ficha cuando el rival son bandidos.
+const BANDIDOS := {"I": "bandidos de a pie", "F": "bandidos con armas", "C": "bandidos a caballo"}
 ## Bajas = hombres × (puntos de ataque / puntos de defensa) × factor.
 const FACTOR_TIRO := 0.27
 const FACTOR_CHOQUE := 0.4
@@ -29,22 +31,62 @@ const HUYE := 0.25
 const AZAR := 0.3
 const RADIO_GENERAL := 2
 
-const ANCHO := 12
-const ALTO := 11
-## B bosque, L loma, R roca. El lado realista es el patriota dado vuelta.
-const MAPA := [
-	"............",
-	"............",
-	"..BB....R...",
-	"..B....LL...",
-	".......L..B.",
-	".R.B....B.R.",
-	".B..L.......",
-	"...LL....B..",
-	"...R....BB..",
-	"............",
-	"............",
-]
+## Los tableros. B bosque, L loma, R roca. El lado realista es el patriota dado vuelta.
+## El valle es el de la batalla grande; los demás, de 8 x 7, son para las escaramuzas.
+const TABLEROS := {
+	"valle": [
+		"............",
+		"............",
+		"..BB....R...",
+		"..B....LL...",
+		".......L..B.",
+		".R.B....B.R.",
+		".B..L.......",
+		"...LL....B..",
+		"...R....BB..",
+		"............",
+		"............",
+	],
+	"lomas": [
+		"........",
+		"........",
+		".B..LL..",
+		"R......R",
+		"..LL..B.",
+		"........",
+		"........",
+	],
+	"quebrada": [
+		"........",
+		"........",
+		"R.LR...R",
+		"R..BB..R",
+		"R...RL.R",
+		"........",
+		"........",
+	],
+	"monte": [
+		"........",
+		".....B..",
+		"BB..B..B",
+		"..B..B..",
+		"B..B..BB",
+		"..B.....",
+		"........",
+	],
+}
+static var MAPA: Array = TABLEROS.valle
+static var ANCHO := 12
+static var ALTO := 11
+
+
+## Elige el tablero de la próxima pelea. Hay que llamarla antes de armar el escenario.
+static func usar_tablero(nombre: String) -> void:
+	MAPA = TABLEROS[nombre]
+	ALTO = MAPA.size()
+	ANCHO = MAPA[0].length()
+
+
 ## Norte, este, sur, oeste.
 const DIR := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 ## Para mover valen también las diagonales, y cada una cuesta un movimiento.
@@ -72,18 +114,22 @@ class Ficha:
 	var movidos := 0
 	var frenada := false
 	var ataco := false
+	var huye := HUYE  # con qué parte de sus hombres huye
 
 	func copia() -> Ficha:
 		var n := Ficha.new()
 		n.id = id; n.tipo = tipo; n.bando = bando; n.pos = pos; n.mira = mira
 		n.hombres = hombres; n.inicial = inicial; n.tiro = tiro; n.choque = choque
 		n.defensa = defensa; n.alcance = alcance; n.pasos = pasos; n.moral = moral
-		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco
+		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.huye = huye
 		return n
 
 
 var fichas: Array[Ficha] = []
 var medio_turno := 0
+var escaramuza := false
+var _iniciales: Array[int] = [0, 0]
+var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
 static func terreno(c: Vector2i) -> String:
@@ -118,19 +164,23 @@ static func rumbo(desde: Vector2i, hacia: Vector2i) -> int:
 func copia() -> RefCounted:
 	var n: RefCounted = get_script().new()
 	n.medio_turno = medio_turno
+	n.escaramuza = escaramuza
+	n.cansados = cansados
+	n._iniciales = _iniciales.duplicate()
 	for f in fichas:
 		n.fichas.append(f.copia())
 	return n
 
 
-func agregar(tipo: String, bando: int, pos: Vector2i) -> Ficha:
+func agregar(tipo: String, bando: int, pos: Vector2i, hombres := 0) -> Ficha:
 	var t: Dictionary = TIPOS[tipo]
 	var f := Ficha.new()
 	f.id = fichas.size(); f.tipo = tipo; f.bando = bando; f.pos = pos
 	f.mira = 0 if bando == 0 else 2
-	f.hombres = t.hombres; f.inicial = t.hombres; f.tiro = t.tiro; f.choque = t.choque
+	f.hombres = hombres if hombres else int(t.hombres); f.inicial = f.hombres; f.tiro = t.tiro; f.choque = t.choque
 	f.defensa = t.defensa; f.alcance = t.alcance; f.pasos = t.pasos
 	fichas.append(f)
+	_iniciales[bando] += f.hombres
 	return f
 
 
@@ -147,6 +197,11 @@ func hombres_de(bando: int) -> int:
 		if f.bando == bando:
 			n += f.hombres
 	return n
+
+
+## Con cuántos empezó cada bando, contando a los que ya huyeron.
+func iniciales_de(bando: int) -> int:
+	return _iniciales[bando]
 
 
 func cantidad(bando: int) -> int:
@@ -175,6 +230,9 @@ func ganador() -> int:
 
 ## El rival deja el campo cuando ya no tiene cómo ganar.
 func rival_perdido() -> bool:
+	if escaramuza:
+		# Son pocos desde el principio: además tienen que haber perdido a la mitad
+		return general(1) == null and hombres_de(1) * 2 <= iniciales_de(1) and hombres_de(1) * 3 < hombres_de(0)
 	return cantidad(1) <= 2 and general(1) == null and hombres_de(1) * 3 < hombres_de(0)
 
 
@@ -189,7 +247,7 @@ func empezar_turno(bando: int) -> Array[Ficha]:
 		f.movidos = 0
 		f.frenada = false
 		f.ataco = false
-		if f.moral == 0 and g and distancia(f.pos, g.pos) <= RADIO_GENERAL:
+		if f.moral == 0 and g and not (cansados and bando == 0) and distancia(f.pos, g.pos) <= RADIO_GENERAL:
 			f.moral = 1
 			animadas.append(f)
 	return animadas
@@ -403,7 +461,7 @@ static func redondear(k: float, tope: int) -> int:
 
 
 static func huiria(f: Ficha, hombres: int) -> bool:
-	return hombres < HUYE * f.inicial
+	return hombres < f.huye * f.inicial
 
 
 ## Lo que se muestra antes de confirmar un ataque. Se puede probar desde otra casilla.

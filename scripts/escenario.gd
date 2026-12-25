@@ -10,6 +10,7 @@ const SUELO := "
 shader_type spatial;
 render_mode specular_disabled;
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
+uniform vec2 medio;
 varying vec3 p;
 void vertex() { p = VERTEX; }
 void fragment() {
@@ -21,8 +22,8 @@ void fragment() {
 	col *= 0.72 + 0.56 * c;
 	float cerro = smoothstep(1.2, 5.0, p.y + (a - 0.5) * 2.0);
 	col = mix(col, mix(vec3(0.36, 0.17, 0.09), vec3(0.42, 0.29, 0.17), b) * (0.8 + 0.4 * c), cerro);
-	vec2 g = p.xz + vec2(6.0, 5.5);
-	vec2 dentro = step(vec2(-0.02), g) * step(g, vec2(12.02, 11.02));
+	vec2 g = p.xz + medio;
+	vec2 dentro = step(vec2(-0.02), g) * step(g, medio * 2.0 + 0.02);
 	vec2 f = abs(fract(g + 0.5) - 0.5);
 	col = mix(col, vec3(0.42, 0.36, 0.13) * (0.75 + 0.5 * c), smoothstep(0.12, 0.5, p.y) * 0.6 * dentro.x * dentro.y);
 	float linea = 1.0 - smoothstep(0.012, 0.03, min(f.x, f.y));
@@ -51,36 +52,44 @@ const COLORES := {
 const FONDOS := {"tiro": Color(1.0, 0.6, 0.12, 0.34), "mover_tiro": Color(1.0, 0.6, 0.12, 0.34)}
 
 static var _lomas: Array[Vector2] = []
+static var _de: Array = []  # de qué tablero son las lomas
 var _marcas := {}
 var _materiales := {}
 
 
+## La mitad del tablero, en casillas. El centro del tablero es el origen.
+static func medio() -> Vector2:
+	return Vector2(Reglas.ANCHO, Reglas.ALTO) / 2
+
+
 static func centro(c: Vector2i) -> Vector3:
-	var p := Vector3(c.x - 5.5, 0, c.y - 5.0)
+	var p := Vector3(c.x + .5 - Reglas.ANCHO / 2.0, 0, c.y + .5 - Reglas.ALTO / 2.0)
 	p.y = altura(p.x, p.z)
 	return p
 
 
 static func casilla(p: Vector3) -> Vector2i:
-	return Vector2i(floori(p.x + 6.0), floori(p.z + 5.5))
+	return Vector2i(floori(p.x + Reglas.ANCHO / 2.0), floori(p.z + Reglas.ALTO / 2.0))
 
 
 static func altura(x: float, z: float) -> float:
-	if _lomas.is_empty():
+	if not is_same(_de, Reglas.MAPA):
+		_de = Reglas.MAPA
+		_lomas.clear()
 		for j in Reglas.ALTO:
 			for i in Reglas.ANCHO:
 				if Reglas.MAPA[j][i] == "L":
-					_lomas.append(Vector2(i - 5.5, j - 5.0))
+					_lomas.append(Vector2(i + .5, j + .5) - medio())
 	var m := 0.0
 	for l in _lomas:
 		var d := Vector2(maxf(0, absf(x - l.x) - .25), maxf(0, absf(z - l.y) - .25)).length()
 		m = maxf(m, smoothstep(0, 1, 1 - d / .85))
-	var fuera := Vector2(maxf(0, absf(x) - 7), maxf(0, absf(z) - 6.5)).length()
+	var fuera := Vector2(maxf(0, absf(x) - Reglas.ANCHO / 2.0 - 1), maxf(0, absf(z) - Reglas.ALTO / 2.0 - 1)).length()
 	var h := m * ALTURA_LOMA
 	if fuera > 0:
 		h += smoothstep(0, 8, fuera) * .35 * (1 + sin(x * .7) * cos(z * .6))
 		# Quebradas a los costados y al fondo; hacia la cámara queda bajo
-		var lejos := smoothstep(6, 26, Vector2(maxf(0, absf(x) - 9), maxf(0, -z - 9)).length())
+		var lejos := smoothstep(6, 26, Vector2(maxf(0, absf(x) - Reglas.ANCHO / 2.0 - 3), maxf(0, -z - Reglas.ALTO / 2.0 - 3.5)).length())
 		h += lejos * (6.5 + 2.2 * sin(x * .31 + 1) + 1.8 * cos(z * .37) + .8 * sin(x * .9 + z * .7))
 	return h
 
@@ -155,6 +164,7 @@ func _suelo() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter("ruido", r)
+	m.set_shader_parameter("medio", medio())
 	var s := MeshInstance3D.new()
 	s.mesh = _tela(-LADO / 2, -LADO / 2, LADO, 240, 0)
 	s.material_override = m
@@ -196,7 +206,7 @@ func _vegetacion() -> void:
 	while n < 260:
 		var x := r.randf_range(-24, 24)
 		var z := r.randf_range(-26, 12)
-		if absf(x) < 7.2 and absf(z) < 6.6 or z > 6.6 and absf(x) < 9:
+		if absf(x) < medio().x + 1.2 and absf(z) < medio().y + 1.1 or z > medio().y + 1.1 and absf(x) < medio().x + 3:
 			continue
 		n += 1
 		if n % 9 == 0:
@@ -231,7 +241,7 @@ func _casillas() -> void:
 	for y in Reglas.ALTO:
 		for x in Reglas.ANCHO:
 			var n := MeshInstance3D.new()
-			n.mesh = _tela(x - 6.0, y - 5.5, 1.0, 8, .025)
+			n.mesh = _tela(x - medio().x, y - medio().y, 1.0, 8, .025)
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.visible = false
 			add_child(n)

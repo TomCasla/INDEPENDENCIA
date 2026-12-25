@@ -2,7 +2,9 @@
 
 Juegazo: batallas por turnos en 3D en las guerras de independencia sudamericanas. Hecho con Godot 4.8.
 
-Por ahora tiene el menú principal y la batalla de prueba 7 contra 7, con figuras simples, a la que se entra por Campaña. La campaña, Batalla personalizada y Cómo jugar están por hacerse.
+Tiene el menú principal, la batalla del valle 7 contra 7 y la campaña beta del norte, con figuras simples. Batalla personalizada y Cómo jugar están por hacerse.
+
+La campaña beta arranca en Jujuy con 30 hombres y 20 pesos. Se viaja entre 4 ciudades y 4 pueblos, se pelean escaramuzas, se recluta y se llega al final al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. No hay expediciones, asedios ni contratos.
 
 ## Jugar
 
@@ -12,6 +14,8 @@ Por ahora tiene el menú principal y la batalla de prueba 7 contra 7, con figura
 ## Ajustar
 
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo.
+- `scripts/campania.gd`: lugares, caminos, días, plata, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
+- `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal. Para activar un botón desactivado, agregarle su acción en la lista de `_armar_menu`.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
@@ -22,13 +26,15 @@ Por ahora tiene el menú principal y la batalla de prueba 7 contra 7, con figura
 ```
 godot --headless --import --path .
 godot --headless --path . --script res://pruebas/prueba_reglas.gd -- 40
+godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
+godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta
 godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 
-La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). La segunda juega una batalla entera con clics y la tercera recorre el menú.
+La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas; `prueba_mapa` la recorre con clics; `prueba_pantalla` juega la batalla del valle entera y `prueba_menu` recorre el menú.
 
 El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
 
@@ -39,10 +45,12 @@ python herramientas/dibujar_menu.py armas tmp/armas.png 1000 90
 python herramientas/armar_fondo.py tmp imagenes
 ```
 
+El mapa de la campaña se rehace con `python herramientas/dibujar_mapa.py datos imagenes`; qué datos bajar está al comienzo del archivo.
+
 ## Créditos
 
 Música de combate propia (`herramientas/armar_musica.py`, banco FluidR3, MIT). Música del menú de Alexander Zhelanov y Stian Grenborgen (FreeCol, CC BY 4.0) y efectos armados con muestras de Freedoom (BSD de 3 cláusulas) y MegaGlest (CC BY-SA 3.0), con `herramientas/armar_sonidos.py`. El detalle está en `sonidos/CREDITOS.txt`; la atribución de la música tiene que seguir en el juego.
 
-Las imágenes del menú son propias (`imagenes/CREDITOS.txt`).
+El mapa usa Natural Earth (dominio público) y Terrain Tiles de Mapzen (SRTM, GMTED2010 y ETOPO1). Las imágenes del menú son propias (`imagenes/CREDITOS.txt`).
 
 Tipografías IM Fell English SC y Alegreya, con licencia SIL OFL (en `fuentes/`).

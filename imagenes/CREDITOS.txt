@@ -6,3 +6,8 @@ herramientas/armar_fondo.py. De izquierda a derecha: Belgrano con la bandera, Sa
 Banderas (scripts/bandera.gdshader):
 - Celeste, blanca y celeste, sin sol: la adoptó el Congreso de Tucumán el 20 de julio de 1816. El sol se agregó en 1818.
 - Cruz de Borgoña: la de las tropas del rey de España, a lo lejos.
+
+mapa.jpg, mapa-norte.webp y regiones.png: dibujados con herramientas/dibujar_mapa.py.
+- Costas, ríos, lagos y límites: Natural Earth (naturalearthdata.com), dominio público. Las regiones son aproximadas a 1816.
+- Relieve: Terrain Tiles, de Mapzen (registry.opendata.aws/terrain-tiles), con datos SRTM, GMTED2010 y ETOPO1,
+  cortesía del U.S. Geological Survey y la NOAA.

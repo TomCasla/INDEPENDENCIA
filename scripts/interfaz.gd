@@ -13,6 +13,7 @@ signal tarjeta(id: int)
 signal sonar(cual: String)
 
 const Reglas := preload("res://scripts/reglas.gd")
+const Figuras := preload("res://scripts/figuras.gd")
 const Retrato := preload("res://scripts/retrato.gd")
 const TITULOS := preload("res://fuentes/titulos.woff2")
 const TEXTO := preload("res://fuentes/texto.woff2")
@@ -31,7 +32,7 @@ const ICONOS := {
 	"defensa": preload("res://iconos/defensa.svg"), "alcance": preload("res://iconos/alcance.svg"), "pasos": preload("res://iconos/pasos.svg"),
 	"girar": preload("res://iconos/girar.svg"), "deshacer": preload("res://iconos/deshacer.svg"), "retirada": preload("res://iconos/retirada.svg"),
 	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
-	"rapido": preload("res://iconos/rapido.svg"), "saltear": preload("res://iconos/saltear.svg"),
+	"rapido": preload("res://iconos/rapido.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
 	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
 }
@@ -123,6 +124,8 @@ var solo_carteles := false  # el menú principal usa los carteles y el tema, sin
 var raiz: Control
 var tema: Theme
 var etiquetas: Control
+var titulo: Label
+var rivales: Label  # cómo se llama el otro bando
 var estado: Label
 var ronda: Label
 var fuerzas: Array[Barra] = []
@@ -193,9 +196,9 @@ func _ready() -> void:
 	b_girar = _boton("Girar", girar, "girar", "Girar la unidad elegida (G, o clic derecho en una casilla)")
 	b_fin = _boton("Fin del turno", fin_turno, "fin", "Terminar el turno (Enter)")
 	b_batalla = _boton("Empezar la batalla", batalla, "batalla", "")
-	b_rapido = _boton("Rápido", rapido, "rapido", "Cámara rápida en el turno realista (Espacio la acelera un momento)")
+	b_rapido = _boton("Rápido", rapido, "rapido", "Cámara rápida en el turno del rival (Espacio la acelera un momento)")
 	b_rapido.toggle_mode = true
-	b_saltear = _boton("Saltear", saltear, "saltear", "Ir directo al final del turno realista")
+	b_saltear = _boton("Saltear", saltear, "saltear", "Ir directo al final del turno del rival")
 	for b: Button in [b_retirada, b_deshacer, b_girar, b_fin, b_batalla, b_rapido, b_saltear]:
 		barra.add_child(b)
 	_esquina(barra, Control.PRESET_BOTTOM_RIGHT)
@@ -254,7 +257,8 @@ func _armar_estado() -> void:
 	var t := HBoxContainer.new()
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
-	var ti := _titulo("La batalla del valle", 28)
+	titulo = _titulo("La batalla del valle", 28)
+	var ti := titulo
 	ti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_child(ti)
 	ronda = _titulo("", 22)
@@ -269,6 +273,8 @@ func _armar_estado() -> void:
 		var l := Label.new()
 		l.text = ["Patriotas", "Realistas"][i]
 		l.custom_minimum_size.x = 84
+		if i == 1:
+			rivales = l
 		l.add_theme_font_size_override("font_size", 18)
 		h.add_child(l)
 		var b := Barra.new(12)
@@ -496,7 +502,7 @@ func modo(m: String) -> void:
 
 func mostrar_fuerzas(est: Reglas) -> void:
 	for i in 2:
-		fuerzas[i].valor = est.hombres_de(i) / 164.0
+		fuerzas[i].valor = float(est.hombres_de(i)) / maxi(1, est.iniciales_de(i))
 		fuerzas[i].queue_redraw()
 		fuerzas_num[i].text = str(est.hombres_de(i))
 
@@ -559,6 +565,8 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	_f.marco.add_theme_stylebox_override("panel", _caja(Color("120d0a"), 3, 3, color))
 	_f.retrato.mostrar(f.tipo, f.bando)
 	_f.titulo.text = Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista"))
+	if f.bando == 1 and Figuras.bandidos:
+		_f.titulo.text = Reglas.BANDIDOS[f.tipo].replace("bandidos", "Bandidos")
 	_f.barra.valor = float(f.hombres) / f.inicial
 	_f.barra.tono = Color("8fd05e") if _f.barra.valor > .5 else (Color("f0b23c") if _f.barra.valor > .3 else Color("ea4a35"))
 	_f.barra.queue_redraw()
@@ -583,7 +591,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	if peligro:
 		t = _pintar("Ahí te pueden atacar: %s" % peligro, NARANJA)
 	elif f.bando == 1 or not jugando:
-		t = _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * Reglas.HUYE) - 1), APAGADO)
+		t = _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * f.huye) - 1), APAGADO)
 	elif f.ataco:
 		t = _pintar("Ya atacó", APAGADO)
 	elif q <= 0:
@@ -606,7 +614,7 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 	panel_ataque.visible = a != null
 	if a == null:
 		return
-	_a.titulo.text = ("Cargar contra " if modo_ataque == "choque" else "Disparar contra ") + NOMBRES[b.tipo]
+	_a.titulo.text = ("Cargar contra " if modo_ataque == "choque" else "Disparar contra ") + (Reglas.BANDIDOS[b.tipo] if Figuras.bandidos else NOMBRES[b.tipo])
 	var lados := [
 		[a, p.puntos.ataque, p.resp_min, p.resp_max, p.propia_huye, p.propia_puede_huir],
 		[b, p.puntos.defensa, p.min, p.max, p.huye, p.puede_huir],
@@ -758,7 +766,7 @@ func cuerpo_opciones(op: Dictionary, cambiar: Callable) -> Control:
 		if x[0] == "efectos":
 			s.drag_ended.connect(func(_c: bool): sonar.emit("fusiles"))
 		h.add_child(s)
-	for x in [["rapido", "Turno realista en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["completa", "Pantalla completa"]]:
+	for x in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["completa", "Pantalla completa"]]:
 		var b := CheckButton.new()
 		b.text = x[1]
 		b.focus_mode = Control.FOCUS_NONE
