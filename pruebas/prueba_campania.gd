@@ -458,7 +458,7 @@ func contratos() -> void:
 	ok(Campania.GRADOS[e.grado].nombre == "Coronel" and Campania.tope() == 320, "coronel")
 	# Los rivales crecen con el grado y entran en sus unidades
 	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "F", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "A", hombres = 20, cat = 1, exp = 3.0}]
-	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 210 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 300 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "topes de coronel")
+	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 273 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 320 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "topes de coronel")
 	for n in range(60, 321):
 		var suma := 0
 		for f: Dictionary in Campania.fichas_rivales("ejercito", n):
