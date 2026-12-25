@@ -17,6 +17,7 @@ const Guia := preload("res://scripts/guia.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Historia := preload("res://scripts/historia.gd")
+const Cierre := preload("res://scripts/cierre.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
@@ -70,6 +71,8 @@ var cuentas := {}
 var salteando := false
 var _confirmar_fin := false
 var _menu_abierto := false
+var _cierre: Cierre  # mientras dura el final, la cámara es suya
+var _ultimo := Vector3.ZERO  # dónde se vio por última vez a una unidad propia
 var _contada := false  # si ya se leyó la historia de antes de la batalla
 var _por_armar: Array[Callable] = Figuras.pendientes()
 
@@ -119,6 +122,7 @@ func _ready() -> void:
 	fx = Efectos.new()
 	add_child(fx)
 	_nueva()
+	fx.preparar(pivote - Vector3(0, 2, 0), regs.values()[0])
 
 
 # --- Preparación ---
@@ -1073,6 +1077,8 @@ func _mayus(t: String) -> String:
 
 
 func _sacar(f: Reglas.Ficha) -> void:
+	if f.bando == 0:
+		_ultimo = regs[f.id].position
 	regs[f.id].huir(campo)
 	regs.erase(f.id)
 	etqs[f.id].queue_free()
@@ -1126,7 +1132,14 @@ func _final(como: String) -> void:
 		else:
 			_sacar(f)
 	var p := partida
-	await _espera(2.6)
+	_cierre = Cierre.new()
+	add_child(_cierre)
+	_cierre.armar(self, como, "%s · %d %s" % [ui.titulo.text, _ronda(), "ronda" if _ronda() == 1 else "rondas"], _ultimo)
+	ui.raiz.visible = false
+	await _cierre.termino
+	_cierre.queue_free()
+	_cierre = null
+	ui.raiz.visible = true
 	if p != partida:
 		return
 	var filas := []
@@ -1241,6 +1254,9 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
 		pivote += v.rotated(Vector3.UP, giro) * delta * 7
 		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
+	if _cierre:
+		esc.ralear([], Vector2i.ZERO, delta / Engine.time_scale)
+		return
 	if (distancia < 9.5) != _de_cerca:
 		_de_cerca = distancia < 9.5
 		_detallar(get_tree().get_nodes_in_group("cuerpos"))
