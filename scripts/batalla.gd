@@ -23,6 +23,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Peligro:[/b] al apuntar a una casilla verde, un signo de exclamación marca a los enemigos que te podrían atacar ahí.
 [b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno). Además hay azar: entre parejos puede ganar cualquiera.
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
+[b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
 [b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
@@ -76,9 +77,8 @@ func _ready() -> void:
 		Reglas.usar_valle()
 		Escenario.hora = "valle"
 	if escaramuza:
-		if Reglas.ANCHO < 10:
-			distancia = 11.5
-			pivote.z = .4
+		distancia = {8: 11.5, 10: 13.2, 14: 17.2}.get(Reglas.ANCHO, distancia)
+		pivote.z = .4 if Reglas.ANCHO < 12 else .75
 		if Figuras.bandidos:
 			ellos = "los bandidos"
 	esc = Escenario.new()
@@ -159,6 +159,9 @@ func _nueva() -> void:
 	elif escaramuza:
 		if Reglas.DEFIENDE >= 0:
 			ui.anotar("Las entradas tienen un arco y una bandera.")
+		elif pelea.campo.has("escenario"):
+			var x: Dictionary = Reglas.ESCENARIOS[pelea.campo.escenario]
+			ui.anotar("%s. %s" % [x.nombre, x.nota])
 		_ubicar(pelea.nivel)
 	else:
 		_inicio()
@@ -298,7 +301,7 @@ func _se_ubica(c: Vector2i, quien: Reglas.Ficha = null) -> bool:
 		return false
 	if Reglas.DEFIENDE == 0:
 		return Reglas.adentro(c) and Reglas.en_ciudad(c) and not Reglas.terreno(c) in ["R", "X"]
-	return Reglas.adentro(c) and c.y >= Reglas.ALTO - (3 if est.aguante else 2) and Reglas.terreno(c) != "R"
+	return Reglas.adentro(c) and c.y >= Reglas.ALTO - (3 if est.aguante else 2) and not Reglas.terreno(c) in ["R", "W"]
 
 
 # --- Turno del jugador ---
@@ -405,7 +408,7 @@ func _marcar() -> void:
 ## Barricadas y casas vacías que la unidad puede romper en este turno.
 func _rompibles(f: Reglas.Ficha) -> Array[Vector2i]:
 	var r: Array[Vector2i] = []
-	if Reglas.DEFIENDE != 1 or not f.tipo in ["I", "A"]:
+	if Reglas.DEFIENDE == 0 or not f.tipo in ["I", "A"]:
 		return r
 	for y in Reglas.ALTO:
 		for x in Reglas.ANCHO:
@@ -415,15 +418,17 @@ func _rompibles(f: Reglas.Ficha) -> Array[Vector2i]:
 	return r
 
 
-## En las ciudades, dice qué es la casilla que se está apuntando.
+## Dice qué es la casilla que se está apuntando.
 func _explicar_casilla() -> void:
-	if Reglas.DEFIENDE < 0 or not fase in ["ubicar", "jugador"]:
+	if not fase in ["ubicar", "jugador"]:
 		return
 	var t := "Clic en una unidad y en una casilla celeste" if fase == "ubicar" else "Juegan los patriotas"
 	if Reglas.adentro(_apuntada):
 		t = {
 			"H": "Casa: a cubierto, sin costado ni espalda", "T": "Iglesia: a cubierto, ve todo y tira más lejos",
 			"X": "Barricada: la rompe un cañón o la infantería", "E": "Entrada: si la pisa el atacante, cae la ciudad", "S": "Escombros: cubren como el bosque",
+			"W": "Agua: no se cruza, pero no tapa los disparos", "V": "Vado: frena y ahí se defiende peor", "U": "Puente: se cruza sin frenar",
+			"P": "Pirca: frena y cubre de los disparos",
 		}.get(Reglas.terreno(_apuntada), t)
 	ui.estado.text = t
 
@@ -449,6 +454,8 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 				r.append(["en escombros", Reglas.B_BOSQUE_CABALLERIA])
 			r.append(["contra disparos", Reglas.B_BOSQUE_TIRO])
 		"H", "T": r.append(["contra disparos", Reglas.B_CASA_TIRO])
+		"P": r.append(["contra disparos", Reglas.B_PIRCA_TIRO])
+		"V": r.append(["en el vado", Reglas.B_VADO])
 	if f.bando == Reglas.DEFIENDE and Reglas.en_ciudad(c):
 		r.append(["defiende la ciudad", Reglas.PLUS])
 	if movidos == 0:
@@ -466,7 +473,7 @@ func _amenaza(f: Reglas.Ficha) -> Dictionary:
 			for x in Reglas.ANCHO:
 				var q := Vector2i(x, y)
 				var d := Reglas.distancia(c, q)
-				if Reglas.MAPA[y][x] in ["R", "X"] or d == 0:
+				if Reglas.MAPA[y][x] in ["R", "X", "W"] or d == 0:
 					continue
 				if (d == 1 and f.tipo != "A") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
 					r[q] = true
@@ -524,7 +531,7 @@ func _clic(c: Vector2i) -> void:
 		elegida = null
 		if not _terminada():
 			_marcar()
-	elif elegida and not alcanza.has(c) and est.mejor_romper(elegida, c, alcanza).x >= 0 and Reglas.DEFIENDE == 1:
+	elif elegida and not alcanza.has(c) and est.mejor_romper(elegida, c, alcanza).x >= 0 and Reglas.DEFIENDE != 0:
 		var u := elegida
 		var desde := est.mejor_romper(u, c, alcanza)
 		var p := partida
@@ -1085,7 +1092,7 @@ func _process(delta: float) -> void:
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.z -= 1
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
 		pivote += v.rotated(Vector3.UP, giro) * delta * 7
-		pivote = pivote.clamp(Vector3(-6, 0, -5.5), Vector3(6, 0, 5.5))
+		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
 	var inclina := deg_to_rad(lerpf(36, 52, clampf((distancia - 6) / 10, 0, 1)))
 	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
 	cam.look_at(pivote)
@@ -1160,7 +1167,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed:
 		match ev.button_index:
 			MOUSE_BUTTON_WHEEL_UP: distancia = maxf(6, distancia * .92)
-			MOUSE_BUTTON_WHEEL_DOWN: distancia = minf(19, distancia * 1.08)
+			MOUSE_BUTTON_WHEEL_DOWN: distancia = minf(maxf(19, 7 + Reglas.ANCHO), distancia * 1.08)
 			MOUSE_BUTTON_LEFT:
 				if not ocupado:
 					_apuntada = _bajo_mouse()

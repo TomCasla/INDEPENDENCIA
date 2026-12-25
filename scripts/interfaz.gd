@@ -298,6 +298,9 @@ func _armar_estado() -> void:
 	registro.add_theme_color_override("font_color", Color.WHITE)
 	registro.add_theme_color_override("font_outline_color", Color("1a1412"))
 	registro.add_theme_constant_override("outline_size", 6)
+	registro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	registro.custom_minimum_size.x = 350
+	registro.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	izq.add_child(registro)
 
 

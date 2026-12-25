@@ -17,15 +17,24 @@ func ok(cond: bool, que: String) -> void:
 func _init() -> void:
 	Campania.dado.seed = 5
 	Campania.ARCHIVO = "user://prueba-%d.sav" % OS.get_process_id()
+	var a_mano := {}
 	for t: String in Reglas.ESCARAMUZAS:
-		for c in Reglas.ESCARAMUZAS[t].size():
-			revisar_campo({terreno = t, cual = c, grande = false})
-		for c in Reglas.BATALLAS[t].size():
-			revisar_campo({terreno = t, cual = c, grande = true})
-	for i in 40:
-		Campania.nueva("normal")
-		var antes: Dictionary = Campania._sortear_campo("monte")
-		ok(Campania._sortear_campo("monte").cual != antes.cual, "no repite el campo")
+		for m: String in Reglas.MEDIDAS:
+			var l := Reglas.campos(t, m)
+			ok(l.size() >= 2, "hay de donde elegir: %s %s" % [t, m])
+			for c: Dictionary in l:
+				revisar_campo(c, Reglas.MEDIDAS[m])
+				if c.has("escenario"): a_mano[c.escenario] = true
+			for i in 20:
+				Campania.nueva("normal")
+				var antes: Dictionary = Campania._sortear_campo(t, m)
+				var luego: Dictionary = Campania._sortear_campo(t, m)
+				ok([luego.get("cual"), luego.get("escenario")] != [antes.get("cual"), antes.get("escenario")], "no repite el campo")
+				Reglas.usar_campo(Campania._sortear_campo(t, m, true))
+				ok(not "W" in "".join(Reglas.MAPA), "emboscada sin ríos")
+	ok(a_mano.size() == Reglas.ESCENARIOS.size(), "todos los escenarios pueden tocar")
+	for x: Array in [[2, 20, "chico"], [6, 99, "chico"], [6, 100, "mediano"], [9, 90, "mediano"], [10, 90, "grande"], [12, 200, "grande"], [14, 250, "enorme"], [11, 330, "enorme"]]:
+		ok(Reglas.medida(x[0], x[1]) == x[2], "medida: %s" % [x])
 	Campania.nueva("normal")
 	var e := Campania.e
 	ok(Campania.hombres() == 30 and e.plata == 20 and Campania.fecha() == "1 de septiembre de 1816", "comienzo: " + Campania.fecha())
@@ -103,32 +112,34 @@ func _init() -> void:
 
 
 ## Cada campo es parejo para los dos bandos y no se puede tapar con una sola unidad.
-func revisar_campo(campo: Dictionary) -> void:
+func revisar_campo(campo: Dictionary, lados: Vector2i) -> void:
 	for espejo in [false, true]:
 		campo.espejo = espejo
 		Reglas.usar_campo(campo)
 		var que := str(campo)
-		ok(Reglas.ANCHO == (12 if campo.grande else 8) and Reglas.ALTO == (11 if campo.grande else 7), "tamaño " + que)
+		ok(Vector2i(Reglas.ANCHO, Reglas.ALTO) == lados, "tamaño " + que)
 		for y in Reglas.ALTO:
 			ok(Reglas.MAPA[y].length() == Reglas.ANCHO, "ancho " + que)
 			for x in Reglas.ANCHO:
 				ok(Reglas.MAPA[y][x] == Reglas.MAPA[Reglas.ALTO - 1 - y][Reglas.ANCHO - 1 - x], "campo simétrico " + que)
-		ok(not "R" in Reglas.MAPA[1] + Reglas.MAPA[Reglas.ALTO - 2], "sin rocas donde se ubica la tropa " + que)
-		# De un lado al otro hay al menos dos pasos: tapando cualquier casilla del medio se sigue llegando
-		var medio := Reglas.ALTO / 2
-		for tapon in Reglas.ANCHO:
-			var est := Reglas.new()
-			if Reglas.MAPA[medio][tapon] != "R": est.agregar("I", 1, Vector2i(tapon, medio))
-			var f := est.agregar("I", 0, Vector2i(3, Reglas.ALTO - 1))
-			f.pasos = 40
-			var r := {f.pos: true}
-			var cola := [f.pos]
+		for t in ["R", "W", "H"]:
+			ok(not t in Reglas.MAPA[0] + Reglas.MAPA[1] + Reglas.MAPA[Reglas.ALTO - 2] + Reglas.MAPA[Reglas.ALTO - 1], "sin rocas donde se ubica la tropa " + que)
+		# De un lado al otro hay al menos dos pasos: tapando cualquier casilla se sigue llegando
+		for k in Reglas.ANCHO * (Reglas.ALTO - 4):
+			var tapon := Vector2i(k % Reglas.ANCHO, 2 + k / Reglas.ANCHO)
+			var tapado := {tapon: true}
+			var r := {Vector2i(3, Reglas.ALTO - 1): true}
+			var cola := r.keys()
 			while cola:
-				f.pos = cola.pop_front()
-				for q: Vector2i in est.alcanzables(f):
-					if not r.has(q):
-						r[q] = true
-						cola.append(q)
+				var p: Vector2i = cola.pop_back()
+				for d: Vector2i in Reglas.PASOS:
+					var q := p + d
+					if not Reglas.adentro(q) or r.has(q) or q == tapon or not Reglas.puede_pisar("C", q):
+						continue
+					if d.x != 0 and d.y != 0 and Reglas._tapada(Vector2i(q.x, p.y), tapado) and Reglas._tapada(Vector2i(p.x, q.y), tapado):
+						continue
+					r[q] = true
+					cola.append(q)
 			ok(r.has(Vector2i(4, 0)), "hay dos pasos en " + que)
 
 
@@ -206,7 +217,7 @@ func expediciones() -> void:
 	Campania.salir_expedicion("territorio")
 	Campania.viaje = {desde = "humahuaca", hasta = "humahuaca", dias = 2, terreno = "quebrada", evento = {clase = "patrulla", k = .8, hombres = 100}}
 	Campania.preparar_pelea()
-	ok(Campania.pelea.campo.grande and Campania.pelea.titulo == "Batalla", "campo grande")
+	ok(Campania.pelea.campo.get("medida") == "grande" and Campania.pelea.titulo == "Batalla", "campo grande")
 	Campania.cerrar_pelea("gana", [{pie = 0, huidos = 4, caidos = 16}, {pie = 20, huidos = 0, caidos = 20}, {pie = 25, huidos = 0, caidos = 0}, {pie = 0, huidos = 5, caidos = 20}, {pie = 0, huidos = 2, caidos = 8}])
 	e = Campania.e
 	ok(Campania.en_pie() == 50 and Campania.hombres() == 88 and e.plata == 320, "en pie %d de %d, plata %d" % [Campania.en_pie(), Campania.hombres(), e.plata])

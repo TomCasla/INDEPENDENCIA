@@ -1159,7 +1159,10 @@ static func preparar_pelea(esperar := false) -> void:
 	var indices := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].hombres > 0)
 	var propias := indices.map(func(i: int): return {tipo = e.ejercito[i].tipo, hombres = e.ejercito[i].hombres})
 	var rivales := fichas_rivales(ev.clase, ev.hombres)
-	var grande: bool = propias.size() + rivales.size() > 10 or ev.hombres >= GRANDE
+	var cuantos := 0
+	for f: Dictionary in propias + rivales:
+		cuantos += f.hombres
+	var medida: String = Reglas.medida(propias.size() + rivales.size(), cuantos)
 	var emboscada: bool = ev.clase == "emboscada" and not ev.descubierta
 	var ciudad := ""
 	if ev.clase == "defensa":
@@ -1172,7 +1175,7 @@ static func preparar_pelea(esperar := false) -> void:
 		moral = 0
 	pelea = {
 		clase = ev.clase, titulo = {"defensa": "Defensa de %s", "asalto": "Asalto a %s"}[ev.clase] % LUGARES[ciudad].nombre if ciudad else "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
-		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, grande), nivel = e.nivel, cansados = cansancio() > 0,
+		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, medida, emboscada), nivel = e.nivel, cansados = cansancio() > 0,
 		propias = propias, rivales = rivales, indices = indices, moral = moral, huye = r.get("huye", Reglas.HUYE),
 		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
 		estilo = "lanzado" if esperar or emboscada else "equilibrado",
@@ -1199,16 +1202,24 @@ static func _campo_ciudad(l: String) -> Dictionary:
 
 
 ## Un campo distinto de los dos últimos de ese terreno, a veces en espejo y a cualquier hora del día.
-static func _sortear_campo(terreno: String, grande := false) -> Dictionary:
+## En las emboscadas la tropa va por el medio del campo, así que no hay ríos.
+static func _sortear_campo(terreno: String, medida := "chico", seco := false) -> Dictionary:
 	if not e.has("campos"):
 		e.campos = {}
-	var cuales: Array = (Reglas.BATALLAS if grande else Reglas.ESCARAMUZAS)[terreno]
-	var clave := terreno + (" grande" if grande else "")
-	var usados: Array = e.campos.get(clave, [])
-	var libres := range(cuales.size()).filter(func(i: int): return not i in usados)
-	var cual: int = libres[dado.randi() % libres.size()]
-	e.campos[clave] = (usados + [cual]).slice(-mini(2, cuales.size() - 1))
-	return {terreno = terreno, grande = grande, cual = cual, espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]}
+	var cuales := Reglas.campos(terreno, medida)
+	var usados: Array = e.campos.get(terreno, []).map(func(x): return str(x))  # antes eran números
+	var nombre := func(c: Dictionary) -> String: return c.get("escenario", "%s %d" % [medida, c.get("cual", 0)])
+	var secos := cuales.filter(func(c): return not (seco and c.has("escenario") and "W" in "".join(Reglas.ESCENARIOS[c.escenario].filas)))
+	var libres := secos.filter(func(c): return not nombre.call(c) in usados)
+	if libres.is_empty():
+		libres = secos.filter(func(c): return nombre.call(c) != usados[-1])
+	if libres.is_empty():
+		libres = secos
+	var campo: Dictionary = libres[dado.randi() % libres.size()]
+	e.campos[terreno] = (usados + [nombre.call(campo)]).slice(-2)
+	campo.espejo = dado.randf() < .5
+	campo.hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]
+	return campo
 
 
 static func preparar_prologo(nivel: String) -> void:

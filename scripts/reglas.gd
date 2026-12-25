@@ -31,13 +31,18 @@ const B_BOSQUE_CABALLERIA := -5
 const B_CASA_TIRO := 5
 const B_CASA_CHOQUE := 1
 const B_BARRICADA := 4
+## Pircas (paredes bajas de piedra) y vados: lo que suman o restan a la defensa del que está ahí.
+const B_PIRCA_TIRO := 2
+const B_PIRCA_CHOQUE := 1
+const B_VADO := -1
 const GOLPES_CASA := 2  # cañonazos que aguanta una casa
 const ASALTO := 15  # rondas que tiene el atacante para tomar la ciudad
 const HUYE := 0.25
 const AZAR := 0.3
 const RADIO_GENERAL := 2
 
-## Los tableros. B bosque, L loma, R roca. El lado realista es el patriota dado vuelta.
+## Los tableros. B bosque, L loma, R roca, W agua, V vado, U puente, P pirca, H casa. El lado realista
+## es el patriota dado vuelta.
 ## El valle es el de la batalla grande.
 const VALLE := [
 	"............",
@@ -99,6 +104,46 @@ const BATALLAS := {
 		["....B.......", ".L.......BB.", "..R.........", ".....BB....."],
 	],
 }
+## Los escenarios con nombre. Se escriben desde la primera fila hasta la del medio, que tiene que ser capicúa;
+## el resto sale de dar vuelta eso. En la primera y la segunda se ubica la tropa: sin rocas, agua ni casas.
+## terrenos: en cuáles puede tocar; el paisaje toma el color del terreno, salvo que tenga uno propio.
+const ESCENARIOS := {
+	"vado": {nombre = "El vado", medida = "mediano", terrenos = ["lomas", "quebrada", "monte", "llano"],
+		nota = "El agua no se cruza, pero no tapa los disparos. En los vados se frena y se defiende peor.",
+		filas = ["..........", "..........", "..B....L..", "WVVW...B..", "...WWWW..."]},
+	"posta": {nombre = "La posta", medida = "mediano", terrenos = ["lomas", "monte", "llano"],
+		nota = "A las azoteas suben la infantería y los fusileros. Las pircas del corral frenan y cubren de los disparos.",
+		filas = ["..........", "..........", "L.B....PP.", "........P.", "...H..H..."]},
+	"salina": {nombre = "La salina", medida = "mediano", terrenos = ["quebrada", "llano"], paisaje = "salina",
+		nota = "Todo a la vista y casi sin reparo: campo para caballería y cañones.",
+		filas = ["..........", "..........", "..........", "..L....R..", ".........."]},
+	"banado": {nombre = "El bañado", medida = "mediano", terrenos = ["monte", "llano"], paisaje = "bañado",
+		nota = "Las lagunas no se cruzan, pero no tapan los disparos. En la parte baja se frena y se defiende peor.",
+		filas = ["..........", "..........", ".WW....B..", "..W..W...B", "B...VV...B"]},
+	"desfiladero": {nombre = "El desfiladero", medida = "mediano", terrenos = ["lomas", "quebrada"],
+		nota = "Un solo paso entre las peñas, con una loma en el medio.",
+		filas = ["..........", "B........B", "RR.....BRR", "RRR....RRR", "RR..LL..RR"]},
+	"puente": {nombre = "El puente", medida = "enorme", terrenos = ["lomas", "quebrada", "monte", "llano"],
+		nota = "El río se cruza por el puente o por los vados, donde se frena y se defiende peor.",
+		filas = ["..............", "..............", "..BB......L...", ".........LL...", "..........B...", "WWVVWW.....B..", ".....WUUW....."]},
+	"lomadas": {nombre = "Las dos lomadas", medida = "enorme", terrenos = ["lomas", "quebrada", "llano"],
+		nota = "Cada lado tiene su altura, y la del medio es de quien llegue primero.",
+		filas = ["..............", "..............", "..LLL.........", ".LLLL.....B...", "..LL.....BB...", "R.......L.....", "R....LLLL....R"]},
+	"hacienda": {nombre = "La hacienda", medida = "enorme", terrenos = ["lomas", "monte", "llano"],
+		nota = "A las azoteas suben la infantería y los fusileros. Las pircas frenan y cubren de los disparos.",
+		filas = ["..............", "..............", ".BB......PPP..", ".B.......P.P..", "....PP...P....", "..........B...", "....H.HH.H...."]},
+	"monte": {nombre = "El monte cerrado", medida = "enorme", terrenos = ["monte"],
+		nota = "Entre los árboles se frena y casi no se ve al enemigo. Los claros son los caminos.",
+		filas = ["..............", "..............", "BB..BBB...BB.B", "B..BB..B....BB", "..B...BB.B..B.", "BB..W..B..BB..", "B..BB....BB..B"]},
+	"abra": {nombre = "El abra", medida = "enorme", terrenos = ["quebrada"],
+		nota = "Dos pasos entre los cerros: se puede forzar uno o rodear por el otro.",
+		filas = ["..............", "B............B", "RR...L.....RRR", "RRR....B....RR", "RR..RR....L.RR", "R..RRR.B....RR", "R..L..RR..L..R"]},
+}
+## Ancho y alto de cada medida.
+const MEDIDAS := {"chico": Vector2i(8, 7), "mediano": Vector2i(10, 9), "grande": Vector2i(12, 11), "enorme": Vector2i(14, 13)}
+## Desde cuántas unidades, sumando los dos lados, toca cada medida; y desde cuántos hombres en total.
+const DESDE_UNIDADES := {"enorme": 13, "grande": 10, "mediano": 7}
+const DESDE_HOMBRES := {"enorme": 320, "grande": 180, "mediano": 100}
 ## Las ciudades, de 12 x 11, con el lado defendido arriba. H casa, T campanario, E entrada; 1, 2 y 3 son los
 ## lugares de las barricadas, según cuántas líneas haya levantadas. La ciudad son las primeras cinco filas.
 const CIUDADES := {
@@ -116,6 +161,8 @@ static var MAPA: Array = VALLE
 static var ANCHO := 12
 static var ALTO := 11
 static var TERRENO := "valle"  # solo cambia cómo se ve
+static var CASAS := false  # si hay casas, para no buscarlas cuando no
+static var RODEOS := false  # si hay que buscar el paso para llegar: el rival cuenta los pasos y no la distancia
 static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
 static var PLUS := 1  # puntos de defensa que da estar en la ciudad
 static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
@@ -134,7 +181,27 @@ static func usar_escaramuza(terreno_: String, cual: int, espejo := false) -> voi
 	_usar(m.map(func(f: String): return f.reverse()) if espejo else m, terreno_)
 
 
-## campo: {terreno, cual, espejo, grande}. Los grandes son de 12 x 11.
+## Qué medida de campo le toca a una pelea, según las unidades y los hombres de los dos lados.
+static func medida(unidades: int, hombres: int) -> String:
+	for m: String in DESDE_UNIDADES:
+		if unidades >= DESDE_UNIDADES[m] or hombres >= DESDE_HOMBRES[m]:
+			return m
+	return "chico"
+
+
+## Los campos de un terreno y una medida: cada uno es {terreno, medida, cual} o {terreno, escenario}.
+static func campos(terreno_: String, medida_: String) -> Array:
+	var r := []
+	var sueltos: Dictionary = {"chico": ESCARAMUZAS, "grande": BATALLAS}.get(medida_, {})
+	for i in sueltos.get(terreno_, []).size():
+		r.append({terreno = terreno_, medida = medida_, cual = i})
+	for k: String in ESCENARIOS:
+		if ESCENARIOS[k].medida == medida_ and terreno_ in ESCENARIOS[k].terrenos:
+			r.append({terreno = terreno_, escenario = k})
+	return r
+
+
+## campo: uno de campos(), con espejo.
 ## Con ciudad, es un asalto: {ciudad, defiende, barricadas, plus, espejo}.
 static func usar_campo(c: Dictionary) -> void:
 	if c.has("ciudad"):
@@ -149,7 +216,15 @@ static func usar_campo(c: Dictionary) -> void:
 		DEFIENDE = c.defiende
 		PLUS = c.plus
 		return
-	if not c.get("grande", false):
+	if c.has("escenario"):
+		var x: Dictionary = ESCENARIOS[c.escenario]
+		var filas: Array = x.filas.duplicate()
+		for i in range(x.filas.size() - 2, -1, -1):
+			filas.append(x.filas[i].reverse())
+		_usar(filas.map(func(f: String): return f.reverse()) if c.espejo else filas, x.get("paisaje", c.terreno))
+		RODEOS = true
+		return
+	if c.medida == "chico":
 		usar_escaramuza(c.terreno, c.cual, c.espejo)
 		return
 	var t: Array = BATALLAS[c.terreno][c.cual]
@@ -165,6 +240,32 @@ static func _usar(m: Array, terreno_: String) -> void:
 	ANCHO = m[0].length()
 	DEFIENDE = -1
 	_golpes = {}
+	_recorridos = {}
+	CASAS = m.any(func(f: String): return "H" in f or "T" in f)
+	RODEOS = false
+
+
+static var _recorridos := {}  # casilla -> {casilla: pasos}
+
+
+## Pasos entre dos casillas rodeando el agua y las rocas, sin contar a las tropas. En los campos sin nombre, la distancia de siempre.
+static func recorrido(a: Vector2i, b: Vector2i) -> int:
+	if not RODEOS:
+		return distancia(a, b)
+	if not _recorridos.has(b):
+		var d := {b: 0}
+		var cola: Array[Vector2i] = [b]
+		var i := 0
+		while i < cola.size():
+			var c := cola[i]
+			i += 1
+			for p: Vector2i in DIR:
+				var q := c + p
+				if adentro(q) and not d.has(q) and not MAPA[q.y][q.x] in ["W", "R"]:
+					d[q] = d[c] + 1
+					cola.append(q)
+		_recorridos[b] = d
+	return _recorridos[b].get(a, 99)
 
 
 # --- Ciudades ---
@@ -368,7 +469,7 @@ static func _en_fila(n: int) -> Array[Vector2i]:
 	var r: Array[Vector2i] = []
 	for y in ALTO:
 		for x in ANCHO:
-			if MAPA[y][x] != "R":
+			if not MAPA[y][x] in ["R", "W", "H", "T"]:
 				r.append(Vector2i(x, y))
 	var lejos := func(c: Vector2i): return absi(c.y - m.y) * 100 + absi(c.x - m.x) * 2 + int(c.x > m.x)
 	r.sort_custom(func(a, b): return lejos.call(a) < lejos.call(b))
@@ -415,7 +516,7 @@ static func _en_la_ciudad(tipos: Array) -> Array[Vector2i]:
 ## A las azoteas solo suben la infantería y los fusileros. Nadie se para sobre una barricada.
 static func puede_pisar(tipo: String, c: Vector2i) -> bool:
 	var t: String = MAPA[c.y][c.x]
-	return t != "R" and t != "X" and (tipo in ["I", "F"] or not t in ["H", "T"])
+	return not t in ["R", "X", "W"] and (tipo in ["I", "F"] or not t in ["H", "T"])
 
 
 ## Se terminaron las rondas y el jugador no pudo entrar.
@@ -529,13 +630,13 @@ func alcanzables(f: Ficha) -> Dictionary:
 			# En diagonal no se pasa si las dos casillas de los costados están tapadas
 			if d.x != 0 and d.y != 0 and _tapada(Vector2i(q.x, c.y), ocupadas) and _tapada(Vector2i(c.x, q.y), ocupadas):
 				continue
-			r[q] = [e[0] + 1, t in ["B", "H", "T", "S"], c]
+			r[q] = [e[0] + 1, t in ["B", "H", "T", "S", "V", "P"], c]
 			cola.append(q)
 	return r
 
 
 static func _tapada(c: Vector2i, ocupadas: Dictionary) -> bool:
-	return ocupadas.has(c) or MAPA[c.y][c.x] in ["R", "X", "H", "T"]
+	return ocupadas.has(c) or MAPA[c.y][c.x] in ["R", "X", "H", "T", "W"]
 
 
 static func camino(r: Dictionary, hasta: Vector2i) -> Array[Vector2i]:
@@ -610,7 +711,7 @@ func alcance_de_tiro(a: Ficha, desde: Vector2i, movidos: int) -> Dictionary:
 		for x in ANCHO:
 			var q := Vector2i(x, y)
 			var d := distancia(desde, q)
-			if d <= alcance_de(a, desde) and q != desde and not pegadas(desde, q) and MAPA[y][x] != "R" and ve(desde, q):
+			if d <= alcance_de(a, desde) and q != desde and not pegadas(desde, q) and not MAPA[y][x] in ["R", "W"] and ve(desde, q):
 				r[q] = true
 	return r
 
@@ -671,6 +772,8 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 			de.append(["Bosque" if tb == "B" else "Escombros", B_BOSQUE_CHOQUE])
 		if es_casa(b.pos):
 			de.append(["En la azotea", B_CASA_CHOQUE])
+		elif tb == "P":
+			de.append(["Tras la pirca", B_PIRCA_CHOQUE])
 		var l := lado(b, a.pos)
 		if l == "espalda":
 			at.append(["Por la espalda", B_ESPALDA])
@@ -680,8 +783,12 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 		de.append(["Bosque" if tb == "B" else "Escombros", B_BOSQUE_TIRO])
 	elif es_casa(b.pos):
 		de.append(["En la azotea", B_CASA_TIRO])
+	elif tb == "P":
+		de.append(["Tras la pirca", B_PIRCA_TIRO])
 	elif tras_barricada(b.pos, a.pos):
 		de.append(["Tras la barricada", B_BARRICADA])
+	if tb == "V":
+		de.append(["En el vado", B_VADO])
 	if b.bando == DEFIENDE and en_ciudad(b.pos):
 		de.append(["Defiende la ciudad", PLUS])
 	return {ataque = at, defensa = de}
