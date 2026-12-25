@@ -56,9 +56,13 @@ const ASALTO := 15  # rondas que tiene el atacante para tomar la ciudad
 const HUYE := 0.25
 const AZAR := 0.3
 const RADIO_GENERAL := 2
+## Hombres que entran en una unidad.
+const UNIDAD_MAX := 50
+const BATERIA_MAX := 20
 ## Habilidades del general (ver habilidades.gd): una orden por turno y cada una una sola vez por batalla.
 const Habilidades := preload("res://scripts/habilidades.gd")
-const B_ORDEN := 2  # puntos de Descarga cerrada, A la carga y Ni un paso atrás
+const Categorias := preload("res://scripts/categorias.gd")
+const B_ORDEN := 2  # puntos de ¡Al ataque!
 const RADIO_ARENGA := 3
 
 ## Los tableros. B bosque, L loma, R roca, W agua, V vado, U puente, P pirca, H casa. El lado realista
@@ -193,6 +197,8 @@ static var ALTO := 11
 static var TERRENO := "valle"  # solo cambia cómo se ve
 static var CASAS := false  # si hay casas, para no buscarlas cuando no
 static var RODEOS := false  # si hay que buscar el paso para llegar: el rival cuenta los pasos y no la distancia
+static var ESCENA := false  # es el campo liso de una cinemática
+static var PLAZA := false  # y entero de tierra pisada, como la plaza de una ciudad
 static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
 static var PLUS := 1  # puntos de defensa que da estar en la ciudad
 static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
@@ -232,10 +238,19 @@ static func campos(terreno_: String, medida_: String) -> Array:
 
 
 ## campo: uno de campos(), con espejo.
+## Con plaza, es el terreno liso para una cinemática: {plaza, terreno, largo}.
 ## Con ciudad, es un asalto: {ciudad, defiende, barricadas, plus, espejo}.
 static func usar_campo(c: Dictionary) -> void:
 	if c.has("valle"):
 		usar_valle()
+		return
+	if c.has("plaza"):
+		var m := []
+		m.resize(c.largo)
+		m.fill("..............")
+		_usar(m, c.terreno)
+		PLAZA = c.plaza
+		ESCENA = true
 		return
 	if c.has("guiada"):
 		_usar(GUIADA, "lomas")
@@ -275,6 +290,8 @@ static func _usar(m: Array, terreno_: String) -> void:
 	ALTO = m.size()
 	ANCHO = m[0].length()
 	DEFIENDE = -1
+	PLAZA = false
+	ESCENA = false
 	_golpes = {}
 	_recorridos = {}
 	CASAS = m.any(func(f: String): return "H" in f or "T" in f)
@@ -307,7 +324,7 @@ static func recorrido(a: Vector2i, b: Vector2i) -> int:
 # --- Ciudades ---
 
 static func en_ciudad(c: Vector2i) -> bool:
-	return DEFIENDE >= 0 and (c.y < FILAS_CIUDAD if DEFIENDE == 1 else c.y >= ALTO - FILAS_CIUDAD)
+	return PLAZA or DEFIENDE >= 0 and (c.y < FILAS_CIUDAD if DEFIENDE == 1 else c.y >= ALTO - FILAS_CIUDAD)
 
 
 static func es_casa(c: Vector2i) -> bool:
@@ -396,6 +413,9 @@ class Ficha:
 	var recibidos := 0  # ataques que le hicieron en el turno que corre, de cualquier bando
 	var forma := ""  # la formación, o "" si es la normal
 	var huye := HUYE  # con qué parte de sus hombres huye
+	var cat := Categorias.ENLISTADOS  # ver categorias.gd; en el general no cuenta
+	var montado := false  # el general con su séquito a caballo
+	var partes := {}  # si se le unieron otras: id -> hombres de cada una
 
 	func copia() -> Ficha:
 		var n := Ficha.new()
@@ -403,7 +423,7 @@ class Ficha:
 		n.hombres = hombres; n.inicial = inicial; n.tiro = tiro; n.choque = choque
 		n.defensa = defensa; n.alcance = alcance; n.pasos = pasos; n.moral = moral
 		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.recibidos = recibidos; n.huye = huye
-		n.forma = forma; n.cambios = cambios
+		n.forma = forma; n.cambios = cambios; n.cat = cat; n.montado = montado
 		return n
 
 
@@ -419,6 +439,7 @@ var habilidades: Array = []  # las del general del jugador
 var dadas: Array = []  # las órdenes que ya dio en esta batalla
 var orden := ""  # la que vale ahora
 var dio_orden := false  # en este turno
+var unidas := {}  # id de la que se unió -> la ficha donde está ahora
 var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
@@ -469,16 +490,42 @@ func copia() -> RefCounted:
 	return n
 
 
-func agregar(tipo: String, bando: int, pos: Vector2i, hombres := 0) -> Ficha:
+func agregar(tipo: String, bando: int, pos: Vector2i, hombres := 0, cat := Categorias.ENLISTADOS) -> Ficha:
 	var t: Dictionary = TIPOS[tipo]
 	var f := Ficha.new()
 	f.id = fichas.size(); f.tipo = tipo; f.bando = bando; f.pos = pos
 	f.mira = 0 if bando == 0 else 2
 	f.hombres = hombres if hombres else int(t.hombres); f.inicial = f.hombres; f.tiro = t.tiro; f.choque = t.choque
 	f.defensa = t.defensa; f.alcance = t.alcance; f.pasos = t.pasos
+	_calificar(f, cat)
 	fichas.append(f)
 	_iniciales[bando] += f.hombres
 	return f
+
+
+## Los puntos que da la categoría. En los cañones solo cambia la puntería, y el general no tiene.
+static func _calificar(f: Ficha, cat: int) -> void:
+	if f.tipo == "G":
+		return
+	var t: Dictionary = TIPOS[f.tipo]
+	var p: int = Categorias.TODAS[cat].puntos
+	f.cat = cat
+	f.huye = Categorias.TODAS[cat].huye
+	f.tiro = t.tiro + p if t.tiro else 0
+	if f.tipo != "A":
+		f.choque = t.choque + p
+		f.defensa = t.defensa + p
+
+
+## El general sube a caballo con su escolta.
+static func montar(f: Ficha) -> void:
+	f.montado = true
+	f.choque = Habilidades.MONTADO.choque
+	f.pasos = Habilidades.MONTADO.pasos
+
+
+static func a_caballo(f: Ficha) -> bool:
+	return f.tipo == "C" or f.montado
 
 
 ## Pone las fichas de una pelea de la campaña (ver Campania.preparar_pelea). Las propias van primero.
@@ -502,12 +549,13 @@ func armar(p: Dictionary) -> void:
 			var x: int = ANCHO / 2 + (k + 1) / 2 * (-1 if k % 2 else 1)
 			var abajo: bool = bando == 0 or (emboscada and i % 2 == 1)
 			var c := Vector2i(x if abajo else ANCHO - 1 - x, ALTO - 2 + atras if abajo else 1 - atras)
-			var f := agregar(l[i].tipo, bando, lugares[i] if lugares else c, l[i].hombres)
+			var f := agregar(l[i].tipo, bando, lugares[i] if lugares else c, l[i].hombres, l[i].get("cat", Categorias.ENLISTADOS))
 			f.nombre = l[i].get("nombre", "")
 			f.mira = l[i].get("mira", f.mira)
 			f.pos = l[i].get("pos", f.pos)
 			if bando == 1:
-				f.huye = p.get("huye", HUYE)
+				if p.has("huye"):
+					f.huye = p.huye
 				f.moral = p.get("moral", 1)
 				if p.get("descuidados", false):
 					f.mira = i % 4
@@ -516,10 +564,8 @@ func armar(p: Dictionary) -> void:
 			else:
 				if cansados:
 					f.moral = 0
-				if "leyenda" in habilidades and f.tipo in ["G", "I"]:
-					f.moral += 1
-				if "veteranos" in habilidades:
-					f.huye = Habilidades.HUYE_VETERANOS
+				if "sequito" in habilidades and f.tipo == "G":
+					montar(f)
 				if emboscada:
 					f.mira = 1  # iban en marcha: los atacan de costado
 
@@ -672,16 +718,10 @@ func radio(bando: int) -> int:
 	return Habilidades.RADIO_VOZ if bando == 0 and "voz" in habilidades else RADIO_GENERAL
 
 
-## Las órdenes de ataque y de marcha valen por el turno del jugador; la de aguantar, hasta el siguiente.
+## La orden de ataque vale por el turno del jugador.
 func _vence_orden(bando: int) -> void:
 	if bando == 0:
 		dio_orden = false
-	elif orden == "firmes":
-		return
-	if orden == "redoblado":
-		for f in fichas:
-			if f.bando == 0:
-				f.pasos -= 1
 	orden = ""
 
 
@@ -725,10 +765,7 @@ func ordenar(cual: String, f: Ficha = null) -> Array[Ficha]:
 			r.append(f)
 		_:
 			orden = cual
-			r = fichas.filter(func(x: Ficha): return x.bando == 0 and (cual != "descarga" or x.tiro > 0) and (cual != "carga" or x.tipo != "A"))
-			if cual == "redoblado":
-				for x in r:
-					x.pasos += 1
+			r = fichas.filter(func(x: Ficha): return x.bando == 0)
 	return r
 
 
@@ -806,6 +843,63 @@ func formar(f: Ficha, cual: String) -> void:
 	f.forma = cual
 	f.movidos += 1
 	f.cambios += 1
+
+
+static func maximo(tipo: String) -> int:
+	return BATERIA_MAX if tipo == "A" else UNIDAD_MAX
+
+
+## Las unidades propias a las que f se puede unir ahora: del mismo tipo, pegadas, sin haber atacado y con lugar.
+func puede_unir(f: Ficha) -> Array[Ficha]:
+	if f.tipo == "G" or f.ataco or f.movidos >= f.pasos or f.forma == "cuadro":
+		return []
+	return fichas.filter(func(o: Ficha): return o != f and o.bando == f.bando and o.tipo == f.tipo and not o.ataco and pegadas(f.pos, o.pos) and f.hombres + o.hombres <= maximo(f.tipo))
+
+
+## f se une a otra, que queda en su lugar con la calidad promedio. A las dos se les termina el turno.
+func unir(f: Ficha, otra: Ficha) -> void:
+	var total := f.hombres + otra.hombres
+	var cat := roundi((f.cat * f.hombres + otra.cat * otra.hombres) / float(total))
+	var partes := repartir(otra)
+	partes.merge(repartir(f))
+	for id: int in partes:
+		if id != otra.id:
+			unidas[id] = otra
+	otra.partes = partes
+	otra.moral = (f.moral * f.hombres + otra.moral * otra.hombres) / total
+	otra.hombres = total
+	otra.inicial += f.inicial
+	_calificar(otra, cat)
+	otra.recibidos = maxi(otra.recibidos, f.recibidos)
+	otra.ataco = true
+	otra.movidos = otra.pasos
+	fichas.erase(f)
+
+
+## Cuántos de los que le quedan a f son de cada una de las que se unieron: las bajas se reparten parejo.
+static func repartir(f: Ficha) -> Dictionary:
+	if f.partes.is_empty():
+		return {f.id: f.hombres}
+	var antes := 0
+	for id: int in f.partes:
+		antes += f.partes[id]
+	var r := {}
+	var faltan := f.hombres
+	for id: int in f.partes:
+		r[id] = floori(f.partes[id] * f.hombres / float(antes))
+		faltan -= r[id]
+	for id: int in r:
+		if faltan > 0 and r[id] < f.partes[id]:
+			r[id] += 1
+			faltan -= 1
+	return r
+
+
+## Los hombres que le quedan a una unidad y si sigue en el campo, aunque se haya unido a otra: [hombres, sigue].
+## f es la ficha con la que empezó.
+func quedan_de(f: Ficha) -> Array:
+	var donde: Ficha = unidas.get(f.id, f)
+	return [repartir(donde).get(f.id, 0), fichas.has(donde)]
 
 
 ## Línea de vista. Si pasa justo por el borde de dos casillas alcanza con que una deje ver,
@@ -913,18 +1007,16 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 		at.append(["Loma", B_LOMA])
 	if tb == "L" and ta != "L":
 		de.append(["Loma", B_LOMA])
-	if a.bando == 0 and orden == ("carga" if choque else "descarga"):
+	if a.bando == 0 and orden == "ataque":
 		at.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
-	if b.bando == 0 and orden == "firmes":
-		de.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
 	if b.movidos == 0:
 		de.append(["Mantiene posición", B_FIRME])
 	if choque:
 		if a.forma == "columna":
 			at.append(["En columna", B_COLUMNA])
-		if b.forma == "cuadro" and a.tipo == "C":
+		if b.forma == "cuadro" and a_caballo(a):
 			de.append(["En cuadro", B_CUADRO])
-		if a.tipo == "C" and (ta in ["B", "S"] or tb in ["B", "S"]):
+		if a_caballo(a) and (ta in ["B", "S"] or tb in ["B", "S"]):
 			at.append(["Caballería en bosque" if "B" in [ta, tb] else "Caballería en escombros", B_BOSQUE_CABALLERIA])
 		elif tb in ["B", "S"]:
 			de.append(["Bosque" if tb == "B" else "Escombros", B_BOSQUE_CHOQUE])

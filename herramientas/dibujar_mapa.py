@@ -1,11 +1,15 @@
-"""Dibuja el mapa de la campaña con relieve real.
+"""Dibuja el suelo del mapa de la campaña y saca sus alturas reales.
 
 python herramientas/dibujar_mapa.py <datos> imagenes
 
 <datos> lleva los .geojson de Natural Earth (ne_10m_admin_0_countries, ne_10m_admin_1_states_provinces,
 ne_10m_rivers_lake_centerlines, ne_10m_lakes) y dem/, con los cuadros de altura "terrarium" z_x_y.png de
-https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png : zoom 7 para todo y zoom 8 para el norte.
-Los límites (mapa.gd usa los mismos números): MAPA y NORTE, en grados.
+https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png : zoom 7 para todo y zoom 9 para el norte.
+Los límites (maqueta.gd usa los mismos números): MAPA y NORTE, en grados.
+
+Salen mapa.jpg y mapa-norte.webp (los colores), regiones.png, y alturas.png y alturas-norte.png: en rojo y verde,
+la altura en metros más 1000 (rojo * 256 + verde), y en azul cuánto monte hay. Un punto cada PASO píxeles del mapa.
+Los ríos del norte van aparte, a rios.json, porque el agua se mueve.
 """
 import json, math, sys
 import numpy as np
@@ -13,8 +17,9 @@ from PIL import Image, ImageDraw, ImageFilter
 
 DATOS, SALIDA = sys.argv[1], sys.argv[2]
 MAPA = (-84.0, -9.0, -54.0, -39.0)      # oeste, norte, este, sur
-NORTE = (-69.5, -20.6, -61.0, -28.6)
-PPG, PPG_NORTE = 68, 190                # píxeles por grado de longitud
+NORTE = (-69.5, -18.4, -61.0, -28.6)
+PPG, PPG_NORTE = 68, 260                # píxeles por grado de longitud
+PASO, PASO_NORTE = 8, 2                 # cada cuántos píxeles de mapa.jpg hay una altura
 
 merc = lambda lat: math.degrees(math.asinh(math.tan(math.radians(lat))))
 
@@ -50,12 +55,13 @@ RIOS, LAGOS = cargar("rivers_lake_centerlines"), cargar("lakes")
 
 
 def region(p):
-    """0 nada, 1 norte, 2 Alto Perú, 3 Perú, 4 Chile, 5 Cuyo, 6 La Rioja y Catamarca. Aproximada a 1816."""
+    """0 nada, 1 norte, 2 Alto Perú, 3 Perú, 4 Chile, 5 Cuyo, 6 La Rioja y Catamarca,
+    7 el sur del Alto Perú, que se juega. Aproximada a 1816."""
     pais, n = p["adm0_a3"], p["name"] or ""
     if pais == "ARG":
         return {"Jujuy": 1, "Salta": 1, "Tucumán": 1, "Mendoza": 5, "San Juan": 5, "San Luis": 5, "La Rioja": 6, "Catamarca": 6}.get(n, 0)
     if pais == "BOL":
-        return 2
+        return 7 if n in ("Potosí", "Tarija", "Chuquisaca") else 2
     if pais == "PER":
         return 3
     if pais == "CHL":
@@ -79,7 +85,7 @@ def ruido(h, w, celda, rng):
     return np.asarray(Image.fromarray(a).resize((w, h), Image.BICUBIC))
 
 
-def dibujar(caja, ppg, z):
+def dibujar(caja, ppg, z, con_rios=True):
     o, n, e, s = caja
     alt = altura(caja, ppg, z)
     h, w = alt.shape
@@ -119,7 +125,7 @@ def dibujar(caja, ppg, z):
     verde = rampa(alt, [0, 400, 1200, 2400, 3600, 5700], [(150, 148, 92), (133, 138, 80), (98, 114, 62), (120, 116, 66), (170, 130, 88), (240, 236, 226)])
     col = seco * (1 - hum) + verde * hum
 
-    # Luz del noroeste, a dos escalas para que se lean los cordones
+    # Luz del suroeste, la misma que el sol de maqueta.gd, a dos escalas para que se lean los cordones
     metros = 111320 / ppg
     luz = 0
     for r, peso, exa in ((0, .6, 3.2 * (68 / ppg) ** .35), (3 * k, .4, 6.5)):
@@ -129,9 +135,9 @@ def dibujar(caja, ppg, z):
             a = np.asarray(Image.fromarray(alt).resize((w // c, h // c), Image.BOX).resize((w, h), Image.BICUBIC))
         gy, gx = np.gradient(a / metros * exa)
         nz = 1 / np.sqrt(gx ** 2 + gy ** 2 + 1)
-        luz = luz + peso * (gx * .5 + gy * .5 + .707) * nz
+        luz = luz + peso * (gx * .6 - gy * .37 + .707) * nz
     luz = np.clip(luz / .707, .3, 1.5)[..., None]
-    col = col * (.32 + .68 * luz)
+    col = col * (.62 + .38 * luz)  # suave: el resto de la sombra la da el relieve en 3D
 
     # Mar con líneas de costa
     cerca = suave(tierra, 9 * k)
@@ -145,7 +151,7 @@ def dibujar(caja, ppg, z):
     # Ríos y costa, a doble tamaño para que salgan suaves
     capa = Image.new("L", (w * 2, h * 2), 0)
     d = ImageDraw.Draw(capa)
-    for f in RIOS:
+    for f in RIOS if con_rios else []:
         g = f["geometry"]
         if not g:
             continue
@@ -158,10 +164,10 @@ def dibujar(caja, ppg, z):
     col = np.asarray(im, np.float32)
 
     # Lo que no se juega todavía queda apagado, como papel viejo; el norte, a todo color
-    juega = suave((reg == 1).astype(np.float32), 2.5 * k)[..., None]
+    juega = suave(np.isin(reg, (1, 7)).astype(np.float32), 2.5 * k)[..., None]
     gris = col.mean(-1, keepdims=True)
     papel = (gris * .72 + 62) * np.array([1.0, .9, .74], np.float32)
-    zona = suave((reg > 1).astype(np.float32), 1.5 * k)[..., None]
+    zona = suave(((reg > 1) & (reg < 7)).astype(np.float32), 1.5 * k)[..., None]
     apagado = col * .32 + papel * .68
     apagado = apagado * (1 - .2 * zona)
     yy, xx = np.mgrid[0:h, 0:w]
@@ -175,24 +181,87 @@ def dibujar(caja, ppg, z):
     lim[:, 1:] = np.maximum(lim[:, 1:], (reg[:, 1:] != reg[:, :-1]))
     lim[1:] = np.maximum(lim[1:], (reg[1:] != reg[:-1]))
     lim = np.clip(suave(lim, 1.0 * k) * 3.2, 0, 1) * tierra
-    del_norte = suave((reg == 1).astype(np.float32), 1.2 * k)
+    del_norte = suave(np.isin(reg, (1, 7)).astype(np.float32), 1.2 * k)
     del_norte = np.clip(del_norte * (1 - del_norte) * 4, 0, 1)
     col = col * (1 - .5 * lim[..., None]) + np.array([70, 44, 28], np.float32) * .5 * lim[..., None]
-    halo = np.clip(suave((reg == 1).astype(np.float32), 5 * k), 0, 1)
+    halo = np.clip(suave(np.isin(reg, (1, 7)).astype(np.float32), 5 * k), 0, 1)
     halo = (halo * (1 - halo) * 4)[..., None]
     col = col + halo * np.array([46, 32, 6], np.float32) * .45
     col = col * (1 - .75 * del_norte[..., None]) + np.array([120, 34, 20], np.float32) * .75 * del_norte[..., None]
     col *= (1 + (ruido(h, w, 2, rng) - .5) * .06 + (ruido(h, w, 60 * k, rng) - .5) * .08)[..., None]
-    return np.clip(col, 0, 255).astype(np.uint8), reg
+    return np.clip(col, 0, 255).astype(np.uint8), reg, hum[..., 0], tierra
 
 
-todo, reg = dibujar(MAPA, PPG, 7)
+def rios(caja):
+    """Los ríos que pasan por la caja, cortados en tramos: [[ancho, [lon, lat], ...], ...]."""
+    o, n, e, s = caja
+    r = []
+    for f in RIOS:
+        g = f["geometry"]
+        if not g:
+            continue
+        ancho = max(1, 8 - f["properties"]["scalerank"])
+        for l in g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]:
+            tramo = []
+            for x, y in [p[:2] for p in l] + [(999, 999)]:
+                if o + .3 < x < e - .3 and s + .3 < y < n - .3:
+                    if not tramo or math.dist(tramo[-1], (x, y)) > .02:
+                        tramo.append([round(x, 4), round(y, 4)])
+                else:
+                    if len(tramo) > 3:
+                        r.append([ancho] + tramo)
+                    tramo = []
+    return r
+
+
+def alturas(caja, paso, z, hum, tierra, cauces=()):
+    """Un punto cada paso píxeles de mapa.jpg, empezando justo en el borde."""
+    o, n, e, s = caja
+    fino = 4 if paso > 2 else 2
+    a = altura(caja, PPG / paso * fino, z)
+    w, h = round((e - o) * PPG / paso) + 1, round((merc(n) - merc(s)) * PPG / paso) + 1
+    a = np.asarray(Image.fromarray(a).resize((w, h), Image.LANCZOS), np.float32).copy()
+    achicar = lambda v: np.asarray(Image.fromarray(v.astype(np.float32)).resize((w, h), Image.BOX), np.float32)
+    mar = achicar(tierra) < .5
+    a[mar] = 0
+    a = np.maximum(a, np.where(mar, 0, 15))
+    # Los ríos dibujados no caen justo en su valle: se les abre un cauce
+    if cauces:
+        m = Image.new("L", (w * 4, h * 4), 0)
+        d = ImageDraw.Draw(m)
+        for c in cauces:
+            d.line([((x - o) * PPG / paso * 4, (merc(n) - merc(y)) * PPG / paso * 4) for x, y in c[1:]], fill=255, width=9, joint="curve")
+        m = np.asarray(m.resize((w, h), Image.BOX).filter(ImageFilter.GaussianBlur(1.3)), np.float32) / 255
+        m = np.clip(m * 2.2, 0, 1)
+        bajo = minimo(a, 3)
+        a = a * (1 - m) + bajo * m
+    v = np.round(np.clip(a + 1000, 0, 65535)).astype(np.uint16)
+    return np.dstack([v >> 8, v & 255, np.round(achicar(hum) * 255 * ~mar).astype(np.uint16)]).astype(np.uint8)
+
+
+def minimo(a, r):
+    b = a.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= r * r:
+                b = np.minimum(b, np.roll(a, (dy, dx), (0, 1)))
+    # y suavizado, para que el fondo no haga escalones
+    for _ in range(4):
+        b = (b + np.roll(b, 1, 0) + np.roll(b, -1, 0) + np.roll(b, 1, 1) + np.roll(b, -1, 1)) / 5
+    return b
+
+
+todo, reg, hum, tierra = dibujar(MAPA, PPG, 7)
 Image.fromarray(todo).save(f"{SALIDA}/mapa.jpg", quality=90)
 Image.fromarray(reg).resize((reg.shape[1] // 4, reg.shape[0] // 4), Image.NEAREST).save(f"{SALIDA}/regiones.png")
-norte, _ = dibujar(NORTE, PPG_NORTE, 8)
+Image.fromarray(alturas(MAPA, PASO, 7, hum, tierra)).save(f"{SALIDA}/alturas.png")
+norte, _, hum, tierra = dibujar(NORTE, PPG_NORTE, 9, False)
 h, w = norte.shape[:2]
 yy, xx = np.mgrid[0:h, 0:w]
 b = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy))
 a = (np.clip(b / 130, 0, 1) * 255).astype(np.uint8)
 Image.fromarray(np.dstack([norte, a])).save(f"{SALIDA}/mapa-norte.webp", quality=90)
-print(todo.shape, norte.shape)
+cauces = rios(NORTE)
+json.dump(cauces, open(f"{SALIDA}/rios.json", "w"), separators=(",", ":"))
+Image.fromarray(alturas(NORTE, PASO_NORTE, 9, hum, tierra, cauces)).save(f"{SALIDA}/alturas-norte.png")
+print(todo.shape, norte.shape, len(cauces), "ríos")

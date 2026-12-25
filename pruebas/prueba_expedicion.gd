@@ -103,6 +103,7 @@ func pelear(foto_en := "") -> void:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-exp.sav"
 	Campania.nueva("normal")
@@ -116,8 +117,10 @@ func _init() -> void:
 	await foto("x-1-capitan")
 	await boton("Seguir")
 	await boton("Tu tropa")
-	await boton("Caballería")
-	await boton("Cañones")
+	for t in ["TipoC", "TipoA"]:
+		for n in ["Nueva", t, "Formar"]:
+			await create_timer(.2).timeout
+			await clic(root.get_final_transform() * root.find_children(n, "Button", true, false)[-1].get_global_rect().get_center())
 	await foto("x-2-tropa")
 	await boton("Listo")
 	if Campania.cuantas("C") != 1 or Campania.cuantas("A") != 1: push_error("no formó caballería y cañones")

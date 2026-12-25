@@ -59,6 +59,7 @@ func en(k: String) -> Vector2:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba.sav"
 	for n in 4: DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(n)))
@@ -68,6 +69,7 @@ func _init() -> void:
 	if buscar("Continuar"): push_error("ofrece continuar sin partida")
 	await foto("c-1-menu")
 	await boton("Nueva campaña")
+	await boton("Jugar")
 	await foto("c-2-nivel")
 	await boton("Normal")
 	await escena("Batalla")
@@ -118,7 +120,7 @@ func _init() -> void:
 	await boton("1. Jujuy")
 	await escena("Campania")
 	m = current_scene
-	if Campania.e.plata != 50: push_error("no cargó: %d" % Campania.e.plata)
+	if Campania.e.plata != 60: push_error("no cargó: %d" % Campania.e.plata)
 	m.velocidad = 1.0
 	await boton("Ir_ledesma")
 	await boton("Salir")

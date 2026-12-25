@@ -4,6 +4,7 @@ extends Node3D
 const Reglas := preload("res://scripts/reglas.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
+const Clima := preload("res://scripts/clima.gd")
 const TEX := "res://imagenes/terreno/"
 const ALTURA_LOMA := 0.36  # un soldado mide 0.6: la loma se nota, pero no tapa a la tropa
 const PASO := 0.2  # distancia entre puntos del suelo cerca del tablero
@@ -12,9 +13,30 @@ const LEJOS := 230.0  # hasta dónde sigue el terreno, para que el campo no term
 const AGUA_Y := -0.075
 const PUENTE_Y := 0.03
 
+## Los círculos que hacen las gotas al pegar, de 0 a 1.
+const GOTAS := "
+global uniform float reloj;
+float gotas(vec2 q) {
+	float s = 0.0;
+	for (int i = 0; i < 2; i++) {
+		q = q * 1.3 + 3.7;
+		vec2 c = floor(q);
+		float al = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453);
+		float t = reloj * 1.5 + al * 9.0;
+		vec2 en = 0.3 + 0.4 * fract(vec2(al * 17.0, al * 53.0) + floor(t) * vec2(0.37, 0.71));
+		float r = length(fract(q) - en);
+		t = fract(t);
+		s += (1.0 - smoothstep(0.0, 0.035, abs(r - t * 0.26))) * (1.0 - t) * (1.0 - t);
+	}
+	return s;
+}"
 const SUELO := "
 shader_type spatial;
 render_mode specular_disabled;
+global uniform float mojado;
+global uniform float nieve;
+uniform vec3 reflejo;
+#GOTAS
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 uniform sampler2D pasto : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D tierra_t : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -66,6 +88,17 @@ void fragment() {
 	col = mix(col, pared, r);
 	col *= 0.78 + 0.44 * mix(c, b, lejos);
 	col *= 1.0 - 0.45 * smoothstep(0.3, 0.62, z.b + mov * 0.2);
+	float charco = 0.0;
+	if (mojado > 0.0) {
+		col *= mix(1.0, mix(0.82, 0.62, t), mojado);
+		charco = mojado * smoothstep(0.52, 0.58, b * 0.6 + a * 0.25 + 0.15 * z.g + 0.12 * t) * smoothstep(0.95, 0.99, n.y) * (1.0 - z.b);
+	}
+	if (nieve > 0.0) {
+		// Más fina donde hay tierra pisada, monte u orilla; en lo parado se ve la piedra
+		float hay = 0.84 - 0.35 * z.g - 0.25 * z.r - 0.75 * smoothstep(0.1, 0.5, z.b) + (b - 0.5) * 1.1 + (a - 0.5) * 0.5 + (c - 0.5) * 0.6;
+		hay *= smoothstep(0.55, 0.85, n.y + (c - 0.5) * 0.2);
+		col = mix(col * 0.85, vec3(0.47, 0.51, 0.575) * (0.88 + 0.24 * c), nieve * smoothstep(0.25, 0.75, hay));
+	}
 	// La cuadrícula: apenas una huella, y un poco más marcada en el borde del campo
 	vec2 g = p.xz + medio;
 	vec2 dentro = step(vec2(-0.03), g) * step(g, medio * 2.0 + 0.03);
@@ -81,6 +114,12 @@ void fragment() {
 	rel = mix(rel, texture(roca_n, p.xz * 0.25).rgb, r) * 2.0 - 1.0;
 	// La luz del suelo, más pareja que la forma: si no, el lado de la sombra queda negro
 	vec3 nn = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.72 + 0.28 * lejos) + vec3(rel.x, 0.0, -rel.y) * mix(0.75, 0.25, lejos));
+	if (mojado > 0.0) {
+		float rasante = pow(1.0 - clamp(normalize(CAMERA_POSITION_WORLD - p).y, 0.0, 1.0), 2.0);
+		float cae = d < 24.0 ? gotas(p.xz * 2.2) * (1.0 - smoothstep(12.0, 24.0, d)) : 0.0;
+		ALBEDO *= 1.0 - 0.45 * charco;
+		EMISSION = reflejo * (charco * (0.20 + 0.80 * rasante) + cae * (0.07 + 0.22 * charco));
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 }"
 const MARCA := "
@@ -102,6 +141,8 @@ void fragment() {
 const AGUA := "
 shader_type spatial;
 render_mode blend_mix, depth_draw_never;
+global uniform float mojado;
+#GOTAS
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 varying vec3 p;
 void vertex() { p = VERTEX; }
@@ -114,6 +155,7 @@ void fragment() {
 	vec3 col = mix(vec3(0.12, 0.15, 0.10), vec3(0.025, 0.10, 0.125), h);
 	float espuma = smoothstep(0.022, 0.0, hondo + (o3 - 0.5) * 0.03) * smoothstep(0.4, 0.6, o3);
 	col += vec3(0.5) * espuma * 0.6;
+	if (mojado > 0.0) col += vec3(0.16) * mojado * gotas(p.xz * 2.2) * (1.0 - smoothstep(12.0, 24.0, distance(p, CAMERA_POSITION_WORLD)));
 	ALBEDO = col;
 	ALPHA = smoothstep(-0.004, 0.012, hondo) * mix(0.55, 0.93, h);
 	vec2 dn = vec2(dFdx(o1 + o2 + o3 * 0.4), dFdy(o1 + o2 + o3 * 0.4));
@@ -126,6 +168,8 @@ shader_type sky;
 uniform vec3 arriba : source_color;
 uniform vec3 horizonte : source_color;
 uniform vec3 suelo : source_color;
+uniform vec3 gris : source_color;
+uniform float nubes = 0.0;
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 void sky() {
 	float y = EYEDIR.y;
@@ -137,6 +181,11 @@ void sky() {
 		c = mix(c, mix(vec3(0.96, 0.95, 0.93), horizonte * 0.86, smoothstep(0.6, 0.85, n)), nube * 0.85);
 	}
 	if (LIGHT0_ENABLED) c += LIGHT0_COLOR * pow(max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0), 350.0) * 0.8;
+	if (nubes > 0.0) {
+		vec2 v = EYEDIR.xz / (max(y, 0.0) + 0.25) * 0.05;
+		float n = texture(ruido, v).r * 0.65 + texture(ruido, v * 2.7 + 0.2).r * 0.35;
+		c = mix(c, gris * (0.72 + 0.5 * n), nubes);
+	}
 	COLOR = mix(suelo, c, smoothstep(-0.03, 0.0, y));
 }"
 const ORILLA := 15  # casillas que el agua sigue afuera del tablero
@@ -169,6 +218,7 @@ const HORAS := {
 }
 
 static var hora := "valle"
+static var clima := "sol"  # uno de Clima.CLIMAS
 static var _de: Array = []  # de qué tablero son las alturas
 static var _cauces: Array[Vector2] = []  # por dónde sale el río del tablero: el lado (-1 o 1) y la z
 static var _alturas := PackedFloat32Array()  # el suelo cerca del tablero, punto por punto
@@ -398,6 +448,9 @@ static func _mojado(x: float, z: float) -> bool:
 
 
 func _ready() -> void:
+	Clima.preparar(clima)
+	if clima != "sol":
+		add_child(Clima.new(clima))
 	_luz()
 	_suelo()
 	_vegetacion()
@@ -419,7 +472,14 @@ func _luz() -> void:
 	_ruido.generate_mipmaps = true
 	_ruido.noise = FastNoiseLite.new()
 	_ruido.noise.frequency = 0.02
-	var u: Dictionary = HORAS[hora]
+	var u: Dictionary = HORAS[hora].duplicate()
+	var cl: Dictionary = Clima.CLIMAS[clima]
+	if cl:
+		# Nublado: queda algo del color de la hora
+		u.luz = (u.luz as Color).lerp(Color.WHITE, .5)
+		u.fuerza *= cl.apaga
+		u.bruma = (u.bruma as Color).lerp(cl.gris, .8)
+		u.densidad += cl.bruma
 	var s := DirectionalLight3D.new()
 	s.rotation_degrees = u.sol
 	s.light_color = u.luz
@@ -428,6 +488,7 @@ func _luz() -> void:
 	s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	s.directional_shadow_max_distance = 45
 	s.shadow_blur = 1.2
+	s.shadow_opacity = cl.get("sombra", 1.0)
 	add_child(s)
 	var cielo := ShaderMaterial.new()
 	cielo.shader = Shader.new()
@@ -436,12 +497,14 @@ func _luz() -> void:
 	cielo.set_shader_parameter("horizonte", u.horizonte)
 	cielo.set_shader_parameter("suelo", (u.bruma as Color).darkened(.15))
 	cielo.set_shader_parameter("ruido", _ruido)
+	cielo.set_shader_parameter("gris", cl.get("gris", Color.WHITE))
+	cielo.set_shader_parameter("nubes", cl.get("nubes", 0.0))
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	e.sky = Sky.new()
 	e.sky.sky_material = cielo
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.95
+	e.ambient_light_energy = .95 * cl.get("ambiente", 1.0)
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_white = 3.0
 	e.fog_enabled = true
@@ -449,7 +512,7 @@ func _luz() -> void:
 	e.fog_density = u.densidad * .7
 	e.fog_sky_affect = 0
 	e.adjustment_enabled = true
-	e.adjustment_saturation = 1.0
+	e.adjustment_saturation = cl.get("satura", 1.0)
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)
@@ -548,7 +611,9 @@ func _suelo() -> void:
 	var paisaje: Dictionary = PAISAJES[Reglas.TERRENO]
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
-	m.shader.code = SUELO
+	m.shader.code = SUELO.replace("#GOTAS", GOTAS)
+	var gris: Color = Clima.CLIMAS[clima].get("gris", Color.BLACK).srgb_to_linear()
+	m.set_shader_parameter("reflejo", Vector3(gris.r, gris.g, gris.b))
 	m.set_shader_parameter("ruido", _ruido)
 	m.set_shader_parameter("zonas", ImageTexture.create_from_image(img))
 	m.set_shader_parameter("lados", Vector2(lados))
@@ -559,6 +624,8 @@ func _suelo() -> void:
 		var c: Color = paisaje.get(k, Color(.30, .25, .19))
 		m.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
 	m.set_shader_parameter("seco", paisaje.seco)
+	if Reglas.ESCENA:
+		m.set_shader_parameter("cuadricula", 0.0)
 	m.set_shader_parameter("meandro", MEANDRO if _cauces else 0.0)
 	var s := MeshInstance3D.new()
 	s.mesh = malla
@@ -641,6 +708,8 @@ func _vegetacion() -> void:
 			continue
 		if z > medio().y and lejos < 9 and absf(x) < medio().x + 3:
 			continue  # ahí taparía la vista
+		if Reglas.PLAZA and lejos < 6:
+			continue
 		if Reglas.DEFIENDE >= 0 and absf(x) < medio().x + 5 and casilla(Vector3(x, 0, z)).y in (range(-5, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO + 1)):
 			continue  # ahí hay casas
 		if _mojado(x, z):
@@ -651,7 +720,7 @@ func _vegetacion() -> void:
 			var k: int = especie.call(false)
 			plantar.call(3 if k < 4 and lejos > 26 else k, x, z, r.randf_range(1.0, 1.75) * (1 + lejos * .008))
 	# Un rancho al costado, en los terrenos donde vive gente
-	if Reglas.DEFIENDE < 0 and Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
+	if Reglas.DEFIENDE < 0 and not Reglas.ESCENA and Reglas.TERRENO in ["llano", "lomas"] and r.randf() < .7:
 		var casa := MeshInstance3D.new()
 		casa.mesh = Figuras.rancho()
 		var x := (medio().x + r.randf_range(2.2, 3.2)) * (-1 if r.randf() < .5 else 1)
@@ -659,6 +728,7 @@ func _vegetacion() -> void:
 		casa.visible = _cauces.is_empty()
 		casa.position = Vector3(x, altura(x, z) - .08, z)
 		casa.rotation.y = r.randf_range(-.6, .6)
+		_nevar(casa)
 		add_child(casa)
 		if casa.visible:
 			for k in plantas.size():
@@ -711,6 +781,12 @@ static func _crece(x: float, z: float) -> bool:
 	return not _mojado(x, z)
 
 
+## Le pone nieve arriba a una casa, un puente o una pirca, si está nevando.
+func _nevar(n: GeometryInstance3D) -> void:
+	if clima == "nieve":
+		n.material_overlay = Clima.capa()
+
+
 # --- Ríos, casas y pircas en campo abierto ---
 
 func _agua() -> void:
@@ -734,7 +810,7 @@ func _agua() -> void:
 				st.add_index(k)
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
-	m.shader.code = AGUA
+	m.shader.code = AGUA.replace("#GOTAS", GOTAS)
 	m.set_shader_parameter("ruido", _ruido)
 	var n := MeshInstance3D.new()
 	n.mesh = st.commit()
@@ -784,7 +860,7 @@ func _construcciones() -> void:
 								juncos.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.7, 1.2)), Vector3(o.x, altura(o.x, o.y), o.y)))
 	for x: Array in [[pircas, Figuras.pirca], [tablones, Figuras.puente], [barandas, Figuras.baranda], [juncos, Figuras.junco], [piedras, Naturaleza.roca.bind(0)]]:
 		if x[0]:
-			_poner(x[1].call(), x[0])
+			_nevar(_poner(x[1].call(), x[0]))
 
 
 # --- La ciudad ---
@@ -809,6 +885,7 @@ func _ciudad() -> void:
 			n.mesh = Figuras.casa(r.randi() % 4)
 			n.position = p + Vector3(0, -.06, 0)
 			n.scale = Vector3(1, r.randf_range(.9, 1.35), 1)
+			_nevar(n)
 			add_child(n)
 
 
@@ -829,6 +906,7 @@ func edificar(c: Vector2i) -> void:
 		var n := Node3D.new()
 		var m := MeshInstance3D.new()
 		m.mesh = malla
+		_nevar(m)
 		n.add_child(m)
 		n.position = centro(c) - Vector3(0, azotea(c), 0)
 		if Reglas.terreno(c) == "E":
@@ -853,8 +931,14 @@ func _casillas() -> void:
 	for k: String in COLORES:
 		var m := ShaderMaterial.new()
 		m.shader = sh
-		m.set_shader_parameter("color", COLORES[k])
-		m.set_shader_parameter("fondo", FONDOS.get(k, Color(COLORES[k], COLORES[k].a * 0.3)))
+		var borde: Color = COLORES[k]
+		var fondo: Color = FONDOS.get(k, Color(borde, borde.a * 0.3))
+		if clima == "nieve":
+			# Sobre blanco los tonos claros se pierden: más oscuros y más llenos
+			borde = Color.from_hsv(borde.h, minf(1, borde.s * 1.6 + .1), borde.v * .8, minf(1, borde.a * 1.25))
+			fondo = Color.from_hsv(fondo.h, minf(1, fondo.s * 1.6 + .1), fondo.v * .85, minf(1, fondo.a * 1.7))
+		m.set_shader_parameter("color", borde)
+		m.set_shader_parameter("fondo", fondo)
 		_materiales[k] = m
 	for y in Reglas.ALTO:
 		for x in Reglas.ANCHO:

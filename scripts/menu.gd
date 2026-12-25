@@ -11,6 +11,7 @@ const Campania := preload("res://scripts/campania.gd")
 const Guia := preload("res://scripts/guia.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const BATALLA := "res://escenas/batalla.tscn"
+const Capitulos := preload("res://scripts/capitulos.gd")
 const MAPA := "res://escenas/campania.tscn"
 const PERSONALIZADA := "res://escenas/personalizada.tscn"
 
@@ -32,6 +33,9 @@ func _ready() -> void:
 		Opciones.aplicar(k, son, get_window())
 	_armar_fondo()
 	_armar_menu()
+	if Capitulos.al_abrir:
+		Capitulos.al_abrir = false
+		_capitulos()
 
 
 # --- Fondo ---
@@ -193,8 +197,8 @@ func _campania() -> void:
 		l.append(["Continuar", _continuar])
 	if Campania.hay_para_cargar():
 		l.append(["Cargar partida", func(): ui.cartel_cargar(Campania, _ir_a.bind(MAPA), _campania)])
-	l.append_array([["Nueva campaña", _nueva], ["La batalla del valle", _valle], ["Volver", func(): pass]])
-	ui.cartel("Campaña", "", l, 640, true)
+	l.append_array([["Nueva campaña", _capitulos], ["La batalla del valle", _valle], ["Volver", func(): pass]])
+	ui.con("marcha", 170).cartel("Campaña", "", l, 640, true)
 
 
 func _continuar() -> void:
@@ -202,11 +206,15 @@ func _continuar() -> void:
 		_ir_a(MAPA)
 
 
+func _capitulos() -> void:
+	Capitulos.mostrar(ui, _campania, _nueva)
+
+
 func _nueva() -> void:
 	var t := "¿Qué tan bien piensan los rivales en las peleas?\nSus tropas valen siempre lo mismo que las tuyas."
 	if Campania.hay_guardada():
 		t += "\n\n[b]Reemplaza a la partida automática.[/b] Las que guardaste aparte quedan como están."
-	ui.cartel("Nueva campaña", "[center]%s[/center]" % t, [["Fácil", _prologo.bind("facil")], ["Normal", _prologo.bind("normal")], ["Difícil", _prologo.bind("dificil")], [], ["Volver", _campania]], 640, true)
+	ui.con("general", 170).cartel("Capítulo 1: Campaña del Norte", "[center]%s[/center]" % t, [["Fácil", _prologo.bind("facil")], ["Normal", _prologo.bind("normal")], ["Difícil", _prologo.bind("dificil")], [], ["Volver", _capitulos]], 640, true)
 
 
 ## La campaña arranca con la batalla del valle, que se puede saltear.
@@ -222,7 +230,7 @@ func _valle() -> void:
 
 
 func _como_jugar() -> void:
-	ui.cartel("Cómo jugar", "[center]La batalla guiada es corta: en unos pocos turnos probás todo.[/center]",
+	ui.con("tropa", 170).cartel("Cómo jugar", "[center]La batalla guiada es corta: en unos pocos turnos probás todo.[/center]",
 		[["Batalla guiada", _guiada], ["Cómo es la campaña", Paginas.mostrar.bind(ui, _como_jugar)], ["Volver", func(): pass]], 640, true)
 
 
@@ -239,7 +247,7 @@ func _ir_a(escena: String) -> void:
 
 
 func _ver_opciones() -> void:
-	ui.cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", func(): pass]])
+	ui.con("pausa", 150).cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", func(): pass]])
 
 
 func _opcion(k: String, v: Variant) -> void:

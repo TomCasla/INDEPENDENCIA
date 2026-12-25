@@ -74,12 +74,13 @@ func tarjeta(k: String) -> void:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-gen.sav"
 	Campania.nueva("normal")
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 4; e.ataque = 99999; e.plata = 640; e.contrato = {jefe = "Güemes", victorias = 1, vence = 96}
-	e.ejercito = [{tipo = "G", hombres = 40}, {tipo = "I", hombres = 45}, {tipo = "F", hombres = 40}, {tipo = "C", hombres = 35}, {tipo = "A", hombres = 15}, {tipo = "I", hombres = 45}, {tipo = "F", hombres = 40}]
+	e.ejercito = [{tipo = "G", hombres = 40}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}]
 	e.lugar = "humahuaca"
 	e.experiencia = 30
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
@@ -90,15 +91,15 @@ func _init() -> void:
 	await tarjeta("arenga")
 	revisar(e.habilidades.is_empty(), "aprendió sin puntos")
 	await boton("Listo")
-	e.experiencia = 900
+	e.experiencia = 1000
 	current_scene.actualizar()
 	await foto("g-2-mapa")
 	await boton("Tu general")
 	await tarjeta("arenga")
 	await foto("g-3-confirmar")
 	await boton("Aprender")
-	revisar(e.habilidades == ["arenga"] and e.experiencia == 850, "aprender")
-	for k in ["cirujano", "firmes"]:
+	revisar(e.habilidades == ["arenga"] and e.experiencia == 900, "aprender")
+	for k in ["sequito", "ataque"]:
 		await tarjeta(k)
 		await boton("Aprender")
 	await foto("g-4-arbol")
@@ -114,15 +115,15 @@ func _init() -> void:
 	await boton("Empezar la batalla")
 	await create_timer(1.5).timeout
 	b._elegir(b.est.fichas[1])
-	await mouse(root.get_final_transform() * b.ui.ordenes.get_node("carga").get_global_rect().get_center())
+	await mouse(root.get_final_transform() * b.ui.ordenes.get_node("ataque").get_global_rect().get_center())
 	await create_timer(.8).timeout
 	await foto("g-6-ordenes")
 	revisar(b.ui.ordenes.get_node("otra").disabled, "una vez más sin atacar")
-	await orden("carga")
-	revisar(b.est.orden == "carga", "a la carga")
-	await foto("g-7-carga")
-	await orden("firmes")
-	revisar(b.est.dadas == ["carga"], "dos órdenes en un turno")
+	await orden("ataque")
+	revisar(b.est.orden == "ataque", "al ataque")
+	await foto("g-7-ataque")
+	await orden("arenga")
+	revisar(b.est.dadas == ["ataque"], "dos órdenes en un turno")
 	# Con el teclado, en el turno siguiente
 	b.opciones.avisar = false
 	b.velocidad = 8.0
@@ -134,17 +135,18 @@ func _init() -> void:
 	u.ataco = true
 	b._elegir(u)
 	var t := InputEventKey.new()
-	t.keycode = KEY_6; t.pressed = true
+	t.keycode = KEY_3; t.pressed = true
 	Input.parse_input_event(t)
 	await create_timer(.3).timeout
 	await foto("g-8-otra")
-	revisar(b.est.dadas == ["carga", "otra"] and not u.ataco, "una vez más con la tecla 6")
+	revisar(b.est.dadas == ["ataque", "otra"] and not u.ataco, "una vez más con la tecla 3")
 	# Al terminar, la experiencia
+	b.velocidad = 8.0  # así el final no espera el clic
 	b._final("gana")
 	await cartel()
 	await boton("Seguir")
 	await escena("Campania")
 	await foto("g-9-experiencia")
-	revisar(Campania.e.experiencia > 150, "experiencia")
+	revisar(Campania.e.experiencia > 0, "experiencia")
 	print("General: listo")
 	quit()

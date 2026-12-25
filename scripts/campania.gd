@@ -4,51 +4,97 @@ extends RefCounted
 
 const Reglas := preload("res://scripts/reglas.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
+const Categorias := preload("res://scripts/categorias.gd")
 const VERSION := 1
 
 ## lado: de qué lado va el nombre en el mapa (-1 izquierda, 1 derecha).
 ## guarnicion: con cuántos defensores empieza. tablero: cómo es la ciudad en un asalto (Reglas.CIUDADES).
 ## realista: empieza en manos del rey. capital: ahí se defiende mejor y se cobra el doble.
 const LUGARES := {
-	"jujuy": {nombre = "Jujuy", guarnicion = 120, tablero = "ciudad", lado = -1, ciudad = true, lon = -65.30, lat = -24.19, voluntarios = 40,
+	"jujuy": {nombre = "Jujuy", guarnicion = 120, tablero = "ciudad", lado = -1, ciudad = true, lon = -65.28, lat = -24.22, voluntarios = 40,
 		texto = "San Salvador de Jujuy, la puerta de la Quebrada. La vaciaron en el éxodo de 1812 y ya la ocuparon varias veces."},
-	"salta": {nombre = "Salta", guarnicion = 240, tablero = "ciudad", lado = -1, ciudad = true, lon = -65.41, lat = -24.79, voluntarios = 100, jefe = "Güemes",
+	"salta": {nombre = "Salta", guarnicion = 240, tablero = "ciudad", lado = -1, ciudad = true, lon = -65.41, lat = -24.86, voluntarios = 100, jefe = "Güemes",
 		texto = "La base de Güemes, gobernador de Salta, que sostiene la frontera con sus gauchos."},
 	"oran": {nombre = "Orán", guarnicion = 100, tablero = "monte", lado = 1, ciudad = true, lon = -64.32, lat = -23.13, voluntarios = 40,
 		texto = "San Ramón de la Nueva Orán, entre el monte y la selva. Del otro lado del río empieza la zona realista de Tarija."},
-	"tucuman": {nombre = "Tucumán", guarnicion = 240, tablero = "ciudad", lado = 1, ciudad = true, lon = -65.21, lat = -26.82, voluntarios = 100, jefe = "Belgrano",
+	"tucuman": {nombre = "Tucumán", guarnicion = 240, tablero = "ciudad", lado = 1, ciudad = true, lon = -65.21, lat = -26.92, voluntarios = 100, jefe = "Belgrano",
 		texto = "Acá se declaró la independencia en julio. Belgrano rehace el Ejército del Norte en la Ciudadela."},
-	"humahuaca": {nombre = "Humahuaca", guarnicion = 80, tablero = "quebrada", lado = -1, ciudad = false, lon = -65.35, lat = -23.21, voluntarios = 15,
+	"humahuaca": {nombre = "Humahuaca", guarnicion = 80, tablero = "quebrada", lado = -1, ciudad = false, lon = -65.30, lat = -22.98, voluntarios = 15,
 		texto = "El último pueblo grande antes del Alto Perú. Las avanzadas realistas de Tupiza andan cerca."},
-	"tilcara": {nombre = "Tilcara", guarnicion = 60, tablero = "quebrada", lado = -1, ciudad = false, lon = -65.39, lat = -23.58, voluntarios = 15,
+	"tilcara": {nombre = "Tilcara", guarnicion = 60, tablero = "quebrada", lado = -1, ciudad = false, lon = -65.36, lat = -23.42, voluntarios = 15,
 		texto = "Un pueblo de la Quebrada, entre cerros de colores. El camino pasa angosto junto al río."},
 	"ledesma": {nombre = "Ledesma", guarnicion = 60, tablero = "monte", lado = 1, ciudad = false, lon = -64.79, lat = -23.83, voluntarios = 15,
 		texto = "Un viejo fuerte y una hacienda de caña, al borde de las yungas."},
 	"metan": {nombre = "Metán", guarnicion = 60, tablero = "valle", lado = 1, ciudad = false, lon = -64.97, lat = -25.50, voluntarios = 15,
 		texto = "Posta de carretas en el camino real, a mitad de viaje entre Salta y Tucumán."},
-	"tupiza": {nombre = "Tupiza", guarnicion = 170, tablero = "quebrada", realista = true, lado = -1, ciudad = true, lon = -65.72, lat = -21.44, voluntarios = 40,
+	"tupiza": {nombre = "Tupiza", guarnicion = 170, tablero = "quebrada", realista = true, lado = -1, ciudad = true, lon = -65.78, lat = -21.38, voluntarios = 40,
 		texto = "Entre cerros colorados, el cuartel desde donde los realistas bajan a la Quebrada."},
 	"tarija": {nombre = "Tarija", guarnicion = 150, tablero = "valle", realista = true, lado = 1, ciudad = true, lon = -64.73, lat = -21.53, voluntarios = 40,
 		texto = "Un valle templado de viñas y montoneros. Sus paisanos pelean por la patria desde el primer día."},
 	"potosi": {nombre = "Potosí", guarnicion = 260, tablero = "capital", realista = true, capital = true, lado = -1, ciudad = true, lon = -65.75, lat = -19.58, voluntarios = 60,
 		texto = "La Villa Imperial, al pie del Cerro Rico. Con su plata el rey paga la guerra."},
+	# Aldeas: pueblos chicos sobre los caminos. Los que quedaban muy juntos están algo corridos, para que se lean.
+	# sigue: de qué lugar dependen, para saber su bando en una partida de antes de que existieran.
+	"purmamarca": {nombre = "Purmamarca", guarnicion = 40, tablero = "quebrada", aldea = true, sigue = "jujuy", lado = -1, ciudad = false, lon = -65.72, lat = -23.80, voluntarios = 8,
+		texto = "Casas de adobe y una capilla vieja al pie de un cerro de siete colores."},
+	"camposanto": {nombre = "Campo Santo", guarnicion = 40, tablero = "monte", aldea = true, sigue = "salta", lado = 1, ciudad = false, lon = -64.86, lat = -24.62, voluntarios = 8,
+		texto = "Cañaverales junto al fuerte de Cobos, en el camino de las carretas."},
+	"sancarlos": {nombre = "San Carlos", guarnicion = 40, tablero = "valle", aldea = true, sigue = "salta", lado = -1, ciudad = false, lon = -65.94, lat = -25.89, voluntarios = 8,
+		texto = "Un pueblo de los valles Calchaquíes donde muchos vecinos tiraban para el rey. Por acá se baja a Tucumán sin pasar por el camino real."},
+	"rosario": {nombre = "Rosario de la Frontera", guarnicion = 40, tablero = "valle", aldea = true, sigue = "metan", lado = 1, ciudad = false, lon = -64.95, lat = -25.98, voluntarios = 8,
+		texto = "Creció junto a un viejo fuerte de la frontera con el Chaco. Tiene baños de agua caliente."},
+	"trancas": {nombre = "Trancas", guarnicion = 40, tablero = "valle", aldea = true, sigue = "tucuman", lado = -1, ciudad = false, lon = -65.30, lat = -26.38, voluntarios = 8,
+		texto = "Posta y villa de estancieros, la última parada antes de Tucumán."},
+	"yavi": {nombre = "Yavi", guarnicion = 60, tablero = "quebrada", realista = true, aldea = true, sigue = "tupiza", lado = -1, ciudad = false, lon = -65.50, lat = -22.30, voluntarios = 8,
+		texto = "El pueblo del marqués de Yavi, que se pasó a los patriotas, en plena Puna. Quien lo tiene vigila la entrada a la Quebrada."},
+	"suipacha": {nombre = "Suipacha", guarnicion = 50, tablero = "quebrada", realista = true, aldea = true, sigue = "tupiza", lado = 1, ciudad = false, lon = -65.50, lat = -21.86, voluntarios = 8,
+		texto = "Acá, junto al río, el Ejército del Norte ganó su primera batalla, en noviembre de 1810."},
+	"cotagaita": {nombre = "Cotagaita", guarnicion = 90, tablero = "quebrada", realista = true, aldea = true, sigue = "potosi", lado = -1, ciudad = false, lon = -65.66, lat = -20.82, voluntarios = 8,
+		texto = "Los realistas la fortificaron en 1810 y frenaron ahí a los patriotas. Es la llave del camino a Potosí."},
+	"vitichi": {nombre = "Vitichi", guarnicion = 60, tablero = "quebrada", realista = true, aldea = true, sigue = "potosi", lado = 1, ciudad = false, lon = -65.49, lat = -20.22, voluntarios = 8,
+		texto = "Un pueblo de arrieros y huertas, donde descansan las tropas que van y vienen de Potosí."},
+	"sanlorenzo": {nombre = "San Lorenzo", guarnicion = 60, tablero = "valle", realista = true, aldea = true, sigue = "tarija", lado = -1, ciudad = false, lon = -65.02, lat = -21.14, voluntarios = 12,
+		texto = "El pago del Moto Méndez, que junta montoneros en el valle aunque los realistas ocupen el pueblo."},
+	"concepcion": {nombre = "Concepción", guarnicion = 50, tablero = "valle", realista = true, aldea = true, sigue = "tarija", lado = 1, ciudad = false, lon = -64.20, lat = -21.70, voluntarios = 8,
+		texto = "Viñas y molinos en un valle templado, al sur de Tarija."},
+	"padcaya": {nombre = "Padcaya", guarnicion = 60, tablero = "monte", realista = true, aldea = true, sigue = "tarija", lado = -1, ciudad = false, lon = -64.74, lat = -22.10, voluntarios = 8,
+		texto = "Donde el camino de Orán sale del monte y empieza a subir hacia Tarija."},
 }
 ## De dónde a dónde, días, terreno de las peleas y por dónde pasa (longitud y latitud).
+## parte: qué parte es de un camino largo cortado por una aldea; reparte la chance de que pase algo.
+## Las partidas guardadas usan el número de cada camino: los nuevos van al final.
 const CAMINOS := [
-	{a = "humahuaca", b = "tilcara", dias = 1, terreno = "quebrada", por = [Vector2(-65.34, -23.34), Vector2(-65.36, -23.46)]},
-	{a = "tilcara", b = "jujuy", dias = 2, terreno = "quebrada", por = [Vector2(-65.40, -23.72), Vector2(-65.47, -23.86), Vector2(-65.44, -24.02), Vector2(-65.37, -24.13)]},
-	{a = "jujuy", b = "salta", dias = 2, terreno = "lomas", por = [Vector2(-65.29, -24.34), Vector2(-65.37, -24.47), Vector2(-65.35, -24.63)]},
+	{a = "humahuaca", b = "tilcara", dias = 1, terreno = "quebrada", por = [Vector2(-65.30, -23.12), Vector2(-65.34, -23.28)]},
+	{a = "purmamarca", b = "jujuy", dias = 1, parte = .5, terreno = "quebrada", por = [Vector2(-65.62, -23.93), Vector2(-65.48, -24.04), Vector2(-65.36, -24.13)]},
+	{a = "jujuy", b = "salta", dias = 2, terreno = "lomas", por = [Vector2(-65.29, -24.36), Vector2(-65.37, -24.50), Vector2(-65.35, -24.68)]},
 	{a = "jujuy", b = "ledesma", dias = 2, terreno = "monte", por = [Vector2(-65.14, -24.27), Vector2(-64.98, -24.22), Vector2(-64.86, -24.04)]},
 	{a = "ledesma", b = "oran", dias = 3, terreno = "monte", por = [Vector2(-64.66, -23.70), Vector2(-64.52, -23.52), Vector2(-64.40, -23.32)]},
-	{a = "humahuaca", b = "oran", dias = 4, terreno = "quebrada", por = [Vector2(-65.17, -23.16), Vector2(-65.00, -23.22), Vector2(-64.82, -23.10), Vector2(-64.60, -23.17)]},
-	{a = "salta", b = "metan", dias = 3, terreno = "lomas", por = [Vector2(-65.22, -24.80), Vector2(-65.05, -24.94), Vector2(-65.03, -25.18), Vector2(-64.93, -25.34)]},
-	{a = "metan", b = "tucuman", dias = 3, terreno = "llano", por = [Vector2(-64.94, -25.80), Vector2(-65.02, -26.15), Vector2(-65.12, -26.48)]},
-	{a = "humahuaca", b = "tupiza", dias = 4, terreno = "quebrada", por = [Vector2(-65.42, -22.90), Vector2(-65.58, -22.45), Vector2(-65.60, -22.05), Vector2(-65.68, -21.72)]},
-	{a = "oran", b = "tarija", dias = 4, terreno = "monte", por = [Vector2(-64.36, -22.75), Vector2(-64.48, -22.35), Vector2(-64.66, -21.95)]},
-	{a = "tupiza", b = "tarija", dias = 3, terreno = "quebrada", por = [Vector2(-65.40, -21.38), Vector2(-65.05, -21.52)]},
-	{a = "tupiza", b = "potosi", dias = 5, terreno = "quebrada", por = [Vector2(-65.76, -20.95), Vector2(-65.62, -20.45), Vector2(-65.73, -19.98)]},
+	{a = "humahuaca", b = "oran", dias = 4, terreno = "quebrada", por = [Vector2(-65.15, -22.99), Vector2(-65.00, -23.10), Vector2(-64.82, -23.06), Vector2(-64.60, -23.15)]},
+	{a = "camposanto", b = "metan", dias = 2, parte = .67, terreno = "lomas", por = [Vector2(-64.88, -24.86), Vector2(-64.98, -25.14), Vector2(-64.93, -25.32)]},
+	{a = "metan", b = "rosario", dias = 1, parte = .33, terreno = "llano", por = [Vector2(-64.94, -25.72)]},
+	{a = "humahuaca", b = "yavi", dias = 2, parte = .5, terreno = "quebrada", por = [Vector2(-65.36, -22.80), Vector2(-65.44, -22.62), Vector2(-65.54, -22.46)]},
+	{a = "oran", b = "padcaya", dias = 3, parte = .75, terreno = "monte", por = [Vector2(-64.36, -22.80), Vector2(-64.48, -22.50), Vector2(-64.62, -22.28)]},
+	{a = "tupiza", b = "sanlorenzo", dias = 2, parte = .67, terreno = "quebrada", por = [Vector2(-65.50, -21.30), Vector2(-65.24, -21.28)]},
+	{a = "tupiza", b = "cotagaita", dias = 2, parte = .4, terreno = "quebrada", por = [Vector2(-65.78, -21.15)]},
+	{a = "tilcara", b = "purmamarca", dias = 1, parte = .5, terreno = "quebrada", por = [Vector2(-65.42, -23.55), Vector2(-65.56, -23.70)]},
+	{a = "salta", b = "camposanto", dias = 1, parte = .33, terreno = "lomas", por = [Vector2(-65.22, -24.84), Vector2(-65.04, -24.72)]},
+	{a = "jujuy", b = "camposanto", dias = 2, terreno = "monte", por = [Vector2(-65.14, -24.34), Vector2(-65.00, -24.50)]},
+	{a = "salta", b = "sancarlos", dias = 3, terreno = "quebrada", por = [Vector2(-65.50, -25.05), Vector2(-65.63, -25.35), Vector2(-65.78, -25.66)]},
+	{a = "sancarlos", b = "tucuman", dias = 4, terreno = "lomas", por = [Vector2(-65.90, -26.20), Vector2(-65.76, -26.55), Vector2(-65.55, -26.84), Vector2(-65.36, -26.90)]},
+	{a = "rosario", b = "trancas", dias = 1, parte = .33, terreno = "llano", por = [Vector2(-65.05, -26.12), Vector2(-65.18, -26.26)]},
+	{a = "trancas", b = "tucuman", dias = 1, parte = .33, terreno = "llano", por = [Vector2(-65.22, -26.62)]},
+	{a = "yavi", b = "suipacha", dias = 1, parte = .25, terreno = "quebrada", por = [Vector2(-65.46, -22.12), Vector2(-65.52, -22.00)]},
+	{a = "suipacha", b = "tupiza", dias = 1, parte = .25, terreno = "quebrada", por = [Vector2(-65.60, -21.70), Vector2(-65.70, -21.54)]},
+	{a = "padcaya", b = "tarija", dias = 1, parte = .25, terreno = "lomas", por = [Vector2(-64.79, -21.88), Vector2(-64.70, -21.70)]},
+	{a = "sanlorenzo", b = "tarija", dias = 1, parte = .33, terreno = "lomas", por = [Vector2(-64.90, -21.30), Vector2(-64.80, -21.42)]},
+	{a = "concepcion", b = "tarija", dias = 1, terreno = "lomas", por = [Vector2(-64.46, -21.58)]},
+	{a = "concepcion", b = "padcaya", dias = 1, terreno = "monte", por = [Vector2(-64.36, -21.88), Vector2(-64.56, -22.00)]},
+	{a = "cotagaita", b = "vitichi", dias = 1, parte = .2, terreno = "quebrada", por = [Vector2(-65.52, -20.55)]},
+	{a = "vitichi", b = "potosi", dias = 2, parte = .4, terreno = "quebrada", por = [Vector2(-65.56, -20.00), Vector2(-65.70, -19.80)]},
 ]
 const INICIO := "jujuy"
+## El capítulo 1 se cierra cuando todas estas son patriotas a la vez.
+const OBJETIVO := ["tupiza", "potosi"]
 const PLATA := 20
 const FUERZA := 10  # hombres de cada una de las tres fichas del comienzo
 ## Cuántos hombres y unidades se pueden llevar. e.grado es el lugar en esta lista.
@@ -65,13 +111,14 @@ const ADELANTO := 600  # pesos al firmar, salvo que el anterior haya vencido
 const CONTRATO := {victorias = 3, dias = 120, premio = 300}
 const SEGUNDA := 100  # hasta cuántos hombres completa la tropa si el anterior venció: sin plata ni gente no se sale más del pozo
 const FICHA_MIN := 5
-const FICHA_MAX := 50
+const FICHA_MAX := Reglas.UNIDAD_MAX
 const PARA_JEFE := 50
-const COSTO := {"I": 5, "F": 8, "C": 12, "A": 5, "G": 5}
+const COSTO_ESCOLTA := 5  # por cada hombre de la unidad del general; los demás precios están en categorias.gd
+const GRADO_ELITE := 3  # desde teniente coronel se puede reclutar élite ya formada
 ## Caballería y cañones: solo con jefe y en las ciudades.
 const DE_CIUDAD := ["C", "A"]
 const BATERIA := 250  # los cañones, además de los hombres
-const CANONES_MAX := 20  # hombres por batería
+const CANONES_MAX := Reglas.BATERIA_MAX  # hombres por batería
 const CUPO := {"C": 2, "A": 1}  # unidades de cada tipo
 const PAGA := 2  # pesos por hombre que tenía el rival; con 4 bastaban dos peleas para llegar a 50
 const REPONE := 30  # días hasta que hay voluntarios de nuevo
@@ -101,8 +148,24 @@ const RIVALES := {
 }
 ## Unidades de los rivales que no tienen lista propia: las primeras 3 a 8, según cuántos hombres sean.
 const COLUMNA := ["I", "F", "C", "I", "G", "A", "F", "I"]
-## Cada habilidad del general lo hace más temido: parte de más que mandan los realistas en territorio enemigo, tope incluido.
-const FAMA := .07
+## Qué categoría tiene cada unidad de los rivales, en el orden de sus fichas y sin contar al general.
+## Una lista por grado del jugador; la última vale para los que siguen.
+const CALIDAD := {
+	"bandidos": [[0]],
+	"dispersos": [[0, 1, 0]],
+	"saqueadores": [[0, 1, 0]],
+	"patrulla": [[1, 0, 1, 0], [1, 1, 0, 1], [1, 1, 1], [1, 2, 1, 1], [2, 1, 1, 1]],
+	"caravana": [[1, 0, 1], [1]],
+	"campamento": [[1, 0, 0], [1, 0, 1], [1, 1, 0], [1, 1, 1]],
+	"emboscada": [[1, 0, 1], [1, 0, 1], [1, 1, 2, 1], [2, 1, 1]],
+	"ejercito": [[1, 1, 0], [1, 1, 0], [1, 2, 1, 0], [2, 1, 1, 2, 0], [2, 1, 2, 1, 0]],
+}
+## Los ejércitos de los jefes principales del rey: mezclados también, con una o dos unidades de élite.
+const CALIDAD_JEFE := [[1, 2, 1, 0], [1, 2, 1, 0], [2, 1, 2, 0, 1, 3, 1], [2, 1, 3, 1, 2, 0, 1], [3, 2, 1, 2, 1, 0, 3]]
+const JEFES := ["Olañeta", "La Serna", "Valdés"]
+const CON_JEFE := .3  # chance de que un ejército o una columna lo mande uno de ellos
+## Cuanto más alto tu grado, más gente mandan contra vos: parte de más por cada ascenso, tope incluido.
+const POR_GRADO := .1
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
 const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
@@ -135,6 +198,9 @@ const CRECE := {0: 2, 1: 5}  # hombres por día que recupera una guarnición, pa
 const RECIEN_TOMADA := 60
 const PREMIO_CIUDAD := 500
 const PREMIO_CAPITAL := 1000
+const PREMIO_ALDEA := 150
+const CODICIA := .3  # qué tanto tienta a los sitiadores una aldea, por floja que esté
+const CERCANA := 6  # hasta a cuántos días de la frontera es zona cercana
 ## En qué se puede gastar para defender una ciudad propia.
 const DEFENSAS := {
 	"barricada": {nombre = "Barricadas", costo = 60, tope = Reglas.BARRICADAS_MAX},
@@ -157,6 +223,12 @@ const SE_RINDEN := .6
 const ESPIAS := 60
 const ERROR_ESPIAS := .25
 
+## Probabilidad de lluvia y de nieve según la zona: [en la época, el resto del año]. Llueve sobre todo de noviembre a
+## marzo y nieva de junio a septiembre, y solo en las alturas. El clima no cambia las reglas.
+const CLIMAS := {
+	"quebrada": {lluvia = [.15, .05], nieve = [.4, .1]}, "monte": {lluvia = [.5, .2]},
+	"lomas": {lluvia = [.4, .12]}, "llano": {lluvia = [.35, .1]},
+}
 const MESES := ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 static var ARCHIVO := "user://campania.sav"  # el guardado automático; las pruebas usan otro
@@ -173,11 +245,11 @@ static var dado := RandomNumberGenerator.new()
 static func nueva(nivel: String) -> void:
 	e = {
 		version = VERSION, nivel = nivel, dia = 0, lugar = INICIO, plata = PLATA,
-		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA}, {tipo = "F", hombres = FUERZA}],
+		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA, cat = 0, exp = 0.0}, {tipo = "F", hombres = FUERZA, cat = 0, exp = 0.0}],
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
 		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
 		ciudades = {}, sitio = {}, ataque = 0, noticias = [], espiado = -99, perdida = false, columna = 0,
-		experiencia = 0, habilidades = [],
+		experiencia = 0, habilidades = [], cerrado = 0,
 	}
 	_fundar(e)
 	# Las dos primeras quedan a un paso de Jujuy, para que haya pelea desde el comienzo
@@ -209,7 +281,7 @@ static func resumen(n: int) -> String:
 	var total := 0
 	for f: Dictionary in d.ejercito:
 		total += de_ficha(f)
-	return "%s, %s, %d hombres" % [LUGARES[d.lugar].nombre, fecha(d.dia), total]
+	return "%s, %s, %d hombres%s" % [LUGARES[d.lugar].nombre, fecha(d.dia), total, ", capítulo 1 cumplido" if d.cerrado else ""]
 
 
 static func hay_guardada() -> bool:
@@ -250,11 +322,30 @@ static func _leer(n: int) -> Dictionary:
 	if not d.has("ciudades"):
 		# De antes de los asedios
 		d.merge({ciudades = {}, sitio = {}, ataque = d.dia + PRIMER_SITIO, noticias = [], espiado = -99, perdida = false, columna = 0})
-		_fundar(d)
+	_fundar(d)  # los lugares que no estaban cuando se guardó
 	if not d.has("experiencia"):
 		# De antes de las habilidades: algo por lo que ya peleó
 		d.merge({experiencia = d.victorias * Habilidades.POR_VICTORIA_VIEJA, habilidades = []})
+	if d.ejercito.any(func(x): return x.tipo != "G" and not x.has("cat")):
+		# De antes de las categorías: la tropa vale lo que valía, y se devuelve lo gastado en el árbol de diez
+		for x: Dictionary in d.ejercito:
+			if x.tipo != "G":
+				x.merge({cat = Categorias.ENLISTADOS, exp = Categorias.DESDE[Categorias.ENLISTADOS]})
+		for k: String in d.habilidades:
+			d.experiencia += Habilidades.COSTO_VIEJO.get(k, 0)
+		d.habilidades = []
+	if not d.has("cerrado"):
+		# De antes de los capítulos: si ya tenía las ciudades, el cierre se cuenta ahora
+		d.cerrado = 0
+		_cerrar_capitulo(d)
 	return d
+
+
+## cerrado es el día en que se cumplió el capítulo, o 0. Se cuenta una sola vez, aunque después caiga una ciudad.
+static func _cerrar_capitulo(d: Dictionary) -> void:
+	if not d.cerrado and d.jefe and OBJETIVO.all(func(k: String): return d.ciudades[k].bando == 0):
+		d.cerrado = maxi(1, d.dia)
+		d.noticias.append({clase = "capitulo", lugar = OBJETIVO[-1]})
 
 
 ## Los lugares que la partida todavía no conoce, con su bando y su guarnición.
@@ -263,7 +354,9 @@ static func _fundar(d: Dictionary) -> void:
 		if not d.voluntarios.has(k):
 			d.voluntarios[k] = LUGARES[k].voluntarios
 		if not d.ciudades.has(k):
-			d.ciudades[k] = {bando = int(LUGARES[k].has("realista")), guarnicion = LUGARES[k].guarnicion, barricada = 1 if LUGARES[k].has("realista") else 0, canon = 0, viveres = 0}
+			# Una aldea que no existía cuando se guardó es del bando que tenga el lugar del que depende
+			var de: String = LUGARES[k].get("sigue", "")
+			d.ciudades[k] = {bando = int(d.ciudades[de].bando if d.ciudades.has(de) else LUGARES[k].has("realista")), guarnicion = LUGARES[k].guarnicion, barricada = 1 if LUGARES[k].has("realista") else 0, canon = 0, viveres = 0}
 
 
 # --- Cuentas ---
@@ -300,9 +393,12 @@ static func cuantas(tipo: String) -> int:
 	return e.ejercito.filter(func(f): return f.tipo == tipo).size()
 
 
+static func _unix(dia: int) -> int:
+	return Time.get_unix_time_from_datetime_dict({year = 1816, month = 9, day = 1, hour = 12, minute = 0, second = 0}) + dia * 86400
+
+
 static func fecha(dia: int = e.dia) -> String:
-	var t := Time.get_unix_time_from_datetime_dict({year = 1816, month = 9, day = 1, hour = 12, minute = 0, second = 0})
-	var d := Time.get_date_dict_from_unix_time(t + dia * 86400)
+	var d := Time.get_date_dict_from_unix_time(_unix(dia))
 	return "%d de %s de %d" % [d.day, MESES[d.month - 1], d.year]
 
 
@@ -348,10 +444,16 @@ static func zona_de(camino: int) -> String:
 	return a if EVENTO[a] >= EVENTO[b] else b
 
 
+## La chance de que pase algo en un camino. La de un camino largo se reparte entre sus partes.
+static func chance_en(camino: int, zona := "") -> float:
+	return 1 - pow(1 - EVENTO[zona if zona else zona_de(camino)], CAMINOS[camino].get("parte", 1.0))
+
+
 static func cuantos(p: Dictionary) -> int:
 	var r: Dictionary = RIVALES[p.clase]
-	var fama: float = 1 + FAMA * e.habilidades.size() if r.has("crece") else 1.0
-	return mini(clampi(roundi(p.k * en_pie() * fama), r.get("piso", 5), roundi((r.tope + r.get("crece", 0) * maxi(0, e.grado - 1)) * fama)), COLUMNA_REALISTA.tope)
+	var sube := maxi(0, e.grado - 1)
+	var mas: float = 1 + POR_GRADO * sube if r.has("crece") else 1.0
+	return mini(clampi(roundi(p.k * en_pie() * mas), r.get("piso", 5), roundi((r.tope + r.get("crece", 0) * sube) * mas)), COLUMNA_REALISTA.tope)
 
 
 ## Lo que se cuenta en los pueblos, con un margen de error.
@@ -428,12 +530,24 @@ static func descansar() -> void:
 		e.sin_descanso = 0
 
 
-## Por qué no se pueden sumar n hombres a la ficha i, o "" si se puede.
-static func traba_reclutar(tipo: String, tiene: int, n: int) -> String:
+## Pesos por hombre.
+static func costo(tipo: String, cat := Categorias.MILICIA) -> int:
+	return COSTO_ESCOLTA if tipo == "G" else Categorias.PRECIO[tipo][cat]
+
+
+## Por qué no se pueden sumar n hombres de esa categoría a una ficha, o "" si se puede.
+static func traba_reclutar(tipo: String, tiene: int, n: int, cat := Categorias.MILICIA) -> String:
 	if tipo in DE_CIUDAD and e.grado == 0:
 		return "Recién con un general"
 	if tipo in DE_CIUDAD and not LUGARES[e.lugar].ciudad:
 		return "Solo en las ciudades"
+	if tipo != "G" and cat >= Categorias.PROFESIONALES:
+		if e.grado == 0:
+			return "Profesionales, recién con un general"
+		if not LUGARES[e.lugar].ciudad:
+			return "Profesionales y élite, solo en las ciudades"
+		if cat == Categorias.ELITE and e.grado < GRADO_ELITE:
+			return "Élite, desde el grado de %s" % GRADOS[GRADO_ELITE].nombre.to_lower()
 	if hombres() + n > tope():
 		return "%s podés llevar hasta %d hombres" % ["Sin jefe" if e.grado == 0 else "Con tu grado", tope()]
 	var maximo := _maximo(tipo)
@@ -441,43 +555,77 @@ static func traba_reclutar(tipo: String, tiene: int, n: int) -> String:
 		return "Hasta %d hombres por unidad" % maximo
 	if e.voluntarios[e.lugar] < n:
 		return "No quedan voluntarios acá"
-	if e.plata < n * COSTO[tipo]:
+	if e.plata < n * costo(tipo, cat):
 		return "No te alcanza la plata"
 	return ""
 
 
-static func _pagar(tipo: String, n: int) -> void:
-	e.plata -= n * COSTO[tipo]
+static func _pagar(tipo: String, n: int, cat: int) -> void:
+	e.plata -= n * costo(tipo, cat)
 	e.voluntarios[e.lugar] -= n
 	if not e.repone.has(e.lugar):
 		e.repone[e.lugar] = e.dia + REPONE
 
 
-static func reclutar(i: int, n: int) -> void:
+static func reclutar(i: int, n: int, cat := Categorias.MILICIA) -> void:
 	var f: Dictionary = e.ejercito[i]
-	if traba_reclutar(f.tipo, f.hombres, n) == "":
-		_pagar(f.tipo, n)
-		f.hombres += n
+	if traba_reclutar(f.tipo, f.hombres, n, cat) == "":
+		_pagar(f.tipo, n, cat)
+		_sumar(f, n, cat, Categorias.DESDE[cat])
 
 
-static func traba_formar(tipo: String) -> String:
+## Le entran n hombres a una ficha, y su experiencia y su categoría pasan a ser el promedio.
+static func _sumar(f: Dictionary, n: int, cat: int, exp: float) -> void:
+	if f.tipo != "G":
+		Categorias.mezclar(f, de_ficha(f), n, cat, exp)
+	f.hombres += n
+
+
+## Por qué la unidad i no puede subir de categoría, o "" si puede.
+static func traba_ascender(i: int) -> String:
+	var f: Dictionary = e.ejercito[i]
+	if f.tipo == "G":
+		return "Tu general mejora con sus habilidades"
+	if f.cat == Categorias.ELITE:
+		return "Ya es de élite"
+	if f.exp < Categorias.DESDE[f.cat + 1]:
+		return "Le falta experiencia: tiene %s de %d" % [decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]
+	return "No te alcanza la plata" if e.plata < costo_ascender(i) else ""
+
+
+static func costo_ascender(i: int) -> int:
+	var f: Dictionary = e.ejercito[i]
+	return de_ficha(f) * Categorias.ascenso(f.tipo, f.cat)
+
+
+static func ascender(i: int) -> void:
+	if traba_ascender(i) == "":
+		e.plata -= costo_ascender(i)
+		e.ejercito[i].cat += 1
+
+
+static func decimal(x: float) -> String:
+	return ("%.1f" % (floorf(x * 10) / 10)).replace(".0", "").replace(".", ",")
+
+
+static func traba_formar(tipo: String, cat := Categorias.MILICIA) -> String:
 	if e.ejercito.size() >= max_fichas():
 		return "%s podés llevar hasta %d unidades" % ["Sin jefe" if e.grado == 0 else "Con tu grado", max_fichas()]
 	if cuantas(tipo) >= CUPO.get(tipo, FICHA_MAX):
 		return "Ya tenés todas las que podés llevar"
-	var t := traba_reclutar(tipo, 0, FICHA_MIN)
-	return "No te alcanza la plata" if t == "" and e.plata < costo_formar(tipo) else t
+	var t := traba_reclutar(tipo, 0, FICHA_MIN, cat)
+	return "No te alcanza la plata" if t == "" and e.plata < costo_formar(tipo, cat) else t
 
 
-static func costo_formar(tipo: String) -> int:
-	return FICHA_MIN * COSTO[tipo] + (BATERIA if tipo == "A" else 0)
+static func costo_formar(tipo: String, cat := Categorias.MILICIA) -> int:
+	return FICHA_MIN * costo(tipo, cat) + (BATERIA if tipo == "A" else 0)
 
 
-static func formar(tipo: String) -> void:
-	if traba_formar(tipo) == "":
-		_pagar(tipo, FICHA_MIN)
+static func formar(tipo: String, cat := Categorias.MILICIA) -> void:
+	if traba_formar(tipo, cat) == "":
+		_pagar(tipo, FICHA_MIN, cat)
 		e.plata -= BATERIA if tipo == "A" else 0
-		e.ejercito.append({tipo = tipo, hombres = FICHA_MIN})
+		e.ejercito.append({tipo = tipo, hombres = FICHA_MIN, cat = cat, exp = Categorias.DESDE[cat]})
 
 
 ## La siguiente ficha del mismo tipo, o -1.
@@ -499,7 +647,7 @@ static func dividir(i: int) -> void:
 		var f: Dictionary = e.ejercito[i]
 		var n: int = f.hombres / 2
 		f.hombres -= n
-		e.ejercito.insert(i + 1, {tipo = f.tipo, hombres = n})
+		e.ejercito.insert(i + 1, {tipo = f.tipo, hombres = n, cat = f.cat, exp = f.exp})
 
 
 static func puede_juntar(i: int) -> bool:
@@ -510,7 +658,8 @@ static func puede_juntar(i: int) -> bool:
 static func juntar(i: int) -> void:
 	if puede_juntar(i):
 		var j := par(i)
-		e.ejercito[mini(i, j)].hombres += e.ejercito[maxi(i, j)].hombres
+		var va: Dictionary = e.ejercito[maxi(i, j)]
+		_sumar(e.ejercito[mini(i, j)], va.hombres, va.cat, va.exp)
 		e.ejercito.remove_at(maxi(i, j))
 
 
@@ -521,8 +670,9 @@ static func puede_pasar(i: int) -> bool:
 
 static func pasar_uno(i: int) -> void:
 	if puede_pasar(i):
-		e.ejercito[i].hombres -= 1
-		e.ejercito[par(i)].hombres += 1
+		var f: Dictionary = e.ejercito[i]
+		f.hombres -= 1
+		_sumar(e.ejercito[par(i)], 1, f.cat, f.exp)
 
 
 # --- Viajar ---
@@ -536,7 +686,7 @@ static func salir(camino: int) -> void:
 		viaje.evento = {clase = p.clase, k = p.k, hombres = cuantos(p), conocida = true}
 		return
 	var zona := zona_de(camino)
-	if dado.randf() >= EVENTO[zona]:
+	if dado.randf() >= chance_en(camino):
 		return
 	var bolsa := {}
 	for k: String in PESOS:
@@ -563,11 +713,17 @@ static func _sortear_evento(bolsa: Dictionary) -> Dictionary:
 		ev.k = dado.randf_range(RIVALES[clase].de, RIVALES[clase].a)
 		ev.hombres = cuantos(ev)
 	if clase == "ejercito":
+		ev.jefe = _jefe_rival()
 		ev.avistado = dado.randf() < .6
 	if clase == "emboscada":
 		# La caballería explora y los ve antes
 		ev.descubierta = e.ejercito.any(func(f): return f.tipo == "C" and f.hombres > 0)
 	return ev
+
+
+## El jefe principal del rey que manda un ejército, o "" si es un oficial cualquiera. Recién aparecen desde mayor.
+static func _jefe_rival() -> String:
+	return JEFES[dado.randi() % JEFES.size()] if e.grado > 1 and dado.randf() < CON_JEFE else ""
 
 
 ## Lo que piden los bandidos para dejar pasar.
@@ -586,27 +742,28 @@ static func mal_tiempo() -> void:
 		viaje.dias += 1
 
 
-## Suma hombres a la infantería, sin pasarse del tope. Devuelve cuántos entraron.
-static func sumar_gente(n: int) -> int:
+## Suma hombres a la infantería, sin pasarse del tope. Van a la unidad menos fogueada, para no aguar a los veteranos.
+## Devuelve cuántos entraron.
+static func sumar_gente(n: int, cat := Categorias.MILICIA) -> int:
 	n = clampi(n, 0, tope() - hombres())
 	for i in n:
 		var mejor := _con_lugar(["I"])
 		if mejor.is_empty() and e.ejercito.size() < max_fichas() and n - i >= FICHA_MIN:
-			mejor = {tipo = "I", hombres = 0}
+			mejor = {tipo = "I", hombres = 0, cat = cat, exp = Categorias.DESDE[cat]}
 			e.ejercito.append(mejor)
 		if mejor.is_empty():
 			mejor = _con_lugar(["G", "F", "C"])
 		if mejor.is_empty():
 			return i
-		mejor.hombres += 1
+		_sumar(mejor, 1, cat, Categorias.DESDE[cat])
 	return n
 
 
-## La ficha con menos hombres de esos tipos que todavía tenga lugar, o vacío.
+## De esos tipos, la ficha de menor categoría que todavía tenga lugar y, si empatan, la de menos hombres. O vacío.
 static func _con_lugar(tipos: Array) -> Dictionary:
 	var mejor := {}
 	for f: Dictionary in e.ejercito:
-		if f.tipo in tipos and de_ficha(f) < FICHA_MAX and (mejor.is_empty() or de_ficha(f) < de_ficha(mejor)):
+		if f.tipo in tipos and de_ficha(f) < FICHA_MAX and (mejor.is_empty() or [f.get("cat", 0), de_ficha(f)] < [mejor.get("cat", 0), de_ficha(mejor)]):
 			mejor = f
 	return mejor
 
@@ -735,27 +892,38 @@ static func _es_frente(l: String) -> bool:
 	return LUGARES[l].has("capital") or not frentes(l).is_empty()
 
 
-## Tramos hasta los realistas más cercanos.
+## Días de viaje de un lugar a todos los que se llega sin pisar tierra realista.
+static func distancias(l: String) -> Dictionary:
+	var r := {l: 0}
+	var faltan_ := [l]
+	while faltan_:
+		faltan_.sort_custom(func(a, b): return r[a] < r[b])
+		var c: String = faltan_.pop_front()
+		for s: Array in salidas(c):
+			var n: int = r[c] + CAMINOS[s[0]].dias
+			if not r.has(s[1]) or n < r[s[1]]:
+				r[s[1]] = n
+				if not s[1] in faltan_:
+					faltan_.append(s[1])
+	return r
+
+
+## Días hasta la frontera: 0 si está pegado a los realistas o es de ellos.
 static func lejania(l: String) -> int:
+	var n := 99
 	if not propia(l):
 		return 0
-	var vistos := {l: 1}
-	var cola := [l]
-	while cola:
-		var c: String = cola.pop_front()
-		if _es_frente(c):
-			return vistos[c]
-		for s: Array in salidas(c):
-			if not vistos.has(s[1]):
-				vistos[s[1]] = vistos[c] + 1
-				cola.append(s[1])
-	return 99
+	var d := distancias(l)
+	for k: String in d:
+		if d[k] < n and _es_frente(k):
+			n = d[k]
+	return n
 
 
 ## frontera, cercana o retaguardia, según qué tan cerca están los realistas. Cambia cuando cambia de manos una ciudad.
 static func zona(l: String) -> String:
 	var n := lejania(l)
-	return "frontera" if n <= 1 else ("cercana" if n <= 4 else "retaguardia")
+	return "frontera" if n == 0 else ("cercana" if n <= CERCANA else "retaguardia")
 
 
 static func terreno_realista(l: String) -> String:
@@ -802,7 +970,7 @@ static func general_en(l: String) -> String:
 
 
 static func premio(l: String) -> int:
-	return PREMIO_CAPITAL if LUGARES[l].has("capital") else PREMIO_CIUDAD
+	return PREMIO_CAPITAL if LUGARES[l].has("capital") else (PREMIO_ALDEA if LUGARES[l].has("aldea") else PREMIO_CIUDAD)
 
 
 ## El sitio de ese lugar, o vacío.
@@ -850,9 +1018,9 @@ static func _guerra() -> void:
 		_empezar_sitio()
 
 
-## Los lugares que empezaron patriotas y ahora son realistas.
+## Los lugares que empezaron patriotas y ahora son realistas, sin contar las aldeas.
 static func ocupados() -> Array:
-	return LUGARES.keys().filter(func(k: String): return not propia(k) and not LUGARES[k].has("realista"))
+	return LUGARES.keys().filter(func(k: String): return not propia(k) and not LUGARES[k].has("realista") and not LUGARES[k].has("aldea"))
 
 
 ## Elige a quién sitiar: un lugar patriota pegado a los realistas donde los superen, más probable cuanto más flojo.
@@ -864,6 +1032,8 @@ static func _empezar_sitio() -> void:
 	for k: String in LUGARES:
 		if propia(k) and _es_frente(k):
 			var ventaja := n / float(maxi(1, defensores(k) + (en_pie() if adentro(k) else 0))) - 1
+			if LUGARES[k].has("aldea"):
+				ventaja = minf(ventaja, CODICIA)
 			if ventaja > 0:
 				bolsa[k] = ventaja
 				total += ventaja
@@ -882,7 +1052,7 @@ static func _empezar_sitio() -> void:
 		if x < 0:
 			break
 	e.columna = 0
-	e.sitio = {lugar = cual, hombres = n, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres)}
+	e.sitio = {lugar = cual, hombres = n, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres), jefe = _jefe_rival()}
 	e.noticias.append({clase = "sitio", lugar = cual})
 
 
@@ -936,6 +1106,7 @@ static func _tomar(l: String) -> void:
 	e.partidas = e.partidas.filter(func(p): return CAMINOS[p.camino].a != l and CAMINOS[p.camino].b != l)
 	if LUGARES[l].has("capital"):
 		e.noticias.append({clase = "potosi", lugar = l})
+	_cerrar_capitulo(e)
 
 
 ## La primera noticia que falta mostrar, o vacío. Se lee una sola vez.
@@ -991,7 +1162,7 @@ static func enfrentar_sitio(clase: String) -> void:
 		viaje = {desde = l, hasta = l, dias = 0, terreno = t}
 		if clase == "sitio":
 			e.sitio.salio = e.dia
-	viaje.evento = {clase = clase, k = 1.0, hombres = e.sitio.hombres}
+	viaje.evento = {clase = clase, k = 1.0, hombres = e.sitio.hombres, jefe = e.sitio.get("jefe", "")}
 
 
 ## Los días del camino pasan antes de llegar a una ciudad sitiada. Devuelve los desertores.
@@ -1016,7 +1187,7 @@ static func salir_conquista(camino: int) -> void:
 	var l: String = c.b if c.a == e.lugar else c.a
 	e.expedicion = {zona = "conquista", dias = 0, avisado = true, camino = camino, objetivo = l, sitiando = 0, intimada = false, espias = false, error = dado.randf_range(-1, 1), llego = false}
 	viaje = {desde = e.lugar, hasta = e.lugar, dias = c.dias, terreno = c.terreno, evento = {}}
-	if dado.randf() < EVENTO.frontera:
+	if dado.randf() < chance_en(camino, "frontera"):
 		viaje.evento = _sortear_evento({"patrulla": 2.0, "emboscada": 1.5, "caravana": 1.0, "mal_tiempo": 1.5, "voluntarios": 1.0, "ejercito": .7})
 
 
@@ -1080,7 +1251,7 @@ static func sitiar() -> Dictionary:
 		r.barricada = true
 	_frente_a_la_ciudad()
 	if dado.randf() < SOCORRO_REALISTA:
-		viaje.evento = {clase = "ejercito", k = dado.randf_range(.7, 1.0), avistado = true, socorro = true}
+		viaje.evento = {clase = "ejercito", k = dado.randf_range(.7, 1.0), avistado = true, socorro = true, jefe = _jefe_rival()}
 		viaje.evento.hombres = cuantos(viaje.evento)
 		x.socorro = viaje.evento  # sigue viniendo aunque se corte y se cargue la partida
 	guardar()
@@ -1108,20 +1279,34 @@ static func intimar() -> bool:
 	e.plata += premio(l)
 	e.victorias += 1
 	var t := "La guarnición entrega las armas y sale con sus banderas. [b]%s es patriota[/b] y no perdiste a nadie.\n\nLa junta te da [b]%d pesos[/b]." % [LUGARES[l].nombre, premio(l)]
-	if e.contrato:
+	if e.contrato and (not LUGARES[l].has("aldea") or e.ciudades[l].guarnicion >= GRANDE):
 		t += "\n\n" + _sumar_victoria()
 	_tomar(l)
 	viaje = {desde = l, hasta = l, dias = 0, evento = {}}
 	llegar(l)
-	novedad = {titulo = "%s se rindió" % LUGARES[l].nombre, texto = t}
+	novedad = {titulo = "%s se rindió" % LUGARES[l].nombre, texto = t, como = "gana", ev = {clase = "asalto", hombres = 0}, ciudad = l}
 	return true
 
 
 static func asaltar() -> void:
-	viaje.evento = {clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion}
+	viaje.evento = {clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion, aldea = LUGARES[e.expedicion.objetivo].has("aldea")}
 
 
 # --- Pelear ---
+
+## Los rivales de un evento, con la categoría de cada unidad.
+static func rivales_de(ev: Dictionary) -> Array:
+	var r := fichas_rivales(ev.clase, ev.hombres)
+	var jefe: String = ev.get("jefe", "")
+	var listas: Array = CALIDAD_JEFE if jefe or (ev.clase == "asalto" and LUGARES[e.expedicion.objetivo].has("capital")) else CALIDAD.get(ev.clase, CALIDAD.ejercito)
+	var l: Array = listas[mini(e.grado, listas.size() - 1)]
+	var i := 0
+	for f: Dictionary in r:
+		if f.tipo != "G":
+			f.cat = l[i % l.size()]
+			i += 1
+	return r
+
 
 ## Reparte n hombres en fichas: parejo entre 1 y 3 los grupos chicos, y según el tipo las columnas.
 static func fichas_rivales(clase: String, n: int) -> Array:
@@ -1165,8 +1350,8 @@ static func preparar_pelea(esperar := false) -> void:
 	var ev: Dictionary = viaje.evento
 	var r: Dictionary = RIVALES[ev.clase]
 	var indices := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].hombres > 0)
-	var propias := indices.map(func(i: int): return {tipo = e.ejercito[i].tipo, hombres = e.ejercito[i].hombres})
-	var rivales := fichas_rivales(ev.clase, ev.hombres)
+	var propias := indices.map(func(i: int): return {tipo = e.ejercito[i].tipo, hombres = e.ejercito[i].hombres, cat = e.ejercito[i].get("cat", Categorias.ENLISTADOS)})
+	var rivales := rivales_de(ev)
 	var cuantos := 0
 	for f: Dictionary in propias + rivales:
 		cuantos += f.hombres
@@ -1184,10 +1369,12 @@ static func preparar_pelea(esperar := false) -> void:
 	pelea = {
 		clase = ev.clase, titulo = {"defensa": "Defensa de %s", "asalto": "Asalto a %s"}[ev.clase] % LUGARES[ciudad].nombre if ciudad else "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
 		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, medida, emboscada), nivel = e.nivel, cansados = cansancio() > 0,
-		propias = propias, rivales = rivales, indices = indices, moral = moral, huye = r.get("huye", Reglas.HUYE),
+		propias = propias, rivales = rivales, indices = indices, moral = moral, jefe = ev.get("jefe", ""),
 		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
 		estilo = "lanzado" if esperar or emboscada else "equilibrado", habilidades = e.habilidades.duplicate(),
 	}
+	if r.has("huye"):
+		pelea.huye = r.huye
 
 
 ## Los vecinos que pelean al lado del jugador: hasta 50 por unidad, y los artilleros del cañón de plaza.
@@ -1197,16 +1384,27 @@ static func _guarnicion_en_fichas(l: String) -> Array:
 	var r := []
 	var cuantas_ := clampi(ceili(n / 40.0), 1, 3)
 	for i in cuantas_:
-		r.append({tipo = "F" if i == 1 else "I", hombres = n / cuantas_ + int(i < n % cuantas_), milicia = true})
+		r.append({tipo = "F" if i == 1 else "I", hombres = n / cuantas_ + int(i < n % cuantas_), cat = Categorias.MILICIA, milicia = true})
 	r = r.filter(func(f): return f.hombres > 0)
 	if c.canon:
-		r.append({tipo = "A", hombres = ARTILLEROS_PLAZA, milicia = true, plaza = true})
+		r.append({tipo = "A", hombres = ARTILLEROS_PLAZA, cat = Categorias.MILICIA, milicia = true, plaza = true})
 	return r
+
+
+## El clima de hoy en un terreno, al azar según la zona y el mes. No usa el dado de la campaña, así no cambia lo demás.
+static func clima(terreno: String, azar := randf()) -> String:
+	var mes: int = Time.get_date_dict_from_unix_time(_unix(e.dia)).month
+	var c: Dictionary = CLIMAS[terreno]
+	var nieva: float = c.get("nieve", [0.0, 0.0])[0 if mes >= 6 and mes <= 9 else 1]
+	if azar < nieva:
+		return "nieve"
+	return "lluvia" if azar < nieva + c.lluvia[0 if mes >= 11 or mes <= 3 else 1] else "sol"
 
 
 static func _campo_ciudad(l: String) -> Dictionary:
 	return {ciudad = LUGARES[l].tablero, defiende = e.ciudades[l].bando, barricadas = e.ciudades[l].barricada, plus = 2 if LUGARES[l].has("capital") else 1,
-		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]}
+		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3],
+		clima = clima({"quebrada": "quebrada", "capital": "quebrada", "monte": "monte"}.get(LUGARES[l].tablero, "lomas"))}
 
 
 ## Un campo distinto de los dos últimos de ese terreno, a veces en espejo y a cualquier hora del día.
@@ -1227,6 +1425,7 @@ static func _sortear_campo(terreno: String, medida := "chico", seco := false) ->
 	e.campos[terreno] = (usados + [nombre.call(campo)]).slice(-2)
 	campo.espejo = dado.randf() < .5
 	campo.hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]
+	campo.clima = clima(terreno)
 	return campo
 
 
@@ -1246,12 +1445,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 	var antes := hombres()
 	var peleaban := en_pie()
 	var parte := .5 if como == "gana" else .25
-	if "cirujano" in e.habilidades:
-		parte = Habilidades.CURA["gana" if como == "gana" else "pierde"]
+	var aprenden := Categorias.gana(como, peleaban, ev.hombres, ev.hombres - quedan_rival, ev.hombres >= GRANDE)
 	var pie := 0
 	var huidos := 0
 	var curados := 0
 	var artilleros := 0
+	var de_los_canones := 0  # su categoría
 	var sin_canones := false
 	var milicia := 0
 	for i in range(pelea.indices.size(), filas.size()):
@@ -1269,17 +1468,20 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 			# La batería queda en el campo y los artilleros pasan a la infantería
 			sin_canones = true
 			artilleros = x.pie + x.huidos + vuelven + f.get("fuera", 0)
+			de_los_canones = f.cat
 			f.hombres = 0
 			f.erase("fuera")
 			continue
 		f.hombres = x.pie
 		f.fuera = f.get("fuera", 0) + x.huidos + vuelven
+		if f.tipo != "G":
+			f.exp = minf(Categorias.TOPE, f.exp + aprenden)
 	if not sigue:
 		_reincorporar()
 	_acomodar()
 	if artilleros:
 		var en_pie_antes: Array = e.ejercito.map(func(f): return f.hombres)
-		sumar_gente(artilleros)
+		sumar_gente(artilleros, de_los_canones)
 		if sigue:
 			# Los que se sumaron están heridos o dispersos: pelean recién al volver
 			for i: int in e.ejercito.size():
@@ -1328,9 +1530,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		# Vencidos o vencedores, no se quedan esperando en el mismo camino
 		var p := partida_en(viaje.camino)
 		e.partidas.erase(p)
+	var listas := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].tipo != "G" and e.ejercito[i].cat < Categorias.ELITE and e.ejercito[i].exp >= Categorias.DESDE[e.ejercito[i].cat + 1])
+	if listas:
+		t += "\n\n%s para ascender en «Tu tropa»." % ("Una unidad tiene experiencia" if listas.size() == 1 else "[b]%d[/b] unidades tienen experiencia" % listas.size())
 	if como == "pierde":
 		var ayuda: bool = e.jefe != "" and e.dia - e.ayuda >= REPONE
-		var n := sumar_gente((PISO_JEFE if ayuda else PISO) - hombres())
+		var n := sumar_gente((PISO_JEFE if ayuda else PISO) - hombres(), Categorias.ENLISTADOS if ayuda else Categorias.MILICIA)
 		if n and ayuda:
 			e.ayuda = e.dia
 			t += "\n\n%s te completa la tropa con [b]%d[/b] hombres de infantería." % [e.jefe, n]
@@ -1364,7 +1569,12 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		t += "\n\nTu general gana [b]%d[/b] de experiencia." % aprende
 		if Habilidades.puede_alguna(e.habilidades, e.experiencia):
 			t += " Tiene [b]%d[/b]: le alcanza para una habilidad nueva." % e.experiencia
-	novedad = {titulo = _titulo(como, ev, aguanto), texto = t}
+	novedad = {titulo = _titulo(como, ev, aguanto), texto = t, como = como, ev = ev, ciudad = ciudad, peleada = true, jefe = "", canones = pelea.rivales.any(func(f): return f.tipo == "A")}
+	if como == "gana" and ev.get("jefe", ""):
+		# Cuántas veces venció a cada jefe del rey: la primera se le escapa
+		var veces: Dictionary = e.get_or_add("jefes", {})
+		veces[ev.jefe] = veces.get(ev.jefe, 0) + 1
+		novedad.merge({jefe = ev.jefe, veces = veces[ev.jefe]}, true)
 	pelea = {}
 	guardar()
 
@@ -1484,7 +1694,7 @@ static func firmar() -> void:
 	e.jefe = con
 	e.grado = maxi(e.grado, 1)
 	e.plata += adelanto()
-	sumar_gente(refuerzo())
+	sumar_gente(refuerzo(), Categorias.ENLISTADOS)
 	e.contrato = _contrato(con, e.dia)
 	guardar()
 
@@ -1493,9 +1703,10 @@ static func quedan() -> int:
 	return e.contrato.vence - e.dia
 
 
-## Si ganarle a este rival suma para el contrato: las batallas grandes, y siempre los socorros, las defensas y las conquistas.
+## Si ganarle a este rival suma para el contrato: las batallas grandes, y siempre los socorros, las defensas y las
+## conquistas, salvo las de aldeas con poca guarnición.
 static func cuenta(ev: Dictionary) -> bool:
-	return not e.contrato.is_empty() and (ev.get("hombres", 0) >= GRANDE or ev.clase in ["sitio", "defensa", "asalto"])
+	return not e.contrato.is_empty() and (ev.get("hombres", 0) >= GRANDE or ev.clase in ["sitio", "defensa"] or (ev.clase == "asalto" and not ev.get("aldea", false)))
 
 
 ## Anota una victoria del contrato y, si era la última, da el premio y el ascenso. Devuelve qué decir.

@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --path . --script res://pruebas/prueba_guerra.gd -- [partidas de un año sin jugador]
 const Campania := preload("res://scripts/campania.gd")
 const Reglas := preload("res://scripts/reglas.gd")
+const A_TUPIZA := 20  # el camino de Suipacha a Tupiza
 var fallas := 0
 
 
@@ -17,7 +18,14 @@ func partida(lugar := "humahuaca") -> Dictionary:
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar; e.ataque = 99999; e.plata = 2000
 	e.contrato = {jefe = "Güemes", victorias = 0, vence = 9999}
-	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40}, {tipo = "F", hombres = 25}, {tipo = "C", hombres = 25}, {tipo = "A", hombres = 10}]
+	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40, cat = 1, exp = 3.0}, {tipo = "F", hombres = 25, cat = 1, exp = 3.0}, {tipo = "C", hombres = 25, cat = 1, exp = 3.0}, {tipo = "A", hombres = 10, cat = 1, exp = 3.0}]
+	return e
+
+
+## Con las aldeas del camino ya tomadas, a un día de Tupiza.
+func frente_a_tupiza() -> Dictionary:
+	var e := partida("suipacha")
+	for k in ["yavi", "suipacha"]: e.ciudades[k].bando = 0
 	return e
 
 
@@ -34,6 +42,7 @@ func _init() -> void:
 	Campania.dado.seed = 4
 	Campania.ARCHIVO = "user://prueba-guerra.sav"
 	mapa()
+	aldeas()
 	defensas()
 	socorros()
 	conquistas()
@@ -50,8 +59,8 @@ func mapa() -> void:
 	var z := {}
 	for k: String in Campania.LUGARES: z[k] = Campania.zona(k)
 	ok([z.humahuaca, z.oran, z.jujuy, z.salta, z.metan, z.tucuman] == ["frontera", "frontera", "cercana", "cercana", "retaguardia", "retaguardia"], "zonas del comienzo: %s" % z)
-	ok(Campania.salidas("humahuaca").size() == 2 and Campania.frentes("humahuaca")[0][1] == "tupiza", "salidas y frentes")
-	Campania._tomar("tupiza"); Campania._tomar("tarija")
+	ok(Campania.salidas("humahuaca").size() == 2 and Campania.frentes("humahuaca")[0][1] == "yavi", "salidas y frentes")
+	for k in ["yavi", "suipacha", "tupiza", "padcaya", "sanlorenzo", "tarija"]: Campania._tomar(k)
 	ok(Campania.zona("humahuaca") == "cercana" and Campania.zona("tupiza") == "frontera", "las zonas se corren al norte")
 	Campania._tomar("potosi")
 	ok(Campania.zona("potosi") == "frontera" and Campania.leer_noticia().clase == "potosi", "Potosí sigue siendo frontera")
@@ -68,7 +77,53 @@ func mapa() -> void:
 	for k in ["tupiza", "tarija", "potosi"]: e.voluntarios.erase(k)
 	e.dia = 70
 	Campania.guardar()
-	ok(Campania.cargar() and Campania.e.ciudades.size() == 11 and Campania.e.voluntarios.has("tupiza") and Campania.e.ataque == 110, "partida anterior a los asedios")
+	ok(Campania.cargar() and Campania.e.ciudades.size() == 23 and Campania.e.voluntarios.has("tupiza") and Campania.e.ataque == 110, "partida anterior a los asedios")
+
+
+func aldeas() -> void:
+	# Cada camino viejo cortado por aldeas lleva los mismos días y la misma chance de que pase algo
+	for x: Array in [[["purmamarca", "jujuy"], ["tilcara", "purmamarca"], 2], [["metan", "rosario"], ["rosario", "trancas"], ["trancas", "tucuman"], 3],
+			[["salta", "camposanto"], ["camposanto", "metan"], 3], [["humahuaca", "yavi"], ["yavi", "suipacha"], ["suipacha", "tupiza"], 4],
+			[["oran", "padcaya"], ["padcaya", "tarija"], 4], [["tupiza", "sanlorenzo"], ["sanlorenzo", "tarija"], 3], [["tupiza", "cotagaita"], ["cotagaita", "vitichi"], ["vitichi", "potosi"], 5]]:
+		var dias := 0
+		var nada := 1.0
+		for t: Array in x.slice(0, -1):
+			for i in Campania.CAMINOS.size():
+				if t == [Campania.CAMINOS[i].a, Campania.CAMINOS[i].b]:
+					dias += Campania.CAMINOS[i].dias
+					nada *= 1 - Campania.chance_en(i, "frontera")
+		ok(dias == x[-1] and absf(1 - nada - Campania.EVENTO.frontera) < .01, "el camino por %s: %d días, chance %.2f" % [x[0], dias, 1 - nada])
+	# Toda aldea depende de un lugar que ya estaba
+	for k: String in Campania.LUGARES:
+		var l: Dictionary = Campania.LUGARES[k]
+		if l.has("aldea"):
+			ok(not l.ciudad and not Campania.LUGARES[l.sigue].has("aldea") and Campania.LUGARES[l.sigue].has("realista") == l.has("realista"), "aldea: " + k)
+	# En una partida de antes, las aldeas son del bando del lugar del que dependen
+	var e := partida()
+	e.ciudades.tupiza.bando = 0
+	e.ciudades.jujuy.bando = 1
+	for k in ["ciudades", "voluntarios"]:
+		for a in Campania.LUGARES.keys().filter(func(q): return Campania.LUGARES[q].has("aldea")): e[k].erase(a)
+	Campania.guardar()
+	ok(Campania.cargar() and Campania.LUGARES.keys().all(func(q): return not Campania.LUGARES[q].has("aldea") or Campania.propia(q) == Campania.propia(Campania.LUGARES[q].sigue)), "las aldeas de una partida vieja")
+	ok(Campania.e.voluntarios.has("yavi"), "voluntarios de una aldea en una partida vieja")
+	# Tomar una paga menos, y cuenta para el contrato si la defienden 80 o más
+	for n in [50, 90]:
+		e = partida()
+		e.ciudades.yavi.guarnicion = n
+		Campania.salir_conquista(8)
+		Campania.viaje.evento = {}
+		Campania.plantarse()
+		ok(e.expedicion.objetivo == "yavi" and e.dia == 2, "marcha a Yavi: %d" % e.dia)
+		Campania.asaltar()
+		var plata: int = e.plata
+		Campania.preparar_pelea()
+		Campania.cerrar_pelea("gana", filas(), false, 0)
+		ok(Campania.propia("yavi") and e.lugar == "yavi" and e.plata == plata + 150 + 3 * n and e.contrato.victorias == int(n >= 80), "Yavi con %d: %d pesos" % [n, e.plata - plata])
+	# Perder una aldea no cuenta como haber perdido una ciudad
+	partida("tucuman")
+	Campania._cae("purmamarca", 40)
+	ok(not Campania.propia("purmamarca") and Campania.ocupados().is_empty() and not Campania.e.perdida, "cae una aldea")
 
 
 func defensas() -> void:
@@ -154,25 +209,25 @@ func socorros() -> void:
 
 
 func conquistas() -> void:
-	var e := partida()
+	var e := frente_a_tupiza()
 	var i := Campania.informe("tupiza")
 	ok(i[0] <= 170 and i[1] >= 170 and i[0] < i[1], "informe %s" % [i])
-	Campania.salir_conquista(8)
-	ok(e.expedicion.objetivo == "tupiza" and Campania.viaje.hasta == "humahuaca", "marcha")
+	Campania.salir_conquista(A_TUPIZA)
+	ok(e.expedicion.objetivo == "tupiza" and Campania.viaje.hasta == "suipacha", "marcha")
 	# Una pelea en el camino no corta la marcha
 	Campania.viaje.evento = {clase = "patrulla", k = 1.0, hombres = 90}
 	Campania.preparar_pelea()
 	Campania.cerrar_pelea("gana", filas(2))
 	ok(e.expedicion.objetivo == "tupiza" and e.contrato.victorias == 1, "sigue la marcha")
 	Campania.plantarse(); Campania.plantarse()
-	ok(e.dia == 4, "la marcha lleva 4 días una sola vez: %d" % e.dia)
+	ok(e.dia == 1, "la marcha lleva 1 día una sola vez: %d" % e.dia)
 	Campania.pagar_espias()
 	ok(Campania.informe("tupiza") == [170, 170], "espías")
 	var plata: int = e.plata
 	var antes: int = e.ciudades.tupiza.guarnicion
 	for k in 2: Campania.sitiar()
 	ok(e.plata == plata - 2 * 115 or e.plata == plata - 2 * 120, "costo del sitio: %d" % (plata - e.plata))
-	ok(e.ciudades.tupiza.guarnicion < antes * .75 and e.ciudades.tupiza.barricada == 0 and e.dia == 14, "el hambre: %d" % e.ciudades.tupiza.guarnicion)
+	ok(e.ciudades.tupiza.guarnicion < antes * .75 and e.ciudades.tupiza.barricada == 0 and e.dia == 11, "el hambre: %d" % e.ciudades.tupiza.guarnicion)
 	ok(Campania.traba_intimar() == "Hace falta tener el doble de hombres", "intimar")
 	Campania._frente_a_la_ciudad()
 	Campania.asaltar()
@@ -186,18 +241,18 @@ func conquistas() -> void:
 	Campania.pasar(30)
 	ok(e.ciudades.tupiza.guarnicion == 100, "guarnición a los 30 días: %d" % e.ciudades.tupiza.guarnicion)
 	# Si fracasa, la guarnición queda golpeada y se recupera
-	e = partida()
-	Campania.salir_conquista(8)
+	e = frente_a_tupiza()
+	Campania.salir_conquista(A_TUPIZA)
 	Campania.plantarse()
 	Campania.asaltar()
 	Campania.preparar_pelea()
 	Campania.cerrar_pelea("retirada", filas(5), false, 100)
-	ok(e.lugar == "humahuaca" and e.ciudades.tupiza.guarnicion == 120 and e.expedicion.is_empty(), "retirada del asalto: %d" % e.ciudades.tupiza.guarnicion)
+	ok(e.lugar == "suipacha" and e.ciudades.tupiza.guarnicion == 105 and e.expedicion.is_empty(), "retirada del asalto: %d" % e.ciudades.tupiza.guarnicion)
 	# Rendición
 	var si := 0
 	for s in 200:
-		e = partida()
-		Campania.salir_conquista(8)
+		e = frente_a_tupiza()
+		Campania.salir_conquista(A_TUPIZA)
 		Campania.plantarse()
 		e.expedicion.sitiando = 10
 		e.ciudades.tupiza.guarnicion = 40
@@ -211,8 +266,8 @@ func conquistas() -> void:
 	# La columna que viene a romper el sitio
 	var vienen := 0
 	for s in 200:
-		e = partida()
-		Campania.salir_conquista(8)
+		e = frente_a_tupiza()
+		Campania.salir_conquista(A_TUPIZA)
 		Campania.plantarse()
 		Campania.sitiar()
 		if Campania.viaje.evento:
@@ -286,8 +341,8 @@ func bordes() -> void:
 	ok(Campania.propia(Campania.sede("Güemes")) and Campania.general_en("tucuman") == "Belgrano", "general desplazado: %s" % Campania.sede("Güemes"))
 	# La columna que viene a socorrer sigue viniendo aunque se cargue la partida
 	for s in 100:
-		e = partida()
-		Campania.salir_conquista(8)
+		e = frente_a_tupiza()
+		Campania.salir_conquista(A_TUPIZA)
 		Campania.plantarse()
 		Campania.sitiar()
 		if Campania.viaje.evento: break

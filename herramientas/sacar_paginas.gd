@@ -29,11 +29,12 @@ func partida(lugar: String) -> Dictionary:
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 2; e.lugar = lugar; e.ataque = 99999; e.plata = 640
 	e.contrato = {jefe = "Güemes", victorias = 1, vence = 96}
-	e.ejercito = [{tipo = "G", hombres = 30}, {tipo = "I", hombres = 45}, {tipo = "F", hombres = 40}, {tipo = "C", hombres = 35}, {tipo = "A", hombres = 15}, {tipo = "I", hombres = 45}]
+	e.ejercito = [{tipo = "G", hombres = 30}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}]
 	return e
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	Campania.ARCHIVO = "user://paginas.sav"
 	DirAccess.make_dir_recursive_absolute("res://imagenes/ayuda")
 	Campania.nueva("normal")
@@ -43,7 +44,7 @@ func _init() -> void:
 	var medio := Rect2i(160, 156, 1280, 587)  # de cerca, para que se lean los carteles
 	await foto("mapa", Rect2i(0, 0, 1600, 733))
 	m._ver_tropa()
-	await foto("tropa", medio)
+	await foto("tropa", Rect2i(60, 110, 1480, 678))
 	Campania.e.lugar = "salta"
 	Campania.e.ejercito[1].hombres = 40
 	m = await recargar()
@@ -51,10 +52,10 @@ func _init() -> void:
 	await foto("contrato", medio)
 	partida("humahuaca")
 	Campania.e.experiencia = 450
-	Campania.e.habilidades = ["arenga", "voz", "carga"]
+	Campania.e.habilidades = ["arenga", "sequito", "voz"]
 	m = await recargar()
 	m._ver_general()
-	await foto("general", Rect2i(80, 206, 1440, 660))  # el árbol
+	await foto("general", Rect2i(80, 100, 1440, 660))  # el árbol
 	Campania.salir_expedicion("territorio")
 	m = await recargar()
 	Campania.viaje.evento = {clase = "patrulla", k = 1.0, hombres = 95}

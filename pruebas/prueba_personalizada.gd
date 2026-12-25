@@ -93,14 +93,14 @@ func cuentas() -> void:
 	for i in 200:
 		var e := P.al_azar(i % 2)
 		ver(e.size() >= 4 and e.size() <= P.UNIDADES_MAX, "al azar de %d" % e.size())
-	a = {ejercitos = [P.al_azar(0), P.al_azar(1)], medida = "ciudad", terreno = "monte", cual = 4, hora = "tarde", nivel = "dificil", ataca = false, barricadas = 1}
+	a = {ejercitos = [P.al_azar(0), P.al_azar(1)], medida = "ciudad", terreno = "monte", cual = 4, hora = "tarde", clima = "nieve", nivel = "dificil", ataca = false, barricadas = 1}
 	P.armado = a
 	P._guardar()
 	ver(P.leer() == a, "leer no devuelve lo guardado")
-	P.armado = {ejercitos = [[{tipo = "Z", hombres = 5}, {tipo = "I", hombres = 900, nombre = "x"}], []], medida = 3, cual = 99, hora = "noche"}
+	P.armado = {ejercitos = [[{tipo = "Z", hombres = 5}, {tipo = "I", hombres = 900, nombre = "x"}], []], medida = 3, cual = 99, hora = "noche", clima = "granizo"}
 	P._guardar()
 	var b := P.leer()
-	ver(b.ejercitos[0].size() == 1 and b.ejercitos[0][0].hombres == 50 and b.medida == "enorme" and b.hora == "mañana" and b.cual < P.lugares(b).size(), "un guardado roto no se corrige")
+	ver(b.ejercitos[0].size() == 1 and b.ejercitos[0][0].hombres == 50 and b.medida == "enorme" and b.hora == "mañana" and b.clima == "sol" and b.cual < P.lugares(b).size(), "un guardado roto no se corrige")
 	var f := FileAccess.open(P.ARCHIVO, FileAccess.WRITE)
 	f.store_string("cualquier cosa que no es un guardado")
 	f.close()
@@ -164,10 +164,12 @@ func pantalla() -> void:
 	for t in ["G", "I", "I", "F", "F", "C", "C", "A", "I", "F"]:
 		await tocar(pat.find_child("Sumar" + t, true, false))
 	ver(s.armado.ejercitos[0].size() == 10 and s._sumar[0].I.disabled, "no sumó diez")
-	var barra: HSlider = s._listas[0].get_child(1).get_child(2)
+	var barra: HSlider = s._listas[0].get_child(1).get_child(3)
 	await clic(root.get_final_transform() * (barra.global_position + Vector2(barra.size.x - 3, barra.size.y / 2)))
 	ver(s.armado.ejercitos[0][1].hombres >= 48, "la barra no cambia los hombres")
-	await tocar(s._listas[0].get_child(2).get_child(4))
+	await tocar(s._listas[0].get_child(1).get_node("Categoria"))
+	ver(s.armado.ejercitos[0][1].cat == 2, "los galones no cambian la categoría")
+	await tocar(s._listas[0].get_child(2).get_child(5))
 	ver(s.armado.ejercitos[0].size() == 9, "no sacó la unidad")
 	await tocar(s._listas[0].get_child(1).get_child(1))
 	await foto("3-regimientos")

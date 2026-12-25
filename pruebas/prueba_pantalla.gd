@@ -203,6 +203,7 @@ func _init() -> void:
 		b._final("gana")
 		for k in 12: await process_frame
 		await foto("11-festejo")
+		b._cierre._salir()
 		while not b.ui.hay_cartel(): await process_frame
 	while not b.ui.hay_cartel(): await process_frame
 	await create_timer(.5).timeout

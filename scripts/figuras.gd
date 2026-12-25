@@ -87,8 +87,8 @@ static func pedir(clave: String, armar: Callable) -> ArrayMesh:
 
 
 ## El cuerpo de cada tipo, con los bandidos de poncho. Las animaciones están en poses.gd y los modelos en cuerpos.gd.
-static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0) -> void:
-	Cuerpos.vestir(m, tipo, 2 if bandidos and bando == 1 else bando, pelaje)
+static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0, cat := 1) -> void:
+	Cuerpos.vestir(m, tipo, 2 if bandidos and bando == 1 else bando, pelaje, cat)
 
 
 static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> void:
@@ -158,6 +158,19 @@ static func rancho() -> ArrayMesh:
 		# Corral de palo a pique
 		for i in 9:
 			p.palo(Vector3(1.4 + i * .16, 0, .5), Vector3(1.4 + i * .16, .36, .5), .025, .02, MADERA, 4))
+
+
+## Bandera con su asta: celeste y blanca para el bando 0; la cruz de Borgoña para el 1.
+static func bandera(bando: int) -> ArrayMesh:
+	return pedir("bandera%d" % bando, func(p: Pieza):
+		p.palo(Vector3.ZERO, Vector3(0, 1.05, 0), .012, .01, MADERA, 5)
+		var franjas := [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")] if bando == 0 else [Color("f1ead6")]
+		for i in franjas.size():
+			var h := .3 / franjas.size()
+			p.caja(.44, h, .008, franjas[i], Vector3(.23, 1.0 - h * (i + .5), 0))
+		if bando == 1:
+			for s in [-1, 1]:
+				p.caja(.5, .035, .014, Color("b0241f"), Vector3(.23, .85, 0), Vector3(0, 0, s * .58)))
 
 
 ## Pared baja de piedra, del largo de una casilla, sobre el eje x.

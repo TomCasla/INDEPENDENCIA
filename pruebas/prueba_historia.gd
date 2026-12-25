@@ -11,6 +11,7 @@ func foto(nombre: String) -> void:
 
 
 func _init() -> void:
+	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	var args := OS.get_cmdline_user_args()
 	dir = args[0]
 	Campania.ARCHIVO = "user://historia-%s.sav" % "-".join(args.slice(1))

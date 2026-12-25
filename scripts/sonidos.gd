@@ -7,6 +7,14 @@ const EFECTOS := {
 	"choque": [preload("res://sonidos/choque1.ogg"), preload("res://sonidos/choque2.ogg"), preload("res://sonidos/choque3.ogg")],
 	"clic": [preload("res://sonidos/clic.ogg")],
 	"paso": [preload("res://sonidos/paso.ogg")],
+	"victoria": [preload("res://sonidos/victoria.ogg")],
+	"derrota": [preload("res://sonidos/derrota.ogg")],
+	# Los de las cinemáticas, que se repiten sin corte
+	"tambores": [preload("res://sonidos/tambores.ogg")],
+	"multitud": [preload("res://sonidos/multitud.ogg")],
+	"campanas": [preload("res://sonidos/campanas.ogg")],
+	"fuego": [preload("res://sonidos/fuego.ogg")],
+	"galope": [preload("res://sonidos/galope.ogg")],
 }
 const TEMAS := {
 	"menu": [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")],
@@ -56,10 +64,25 @@ func volumen(bus: String, v: float) -> void:
 	AudioServer.set_bus_mute(i, v <= .001)
 
 
-func tocar(cual: String) -> void:
+## Baja la música mientras dura una cinemática.
+func callar(si: bool) -> void:
+	if is_inside_tree():
+		create_tween().tween_property(_musica, "volume_db", -60.0 if si else 0.0, .8)
+
+
+## Un toque entero, con la música más baja mientras suena.
+func tocar_uno(cual: String) -> void:
+	tocar(cual, 0.0)
+	var t := create_tween()
+	t.tween_property(_musica, "volume_db", -16.0, .3)
+	t.tween_interval(EFECTOS[cual][0].get_length() - .5)
+	t.tween_property(_musica, "volume_db", 0.0, 1.5)
+
+
+func tocar(cual: String, varia := .06) -> void:
 	for v in _voces:
 		if not v.playing:
 			v.stream = EFECTOS[cual].pick_random()
-			v.pitch_scale = randf_range(.94, 1.06)
+			v.pitch_scale = randf_range(1 - varia, 1 + varia)
 			v.play()
 			return

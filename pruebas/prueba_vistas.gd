@@ -1,6 +1,6 @@
 extends SceneTree
 ## Fotos de un campo desde distintas distancias, sin carteles.
-## godot --path . --script res://pruebas/prueba_vistas.gd -- <carpeta> <terreno> <escenario o medida> [hora]
+## godot --path . --script res://pruebas/prueba_vistas.gd -- <carpeta> <terreno> <escenario o medida> [hora] [clima]
 const Campania := preload("res://scripts/campania.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 ## Nombre: distancia, inclinación que suma, giro y pivote
@@ -14,6 +14,7 @@ func _init() -> void:
 			continue
 		campo.espejo = false
 		campo.hora = a[3] if a.size() > 3 else "mañana"
+		campo.clima = a[4] if a.size() > 4 else "sol"
 		var tropa: Array = ["G", "I", "F", "C", "A", "I", "F"].slice(0, 3 if a[2] == "chico" else 7).map(func(x): return {tipo = x, hombres = Reglas.TIPOS[x].hombres})
 		Campania.pelea = {clase = "dispersos", titulo = "Vista", nivel = "normal", cansados = false, campo = campo, propias = tropa, rivales = tropa}
 		var t := Time.get_ticks_msec()

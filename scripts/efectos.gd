@@ -4,10 +4,12 @@ extends Node3D
 const Escenario := preload("res://scripts/escenario.gd")
 const HUMO := preload("res://imagenes/terreno/humo.webp")
 const VIENTO := Vector3(.16, .05, .05)
-const POLVO := Color("b39a74")
+## Lo que levantan los pasos: tierra seca, barro o nieve.
+const POLVO := {"sol": Color("b39a74"), "lluvia": Color("7d7263"), "nieve": Color("eef1f5")}
 
 static var _mallas := {}
 var _luz := Color.WHITE  # el humo toma algo del color de la hora
+var polvo: Color = POLVO[Escenario.clima]
 var _pozo: StandardMaterial3D
 
 
@@ -86,7 +88,7 @@ func fusil(en: Vector3, hacia: Vector3) -> void:
 func canon(en: Vector3, hacia: Vector3) -> void:
 	nube(en, 26, Color("eeebe4"), .55, 5.0, hacia * 2.2 + Vector3(0, .2, 0), 22, .62)
 	nube(en - hacia * .5, 8, Color("ddd8cf"), .4, 3.5, Vector3(0, .5, 0), 80, .4)
-	nube(Vector3(en.x, Escenario.piso(en.x, en.z) + .05, en.z), 9, POLVO, .4, 2.4, hacia * .8, 80, .4)
+	nube(Vector3(en.x, Escenario.piso(en.x, en.z) + .05, en.z), 9, polvo, .4, 2.4, hacia * .8, 80, .4)
 	var l := OmniLight3D.new()
 	l.light_color = Color("ffb45e")
 	l.light_energy = 5
@@ -98,15 +100,21 @@ func canon(en: Vector3, hacia: Vector3) -> void:
 	t.tween_callback(l.queue_free)
 
 
+static func _bala() -> SphereMesh:
+	if not _mallas.has("bala"):
+		var e := SphereMesh.new()
+		e.radius = .045; e.height = .09; e.radial_segments = 8; e.rings = 4
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("1b1a1c")
+		e.material = mat
+		_mallas["bala"] = e
+	return _mallas["bala"]
+
+
 ## La bala va de la boca al blanco y levanta la tierra donde pega.
 func bala(de: Vector3, a: Vector3, tarda := .26) -> void:
 	var m := MeshInstance3D.new()
-	var e := SphereMesh.new()
-	e.radius = .045; e.height = .09; e.radial_segments = 8; e.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("1b1a1c")
-	e.material = mat
-	m.mesh = e
+	m.mesh = _bala()
 	add_child(m)
 	var t := m.create_tween()
 	t.tween_method(func(k: float): m.global_position = de.lerp(a, k) + Vector3(0, sin(k * PI) * .035 * de.distance_to(a), 0), 0.0, 1.0, tarda)
@@ -182,6 +190,35 @@ func chispas(en: Vector3) -> void:
 		t.tween_callback(p.set_emitting.bind(true))
 		t.tween_interval(.6)
 		t.tween_callback(p.queue_free)
+
+
+## Dibuja una vez cada efecto debajo del suelo, donde no se ve. La placa de video arma cada dibujo la primera
+## vez que aparece, y sin esto se trababa en el primer disparo y en el primer cañonazo.
+func preparar(en: Vector3, alguien: Node3D) -> void:
+	var antes := get_children()
+	for tam: float in [.26, .3, .4, .42, .45, .55, .6]:
+		_nube(tam)
+	nube(en, 2, polvo, .26, .6)
+	terrones(en, 2, .1)
+	chispas(en)
+	_marcar_pozo(en)
+	get_child(-1).global_position = en
+	alguien.probar_fogonazo(en)
+	var bola := MeshInstance3D.new()
+	bola.mesh = _bala()
+	add_child(bola)
+	bola.global_position = en
+	# El resplandor del cañón obliga a rehacer el dibujo de todo lo que ilumina: que alcance a todo, pero casi apagado
+	var l := OmniLight3D.new()
+	l.light_energy = .002
+	l.omni_range = 60
+	add_child(l)
+	l.global_position = en + Vector3(0, 6, 0)
+	for i in 6:
+		await get_tree().process_frame
+	for x in get_children():
+		if not x in antes and is_instance_valid(x):
+			x.queue_free()
 
 
 ## Para empezar de nuevo en el mismo campo.

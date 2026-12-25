@@ -163,7 +163,7 @@ static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNu
 				tiros += t
 			elif e.choque > 1 and Reglas.pasos_para_chocar(c, e.pos) <= e.pasos:
 				var t := Reglas.pelean(e, u) * e.choque * Reglas.FACTOR_CHOQUE / u.defensa
-				if e.tipo == "C":
+				if Reglas.a_caballo(e):
 					if u.forma == "cuadro":
 						t *= FRENA
 					jinetes += t

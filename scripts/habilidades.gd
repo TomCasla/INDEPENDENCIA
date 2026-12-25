@@ -1,46 +1,36 @@
 extends RefCounted
-## El árbol de habilidades del general: diez, en cuatro niveles de 1, 2, 4 y 3. Se aprenden gastando la
-## experiencia que dan los combates. Los efectos de batalla están en reglas.gd (ordenar y las pasivas de armar).
+## El árbol de habilidades del general: cinco. Se aprenden gastando la experiencia que dan los combates.
+## Los efectos de batalla están en reglas.gd (ordenar, radio y montar).
 
-const COSTO := [50, 200, 400, 800]  # por nivel
 ## Experiencia por combate: un punto por cada hombre que tenía el rival, y más si se peleó por una ciudad.
 ## Si no se gana, la mitad de las bajas que se le hicieron.
 const POR_CIUDAD := 1.5
 const POR_RESISTIR := .5  # ganar aguantando en posición, igual que el botín
 ## Lo que reciben las partidas guardadas de antes de las habilidades, por cada victoria.
 const POR_VICTORIA_VIEJA := 60
+## Lo que costaban las diez del árbol anterior: se devuelve al cargar una partida de entonces.
+const COSTO_VIEJO := {"arenga": 50, "voz": 200, "cirujano": 200, "descarga": 400, "carga": 400, "firmes": 400, "veteranos": 400, "redoblado": 800, "otra": 800, "leyenda": 800}
 
 const RADIO_VOZ := 3  # casillas a las que llega el general con Voz de mando
-const HUYE_VETERANOS := .15
-const CURA := {"gana": .7, "pierde": .4}  # parte de los caídos que se recupera con el cirujano
+const MONTADO := {choque = 8, pasos = 3}  # el general con su séquito a caballo
 
 ## desde: alcanza con tener una de esas. orden: si se usa en la batalla; las demás valen siempre.
 const TODAS := {
-	"arenga": {nombre = "Arenga", nivel = 0, fila = 1.5, desde = [], orden = true, grito = "¡Viva la patria!",
+	"arenga": {nombre = "Arenga", nivel = 0, fila = .5, costo = 100, desde = [], orden = true, grito = "¡Viva la patria!",
 		texto = "Sube un nivel la moral del general y de las unidades a 3 casillas o menos."},
-	"voz": {nombre = "Voz de mando", nivel = 1, fila = .5, desde = ["arenga"],
+	"sequito": {nombre = "Séquito a caballo", nivel = 1, fila = 0.0, costo = 300, desde = ["arenga"],
+		texto = "Tu unidad pelea como caballería: más choque y una casilla más de movimiento."},
+	"voz": {nombre = "Voz de mando", nivel = 1, fila = 1.0, costo = 300, desde = ["arenga"],
 		texto = "El general da su punto a las unidades que tiene hasta 3 casillas, en vez de 2."},
-	"cirujano": {nombre = "Cirujano de campaña", nivel = 1, fila = 2.5, desde = ["arenga"],
-		texto = "Si ganás se curan 7 de cada 10 caídos, en vez de 5. Si no, 4 en vez de 2 o 3."},
-	"descarga": {nombre = "Descarga cerrada", nivel = 2, fila = 0.0, desde = ["voz"], orden = true, grito = "¡Fuego!",
-		texto = "Por este turno, fusileros y cañones suman 2 puntos al disparar."},
-	"carga": {nombre = "A la carga", nivel = 2, fila = 1.0, desde = ["voz"], orden = true, grito = "¡A la carga!",
-		texto = "Por este turno, todas tus unidades suman 2 puntos al cargar."},
-	"firmes": {nombre = "Ni un paso atrás", nivel = 2, fila = 2.0, desde = ["cirujano"], orden = true, grito = "¡Ni un paso atrás!",
-		texto = "Hasta tu próximo turno, todas tus unidades suman 2 puntos de defensa."},
-	"veteranos": {nombre = "Veteranos", nivel = 2, fila = 3.0, desde = ["cirujano"],
-		texto = "Tus unidades huyen con menos del 15% de sus hombres, en vez del 25%."},
-	"redoblado": {nombre = "Paso redoblado", nivel = 3, fila = .5, desde = ["descarga", "carga"], orden = true, grito = "¡Paso redoblado!",
-		texto = "Por este turno, todas tus unidades tienen un movimiento más."},
-	"otra": {nombre = "Una vez más", nivel = 3, fila = 1.5, desde = ["carga", "firmes"], orden = true, grito = "¡Una vez más!",
+	"ataque": {nombre = "¡Al ataque!", nivel = 2, fila = .5, costo = 600, desde = ["sequito", "voz"], orden = true, grito = "¡Al ataque!",
+		texto = "Por este turno, todas tus unidades suman 2 puntos al disparar y al cargar."},
+	"otra": {nombre = "Una vez más", nivel = 3, fila = .5, costo = 1000, desde = ["ataque"], orden = true, grito = "¡Una vez más!",
 		texto = "La unidad elegida, que ya atacó, puede volver a mover y atacar en este turno."},
-	"leyenda": {nombre = "Leyenda del norte", nivel = 3, fila = 2.5, desde = ["firmes", "veteranos"],
-		texto = "Vos y tu infantería empiezan con la moral alta, o normal si hay cansancio."},
 }
 
 
 static func costo(cual: String) -> int:
-	return COSTO[TODAS[cual].nivel]
+	return TODAS[cual].costo
 
 
 ## Las que se usan en la batalla, en el orden del árbol.
