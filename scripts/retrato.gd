@@ -55,16 +55,16 @@ func mostrar(tipo: String, bando: int) -> void:
 			mira.y = 1.0
 			lejos = 2.9
 		"A":
-			_figura.mesh = Figuras.soldado("I", bando, "nada")
+			_figura.mesh = Figuras.soldado("S", bando, "quieto")
 			_figura.position = Vector3(-.42, 0, -.1)
 			_extra.mesh = Figuras.canon()
 			_extra.scale = Vector3.ONE * 1.6
 			_extra.position = Vector3(.15, 0, 0)
 			mira.y = .6
 			lejos = 2.7
-		"G": _figura.mesh = Figuras.soldado("J", bando, "nada")
+		"G": _figura.mesh = Figuras.soldado("J", bando, "quieto")
 		"F": _figura.mesh = Figuras.soldado("F", bando, "apunta")
-		_: _figura.mesh = Figuras.soldado(tipo, bando, "marcha")
+		_: _figura.mesh = Figuras.soldado(tipo, bando, "quieto")
 	_cam.position = mira + Vector3(0, .12, lejos)
 	_cam.look_at_from_position(_cam.position, mira)
 

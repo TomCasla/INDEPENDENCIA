@@ -14,7 +14,7 @@ Por ahora tiene la batalla de prueba 7 contra 7, con figuras simples, para ver s
 - `scripts/reglas.gd`: hombres, tiro, choque, defensa, alcance, terreno, moral y mapa. Los valores están arriba de todo.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
-- `scripts/figuras.gd`: modelos provisorios, a reemplazar por los realistas.
+- `scripts/figuras.gd`: modelos y animaciones provisorios, cuadro por cuadro, a reemplazar por los realistas.
 
 ## Probar y exportar
 
@@ -22,6 +22,7 @@ Por ahora tiene la batalla de prueba 7 contra 7, con figuras simples, para ver s
 godot --headless --import --path .
 godot --headless --path . --script res://pruebas/prueba_reglas.gd -- 40
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
+godot --path . --script res://pruebas/filmar.gd -- carpeta choque
 godot --headless --path . --export-release Windows exportado/Independencia.exe
 ```
 

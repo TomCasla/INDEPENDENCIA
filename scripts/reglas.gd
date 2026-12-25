@@ -13,7 +13,7 @@ const TIPOS := {
 const FACTOR_TIRO := 0.27
 const FACTOR_CHOQUE := 0.4
 ## El atacado contesta a la vez, un poco más flojo en el choque y mucho más en el fuego.
-const RESPUESTA_CHOQUE := 0.85
+const RESPUESTA_CHOQUE := 0.9
 const RESPUESTA_TIRO := 0.35
 ## Bonificadores, en puntos. Se suman al ataque o a la defensa de cada ficha.
 const B_MORAL := [-1, 0, 2]
@@ -26,7 +26,7 @@ const B_BOSQUE_TIRO := 3
 const B_BOSQUE_CHOQUE := 1
 const B_BOSQUE_CABALLERIA := -5
 const HUYE := 0.25
-const AZAR := 0.1
+const AZAR := 0.3
 const RADIO_GENERAL := 2
 
 const ANCHO := 12
@@ -100,9 +100,12 @@ static func distancia(a: Vector2i, b: Vector2i) -> int:
 
 ## Movimientos que hacen falta para chocar con alguien, contando el del choque, sin estorbos.
 static func pasos_para_chocar(a: Vector2i, b: Vector2i) -> int:
-	var x := absi(a.x - b.x)
-	var y := absi(a.y - b.y)
-	return maxi(x, y) + int(x == y)
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## Casillas vecinas, también en diagonal: desde ahí se choca y no se puede disparar.
+static func pegadas(a: Vector2i, b: Vector2i) -> bool:
+	return pasos_para_chocar(a, b) == 1
 
 
 static func rumbo(desde: Vector2i, hacia: Vector2i) -> int:
@@ -271,12 +274,12 @@ func ataque_posible(a: Ficha, b: Ficha, desde: Vector2i, movidos: int) -> String
 	if a.ataco or movidos >= a.pasos or (a.tipo == "A" and movidos > 0):
 		return ""
 	var d := distancia(desde, b.pos)
-	if d == 1:
+	if pegadas(desde, b.pos):
 		return "" if a.tipo == "A" else "choque"
 	if a.tiro == 0 or d > a.alcance:
 		return ""
 	for e in fichas:
-		if e.bando != a.bando and distancia(desde, e.pos) == 1:
+		if e.bando != a.bando and pegadas(desde, e.pos):
 			return ""
 	return "tiro" if ve(desde, b.pos) else ""
 
@@ -287,24 +290,25 @@ func alcance_de_tiro(a: Ficha, desde: Vector2i, movidos: int) -> Dictionary:
 	if a.tiro == 0 or a.ataco or movidos >= a.pasos or (a.tipo == "A" and movidos > 0):
 		return r
 	for e in fichas:
-		if e.bando != a.bando and distancia(desde, e.pos) == 1:
+		if e.bando != a.bando and pegadas(desde, e.pos):
 			return r
 	for y in ALTO:
 		for x in ANCHO:
 			var q := Vector2i(x, y)
 			var d := distancia(desde, q)
-			if d > 1 and d <= a.alcance and MAPA[y][x] != "R" and ve(desde, q):
+			if d <= a.alcance and q != desde and not pegadas(desde, q) and MAPA[y][x] != "R" and ve(desde, q):
 				r[q] = true
 	return r
 
 
-## Desde dónde golpea alguien parado en "desde": frente, costado o espalda.
+## Desde dónde golpea alguien parado en "desde": las tres casillas de adelante son frente,
+## la de atrás es espalda y el resto, con las diagonales de atrás, es costado.
 static func lado(b: Ficha, desde: Vector2i) -> String:
-	if b.pos + DIR[b.mira] == desde:
+	var d := desde - b.pos
+	var m: Vector2i = DIR[b.mira]
+	if d.x * m.x + d.y * m.y > 0:
 		return "frente"
-	if b.pos - DIR[b.mira] == desde:
-		return "espalda"
-	return "costado"
+	return "espalda" if d == -m else "costado"
 
 
 ## Lo mismo para los disparos, que pueden venir de lejos.
@@ -374,7 +378,7 @@ func contesta(a: Ficha, b: Ficha, choque: bool) -> bool:
 	if b.tipo != "F" or distancia(a.pos, b.pos) > b.alcance:
 		return false
 	for e in fichas:
-		if e.bando != b.bando and distancia(b.pos, e.pos) == 1:
+		if e.bando != b.bando and pegadas(b.pos, e.pos):
 			return false
 	return true
 

@@ -47,6 +47,26 @@ func _init() -> void:
 		var lim: int = {"I": 7, "F": 5, "C": 4, "A": 2, "G": 5}[t]
 		var f := Reglas.new().agregar(t, 0, Vector2i.ZERO)
 		ok(Reglas.huiria(f, lim) and not Reglas.huiria(f, lim + 1), "umbral de huida " + t)
+	# Azar: entre iguales gana cualquiera; con ventaja clara, casi siempre el mejor
+	var dado := RandomNumberGenerator.new()
+	dado.seed = 3
+	for x in [["I", 2, 1, .25, .5], ["I", 1, 1, 0.0, .05], ["C", 2, 1, .0, .02]]:
+		var pierde := 0
+		for _i in 2000:
+			var z := Reglas.new()
+			var za := z.agregar(x[0], 0, Vector2i(5, 2))
+			var zb := z.agregar("I", 1, Vector2i(5, 1))
+			zb.mira = x[1]; zb.movidos = 1
+			var zr := z.atacar(za, zb, true, dado)
+			pierde += int(zr.respuesta >= zr.caidos)
+		print("  %s a I %s: el que ataca pierde igual o más hombres %.0f %%" % [x[0], ["espalda", "costado", "frente"][x[1]], pierde / 20.0])
+		ok(pierde >= x[3] * 2000 and pierde <= x[4] * 2000, "azar de %s" % [x])
+	# Diagonales
+	var dg := Reglas.new()
+	var d1 := dg.agregar("F", 0, Vector2i(6, 2))
+	var d2 := dg.agregar("I", 1, Vector2i(5, 1))
+	ok(dg.ataque_posible(d1, d2, d1.pos, 0) == "choque", "se choca en diagonal y pegado no se dispara")
+	ok(Reglas.lado(d2, d1.pos) == "frente" and Reglas.lado(d2, Vector2i(6, 0)) == "costado" and Reglas.lado(d2, Vector2i(5, 0)) == "espalda", "lados en diagonal")
 	# Mapa simétrico y vista igual para los dos lados
 	for y in 11:
 		for x in 12:

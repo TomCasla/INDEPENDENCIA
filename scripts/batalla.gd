@@ -3,6 +3,7 @@ extends Node3D
 
 const Reglas := preload("res://scripts/reglas.gd")
 const Rival := preload("res://scripts/rival.gd")
+const Figuras := preload("res://scripts/figuras.gd")
 const Escenario := preload("res://scripts/escenario.gd")
 const Regimiento := preload("res://scripts/regimiento.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
@@ -15,9 +16,9 @@ const FINALES := {
 	"pierde": ["Derrota", "El regimiento quedó deshecho en el valle. El mando busca un culpable, y usted había desobedecido la orden. Le quitan el grado."],
 	"retirada": ["Retirada", "Salvó a sus hombres, pero ya era tarde para explicaciones. Había desobedecido la orden. Le quitan el grado y el regimiento."],
 }
-const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca.
+const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
 [b]Peligro:[/b] al apuntar a una casilla verde, un signo de exclamación marca a los enemigos que te podrían atacar ahí.
-[b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno).
+[b]Puntos:[/b] antes de atacar se ven los puntos de cada lado. Suman la moral, el general a 2 casillas o menos, la loma, el bosque y mantener la posición (no moverse en el turno). Además hay azar: entre parejos puede ganar cualquiera.
 [b]Hacia dónde mira:[/b] la flecha del suelo es el frente. De costado se pega más fuerte, y por la espalda mucho más y sin respuesta. Con clic derecho en una casilla, la unidad elegida mira hacia ahí.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
@@ -54,10 +55,12 @@ var velocidad := 1.0  # la usan las pruebas
 var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
 var _humo: Texture2D
+var _humos := {}
 var opciones := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true}
 var cuentas := {}
 var salteando := false
 var _confirmar_fin := false
+var _por_armar: Array[Callable] = Figuras.pendientes()
 
 
 func _ready() -> void:
@@ -586,15 +589,23 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	cuentas[a.id].sufrio += r.respuesta
 	cuentas[a.id].huyeron += int(r.huye)
 	cuentas[b.id].huyeron += int(r.atacante_huye)
-	await ra.girar(a.mira)
+	await ra.encarar(hacia)
 	if choque:
 		ra.pose("carga")
-		await ra.ir(de.lerp(hacia, .42), .22)
+		ra.ir(de.lerp(hacia, .42), .32)
+		if r.respuesta:
+			await rb.encarar(de, .2)
+		await _espera(.34 if not r.respuesta else .14)
+		ra.pose("pelea")
+		if r.respuesta:
+			rb.pose("pelea")
 		son.tocar("choque")
 		_humear(de.lerp(hacia, .6), 8, Color("b89a70"), .25)
+		await _espera(.45)
 	else:
 		ra.pose("apunta")
-		await _espera(.25)
+		await _espera(.4)
+		ra.disparar()
 		son.tocar("canon" if a.tipo == "A" else "fusiles")
 		var dir := (hacia - de).normalized()
 		var alto := Vector3(0, .42, 0)
@@ -604,7 +615,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		else:
 			for i in [-1, 0, 1]:
 				_humear(de + dir * .55 + dir.rotated(Vector3.UP, PI / 2) * i * .25 + alto, 9, Color("f2efe8"), .3)
-		await _espera(.15)
+		await _espera(.3)
 	rb.quedan(b.hombres, campo)
 	_numero(rb.position, r.caidos)
 	_refrescar(b)
@@ -620,36 +631,48 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		linea += " Al contestar, caen %d." % r.respuesta
 	ui.anotar(linea)
 	if r.respuesta:
-		await _espera(.3)
 		if choque:
+			await _espera(.3)
 			son.tocar("choque")
 		else:
+			await _espera(.35)
 			rb.pose("apunta")
-			await rb.girar(Reglas.rumbo(b.pos, a.pos))
+			await rb.encarar(de)
+			await _espera(.3)
+			rb.disparar()
 			son.tocar("fusiles")
 			var vuelta := (de - hacia).normalized()
 			for i in [-1, 0, 1]:
 				_humear(hacia + vuelta * .55 + vuelta.rotated(Vector3.UP, PI / 2) * i * .25 + Vector3(0, .42, 0), 7, Color("f2efe8"), .3)
-			await _espera(.2)
+			await _espera(.3)
 		ra.quedan(a.hombres, campo)
 		_numero(ra.position, r.respuesta)
 		_refrescar(a)
+	if choque:
+		await _espera(.45)
 	if r.atacante_huye:
 		ui.anotar(("%s se desbanda." if a.tipo in ["I", "C", "G"] else "%s se desbandan.") % _mayus(_nombre(a)))
 		_sacar(a)
 	if r.huye:
 		_sacar(b)
-	else:
-		rb.pose("marcha")
-		if not choque and r.respuesta:
-			rb.girar(b.mira)
-	if r.ocupa:
-		await ra.ir(hacia, .35)
-	elif choque and not r.atacante_huye:
-		await _espera(.2)
-		await ra.ir(de, .25)
-	if not r.atacante_huye:
+	elif choque:
+		rb.pose("quieto")
+	if r.ocupa or (choque and not r.atacante_huye):
 		ra.pose("marcha")
+		await ra.ir(hacia if r.ocupa else de, .4)
+		ra.pose("quieto")
+	# El que hace huir a otro festeja un momento
+	var gano: Regimiento = null if r.huye == r.atacante_huye else (ra if r.huye else rb)
+	if gano:
+		gano.pose("festejo")
+		await _espera(.7)
+		gano.pose("quieto")
+	if not r.huye and r.respuesta:
+		if not choque:
+			await _espera(.35)
+		rb.girar(b.mira)
+	if not r.atacante_huye:
+		ra.girar(a.mira)
 	if (r.huye and b.tipo == "G") or (r.atacante_huye and a.tipo == "G"):
 		var caido := b if r.huye and b.tipo == "G" else a
 		ui.avisar("El general realista huye herido" if caido.bando == 1 else "Tu general huye herido", 2.2)
@@ -681,22 +704,31 @@ func _sacar(f: Reglas.Ficha) -> void:
 		t.queue_free()
 
 
+func _malla_humo(tam: float) -> QuadMesh:
+	if not _humos.has(tam):
+		var m := QuadMesh.new()
+		m.size = Vector2.ONE * tam
+		var mat := StandardMaterial3D.new()
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		# Sin esto, las que todavía no salieron se ven como manchas negras
+		mat.billboard_keep_scale = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_texture = _humo
+		m.material = mat
+		_humos[tam] = m
+	return _humos[tam]
+
+
 func _humear(en: Vector3, cuantas: int, col: Color, tam: float) -> void:
 	var p := CPUParticles3D.new()
-	var m := QuadMesh.new()
-	m.size = Vector2.ONE * tam
-	var mat := StandardMaterial3D.new()
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = _humo
-	m.material = mat
-	p.mesh = m
+	p.mesh = _malla_humo(tam)
 	p.amount = cuantas
 	p.lifetime = 2.0
 	p.one_shot = true
 	p.explosiveness = .92
+	p.local_coords = true
 	p.direction = Vector3.UP
 	p.spread = 70
 	p.gravity = Vector3(.12, .12, 0)
@@ -740,8 +772,16 @@ func _final(como: String) -> void:
 	elegida = null
 	ui.modo("nada")
 	_marcar()
+	# Los que perdieron se van y los que ganaron festejan
+	for f in est.fichas:
+		if not regs.has(f.id):
+			continue
+		if (f.bando == 0) == (como == "gana"):
+			regs[f.id].pose("festejo")
+		else:
+			_sacar(f)
 	var p := partida
-	await _espera(1.1)
+	await _espera(2.6)
 	if p != partida:
 		return
 	var filas := []
@@ -790,6 +830,13 @@ func _refrescar_todas() -> void:
 	ui.mostrar_fuerzas(est)
 
 
+## Arma de a poco los cuadros de las animaciones mientras se mira el menú.
+func _armar_cuadros() -> void:
+	var t := Time.get_ticks_msec()
+	while _por_armar and Time.get_ticks_msec() - t < 8:
+		_por_armar.pop_front().call()
+
+
 func _ritmo() -> float:
 	if fase != "rival":
 		return 1.0
@@ -799,6 +846,7 @@ func _ritmo() -> float:
 
 
 func _process(delta: float) -> void:
+	_armar_cuadros()
 	Engine.time_scale = velocidad * _ritmo()
 	if not ui.hay_cartel():
 		var v := Vector3.ZERO

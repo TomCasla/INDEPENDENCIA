@@ -90,7 +90,7 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 			mejor_v = base
 			mejor.hasta = c; mejor.blanco = null
 		for e in enemigos:
-			if Reglas.distancia(c, e.pos) > maxi(1, u.alcance):
+			if Reglas.distancia(c, e.pos) > maxi(2, u.alcance):
 				continue
 			var modo := est.ataque_posible(u, e, c, pasos)
 			if modo == "":

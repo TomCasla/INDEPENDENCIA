@@ -137,6 +137,7 @@ func _init() -> void:
 	q.seed = 5
 	var fotos := 0
 	var tiros := 0
+	var choques := 0
 	var de_unas := 0
 	while b.fase != "fin" and b._ronda() < (60 if rapida else 16):
 		for u in Rival.orden(b.est, 0, q):
@@ -166,6 +167,11 @@ func _init() -> void:
 					while b.campo.find_children("*", "CPUParticles3D", false, false).is_empty() and b.ocupado: await process_frame
 					for k in 4: await process_frame
 					await foto("7-humo")
+				if d.choque and choques < 2 and not rapida:
+					choques += 1
+					while b.ocupado and b.regs.has(u.id) and b.regs[u.id]._anim != "pelea": await process_frame
+					for k in 7: await process_frame
+					await foto("10-choque-%d" % choques)
 				await libre()
 				de_unas += int(de_una)
 				if d.blanco.hombres >= antes: push_error("el ataque no pegó")
@@ -185,7 +191,11 @@ func _init() -> void:
 		await foto("6-ronda5")
 		b.est.fichas.filter(func(f): return f.bando == 1)
 		b._final("gana")
-	await create_timer(3).timeout
+		for k in 12: await process_frame
+		await foto("11-festejo")
+		while not b.ui.hay_cartel(): await process_frame
+	while not b.ui.hay_cartel(): await process_frame
+	await create_timer(.5).timeout
 	RenderingServer.render_loop_enabled = true
 	await foto("6-final")
 	print("Ataques de un clic: ", de_unas)

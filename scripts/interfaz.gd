@@ -636,7 +636,7 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 	elif gana < pierde:
 		pie = _pintar("No te conviene: buscale el costado o la espalda.", COLORADO)
 	else:
-		pie = _pintar("Está parejo.", DORADO)
+		pie = _pintar("Está parejo: puede ganar cualquiera.", DORADO)
 	_a.pie.text = "[center]%s\n%s[/center]" % [pie, _pintar("Clic para acercarte y atacar" if se_mueve else "Clic para atacar", APAGADO)]
 	_ajustar.call_deferred(panel_ataque, true)
 
