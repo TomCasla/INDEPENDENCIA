@@ -69,6 +69,26 @@ func cuentas() -> void:
 							ver(f.nombre != "", "sin nombre")
 							van[f.pos] = true
 	print("Campos: ", campos)
+	# Solo cañones: tiene que terminar aunque queden pegados
+	a.medida = "chico"; a.terreno = "quebrada"
+	for s in 40:
+		a.cual = s % 4
+		a.ejercitos = [[], []]
+		for bando in 2: P.agregar(a.ejercitos[bando], bando, "A")
+		var p := P.preparar(a)
+		Reglas.usar_campo(p.campo)
+		var est := Reglas.new()
+		est.armar(p)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		while est.ganador() < 0 and est.medio_turno < 160:
+			var bando := est.medio_turno % 2
+			est.empezar_turno(bando)
+			var d := Rival.pensar(est, bando, "facil", "equilibrado", rng)
+			var q := RandomNumberGenerator.new()
+			q.seed = d.semilla
+			Rival.jugar_fichas(est, bando, d.plan, q, rng)
+		ver(est.ganador() >= 0, "cañones contra cañones no termina: semilla %d" % s)
 	# Guardar y leer
 	for i in 200:
 		var e := P.al_azar(i % 2)
@@ -168,6 +188,14 @@ func pantalla() -> void:
 	b._tarjeta(1)
 	await foto("5-batalla")
 	ver(b.est.fichas.size() == 18 and b.nivel == "facil", "la batalla no es la elegida")
+	b._empezar_batalla()
+	var a: Reglas.Ficha = b.est.fichas[0]
+	var e: Reglas.Ficha = b.est.fichas[9]
+	b.ui.mostrar_ataque(a, e, b.est.prevision(a, e, true, a.pos), "choque", true)
+	await process_frame
+	await process_frame
+	ver(not b.ui.panel_ataque.get_global_rect().intersects(b.ui.tarjetas.get_global_rect()), "las tarjetas tapan el panel del ataque")
+	await foto("5-ataque")
 	b._pausar()
 	await foto("6-pausa")
 	await boton("Cambiar los ejércitos")

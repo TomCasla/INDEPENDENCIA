@@ -50,6 +50,7 @@ const TAPAR := [60.0, 60.0, 9.0]  # si el atacante puede llegar en 0 o 1 turnos,
 const CIUDAD := 3.0
 const REFUGIO := 3.5
 const ROMPER := 5.0
+const CON_TIRO := 20.0
 
 
 ## Lo que vale en un asalto que u termine en c. puertas: [casilla, turnos en los que puede llegar el atacante].
@@ -111,6 +112,8 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 			for x in Reglas.ANCHO:
 				if Reglas.MAPA[y][x] == "X" or (u.tipo == "A" and Reglas.es_casa(Vector2i(x, y))):
 					rompibles.append(Vector2i(x, y))
+	# Cañones contra cañones: pegados o sin verse no tira ninguno, y si nadie busca lugar la batalla no termina
+	var buscar_tiro := u.tipo == "A" and enemigos.all(func(e): return e.tipo == "A")
 	var mejor_v := -INF
 	for c: Vector2i in alc:
 		var pasos: int = alc[c][0]
@@ -132,6 +135,8 @@ static func decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNum
 			base -= avance * cerca
 		if asalto:
 			base += _asalto(est, u, c, puertas)
+		if buscar_tiro and enemigos.any(func(e): return not Reglas.pegadas(c, e.pos) and Reglas.distancia(c, e.pos) <= u.alcance and Reglas.ve(c, e.pos)):
+			base += CON_TIRO
 		if ter == "L":
 			base += plan.loma
 		if u.tipo == "G":

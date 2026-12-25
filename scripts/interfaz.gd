@@ -493,6 +493,12 @@ func _ajustar(p: Control, arriba: bool) -> void:
 		p.position.y = raiz.size.y - 24 - p.size.y
 
 
+## Con muchas unidades las tarjetas llegan hasta el panel del ataque: se corre al costado.
+func _esquivar_tarjetas() -> void:
+	var tapan := tarjetas.visible and tarjetas.position.y < panel_ataque.position.y + panel_ataque.size.y + 8
+	panel_ataque.position.x = raiz.size.x - 24 - panel_ataque.size.x - (tarjetas.size.x + 12 if tapan else 0.0)
+
+
 # --- Estado general ---
 
 ## nada, ubicar, jugador, rival
@@ -660,6 +666,7 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 		pie = _pintar("Está parejo: puede ganar cualquiera.", DORADO)
 	_a.pie.text = "[center]%s\n%s[/center]" % [pie, _pintar("Clic para acercarte y atacar" if se_mueve else "Clic para atacar", APAGADO)]
 	_ajustar.call_deferred(panel_ataque, true)
+	_esquivar_tarjetas.call_deferred()
 
 
 # --- Carteles ---
