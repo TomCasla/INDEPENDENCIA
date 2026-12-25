@@ -143,6 +143,9 @@ func _init() -> void:
 	await foto("k-12-segunda")
 	await boton("Firmar")
 	revisar(Campania.hombres() == 100, "refuerzo")
+	Campania.e.carta = "vencido"
+	revisar("venció" in current_scene._balance({clase = "bandidos", hombres = 30}), "aviso de vencido en el encuentro")
+	Campania.e.carta = ""
 	# Teniente coronel: la noticia sigue ahí si se corta y se carga la partida
 	Campania.e.contrato.victorias = 2
 	await ganar(100)

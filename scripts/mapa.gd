@@ -1012,6 +1012,8 @@ func _balance(ev: Dictionary) -> String:
 	var t := "Vos llevás [b]%d[/b] hombres. Si ganás, son [b]%d pesos[/b]." % [Campania.en_pie(), Campania.paga(ev)]
 	if Campania.cuenta(ev):
 		t += " " + Interfaz._pintar("Cuenta para tu contrato.", Interfaz.VERDE)
+	elif Campania.e.carta == "vencido":
+		t += " " + Interfaz._pintar("Tu contrato venció: ya no cuenta.", Interfaz.NARANJA)
 	if Campania.cansancio():
 		t += "\n" + Interfaz._pintar("Tu tropa está cansada: empieza con la moral baja.", Interfaz.NARANJA)
 	return t
