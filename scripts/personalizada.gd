@@ -7,6 +7,7 @@ const Sonidos := preload("res://scripts/sonidos.gd")
 const Opciones := preload("res://scripts/opciones.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Campania := preload("res://scripts/campania.gd")
+const Categorias := preload("res://scripts/categorias.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
 const FOTOS := "res://imagenes/campos/%s.webp"  # las saca herramientas/sacar_campos.gd
@@ -104,7 +105,7 @@ static func leer() -> Dictionary:
 		for bando in 2:
 			var l := []
 			for u: Variant in e[bando]:
-				if u is Dictionary and u.get("tipo") in TIPOS and u.get("hombres") is int and agregar(l, bando, u.tipo, u.hombres):
+				if u is Dictionary and u.get("tipo") in TIPOS and u.get("hombres") is int and agregar(l, bando, u.tipo, u.hombres, clampi(u.get("cat") if u.get("cat") is int else Categorias.ENLISTADOS, 0, Categorias.ELITE)):
 					if u.get("nombre") in _nombres(bando, u.tipo) and not _usado(l, u.nombre):
 						l[-1].nombre = u.nombre
 			a.ejercitos[bando] = l
@@ -134,11 +135,11 @@ static func _entra(l: Array, tipo: String) -> bool:
 
 
 ## Suma una unidad con el primer regimiento libre. Devuelve si había lugar.
-static func agregar(l: Array, bando: int, tipo: String, hombres := 0) -> bool:
+static func agregar(l: Array, bando: int, tipo: String, hombres := 0, cat := Categorias.ENLISTADOS) -> bool:
 	if not _entra(l, tipo):
 		return false
 	var nombre: String = _nombres(bando, tipo).filter(func(n): return not _usado(l, n))[0]
-	l.append({tipo = tipo, nombre = nombre, hombres = clampi(hombres if hombres else int(Reglas.TIPOS[tipo].hombres), HOMBRES_MIN, HOMBRES_MAX[tipo])})
+	l.append({tipo = tipo, nombre = nombre, hombres = clampi(hombres if hombres else int(Reglas.TIPOS[tipo].hombres), HOMBRES_MIN, HOMBRES_MAX[tipo]), cat = cat})
 	return true
 
 
@@ -149,7 +150,7 @@ static func al_azar(bando: int) -> Array:
 	var n := randi_range(4, UNIDADES_MAX)
 	while l.size() < n:
 		var t: String = ["I", "I", "I", "F", "F", "F", "C", "C", "A"].pick_random()
-		agregar(l, bando, t, randi_range(8, HOMBRES_MAX.A) if t == "A" else randi_range(3, 10) * 5)
+		agregar(l, bando, t, randi_range(8, HOMBRES_MAX.A) if t == "A" else randi_range(3, 10) * 5, [0, 1, 1, 1, 2, 2, 3].pick_random())
 	l.sort_custom(func(a, b): return TIPOS.find(a.tipo) < TIPOS.find(b.tipo))
 	return l
 
@@ -323,7 +324,7 @@ func _ejercito(bando: int) -> Control:
 func _copia(bando: int) -> Array:
 	var l := []
 	for u: Dictionary in armado.ejercitos[1 - bando]:
-		agregar(l, bando, u.tipo, u.hombres)
+		agregar(l, bando, u.tipo, u.hombres, u.cat)
 	return l
 
 
@@ -373,6 +374,8 @@ func _unidad(bando: int, u: Dictionary) -> Control:
 			o.set_item_disabled(k, o.get_item_text(k) != u.nombre and _usado(ejercito, o.get_item_text(k))))
 	o.item_selected.connect(func(k: int): u.nombre = o.get_item_text(k))
 	h.add_child(o)
+	if u.tipo != "G":
+		h.add_child(_categoria(u))
 	var s := HSlider.new()
 	s.focus_mode = FOCUS_NONE
 	s.custom_minimum_size = Vector2(120, 30)
@@ -400,6 +403,25 @@ func _unidad(bando: int, u: Dictionary) -> Control:
 	b.tooltip_text = "Sacar la unidad"
 	h.add_child(b)
 	return h
+
+
+## El botón de los galones: con cada clic, la unidad pasa a la categoría siguiente.
+func _categoria(u: Dictionary) -> Button:
+	var g := Interfaz.Galones.new(u.cat)
+	var b := _boton("", func(): pass, 38, 22)
+	b.name = "Categoria"
+	for e: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(e, ui._caja(Color("3a281c") if e == "normal" else Color("63452e"), 4, 2, Color("6b5636")))
+	b.add_child(g)
+	g.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var decir := func(): b.tooltip_text = "%s. Con un clic cambia de categoría." % Categorias.TODAS[u.cat].nombre
+	decir.call()
+	b.pressed.connect(func():
+		u.cat = (u.cat + 1) % Categorias.TODAS.size()
+		g.cat = u.cat
+		g.queue_redraw()
+		decir.call())
+	return b
 
 
 ## Los totales, la medida que conviene y si ya se puede pelear.

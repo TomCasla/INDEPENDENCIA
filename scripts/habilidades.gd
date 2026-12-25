@@ -19,7 +19,7 @@ const TODAS := {
 	"arenga": {nombre = "Arenga", nivel = 0, fila = .5, costo = 100, desde = [], orden = true, grito = "¡Viva la patria!",
 		texto = "Sube un nivel la moral del general y de las unidades a 3 casillas o menos."},
 	"sequito": {nombre = "Séquito a caballo", nivel = 1, fila = 0.0, costo = 300, desde = ["arenga"],
-		texto = "Tu unidad pasa a ser caballería: más choque y un movimiento más. En el bosque pelea mal."},
+		texto = "Tu unidad pelea como caballería: más choque y una casilla más de movimiento."},
 	"voz": {nombre = "Voz de mando", nivel = 1, fila = 1.0, costo = 300, desde = ["arenga"],
 		texto = "El general da su punto a las unidades que tiene hasta 3 casillas, en vez de 2."},
 	"ataque": {nombre = "¡Al ataque!", nivel = 2, fila = .5, costo = 600, desde = ["sequito", "voz"], orden = true, grito = "¡Al ataque!",

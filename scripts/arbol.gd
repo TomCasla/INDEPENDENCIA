@@ -1,5 +1,5 @@
 extends Control
-## El árbol de habilidades del general: se lee de izquierda a derecha, de la primera a las tres últimas.
+## El árbol de habilidades del general: se lee de izquierda a derecha, de la primera a la última.
 ## No cambia nada: avisa con elegida cuál se quiere aprender.
 
 signal elegida(cual: String)
@@ -17,7 +17,7 @@ static func crear(ui: Interfaz, tiene_: Array, experiencia_: int) -> Control:
 	var a: Control = new()
 	a.tiene = tiene_
 	a.experiencia = experiencia_
-	a.custom_minimum_size = Vector2(PASO.x * 3 + TARJETA.x, PASO.y * 3 + TARJETA.y)
+	a.custom_minimum_size = Vector2(PASO.x * 3 + TARJETA.x, PASO.y + TARJETA.y)
 	for k: String in Habilidades.TODAS:
 		a.add_child(a._tarjeta(ui, k))
 	return a

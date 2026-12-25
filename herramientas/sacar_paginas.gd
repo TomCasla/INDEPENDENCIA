@@ -29,7 +29,7 @@ func partida(lugar: String) -> Dictionary:
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 2; e.lugar = lugar; e.ataque = 99999; e.plata = 640
 	e.contrato = {jefe = "Güemes", victorias = 1, vence = 96}
-	e.ejercito = [{tipo = "G", hombres = 30}, {tipo = "I", hombres = 45}, {tipo = "F", hombres = 40}, {tipo = "C", hombres = 35}, {tipo = "A", hombres = 15}, {tipo = "I", hombres = 45}]
+	e.ejercito = [{tipo = "G", hombres = 30}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}]
 	return e
 
 
@@ -51,7 +51,7 @@ func _init() -> void:
 	await foto("contrato", medio)
 	partida("humahuaca")
 	Campania.e.experiencia = 450
-	Campania.e.habilidades = ["arenga", "voz", "carga"]
+	Campania.e.habilidades = ["arenga", "sequito", "voz"]
 	m = await recargar()
 	m._ver_general()
 	await foto("general", Rect2i(80, 206, 1440, 660))  # el árbol

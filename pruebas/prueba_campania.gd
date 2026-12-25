@@ -56,13 +56,13 @@ func _init() -> void:
 				cola.append(s[1])
 	ok(vistos.size() == 8 and Campania.LUGARES.size() == 11, "todos los lugares patriotas están conectados")
 	# Reclutar
-	Campania.reclutar(1, 5)
+	Campania.reclutar(1, 7)
 	ok(Campania.hombres() == 30, "sin plata no se recluta")
 	e.plata = 1000
 	Campania.reclutar(1, 5)
-	ok(e.ejercito[1].hombres == 15 and e.plata == 975 and e.voluntarios.jujuy == 35, "reclutar")
+	ok(e.ejercito[1].hombres == 15 and e.plata == 985 and e.voluntarios.jujuy == 35, "reclutar")
 	Campania.formar("F")
-	ok(e.ejercito.size() == 4 and e.plata == 935, "formar")
+	ok(e.ejercito.size() == 4 and e.plata == 960, "formar")
 	Campania.pasar_uno(2)
 	ok(e.ejercito[2].hombres == 9 and e.ejercito[3].hombres == 6, "pasar")
 	Campania.juntar(3)
@@ -156,7 +156,7 @@ func capitan(lugar := "humahuaca") -> Dictionary:
 	Campania.nueva("normal")
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar; e.ataque = 99999
-	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40}, {tipo = "F", hombres = 25}, {tipo = "C", hombres = 25}, {tipo = "A", hombres = 10}]
+	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40, cat = 1, exp = 3.0}, {tipo = "F", hombres = 25, cat = 1, exp = 3.0}, {tipo = "C", hombres = 25, cat = 1, exp = 3.0}, {tipo = "A", hombres = 10, cat = 1, exp = 3.0}]
 	return e
 
 
@@ -171,10 +171,10 @@ func expediciones() -> void:
 	Campania.firmar()
 	ok(e.grado == 1 and e.plata == 620 and Campania.tope() == 170, "ascenso a capitán")
 	Campania.formar("A")
-	ok(e.plata == 345 and e.ejercito[-1].tipo == "A", "batería: %d" % e.plata)
+	ok(e.plata == 350 and e.ejercito[-1].tipo == "A", "batería: %d" % e.plata)
 	ok(Campania.traba_formar("A") != "" and not Campania.puede_dividir(3), "una sola batería")
 	Campania.formar("C"); Campania.formar("C")
-	ok(e.plata == 225 and Campania.traba_formar("C") != "", "dos de caballería")
+	ok(e.plata == 270 and Campania.traba_formar("C") != "", "dos de caballería")
 	e.plata = 1000
 	Campania.reclutar(3, 20)
 	ok(e.ejercito[3].hombres == 5, "tope de artilleros")
@@ -262,7 +262,7 @@ func expediciones() -> void:
 	# Sin nadie en pie, la escolta sale de los heridos y no de la nada
 	e = capitan()
 	Campania.salir_expedicion("territorio")
-	e.ejercito = [{tipo = "G", hombres = 1}, {tipo = "I", hombres = 0, fuera = 9}]
+	e.ejercito = [{tipo = "G", hombres = 1}, {tipo = "I", hombres = 0, fuera = 9, cat = 1, exp = 3.0}]
 	Campania._acomodar()
 	ok(Campania.hombres() == 10 and Campania.en_pie() == 5, "escolta sin inventar hombres")
 	# Escondidos y agotados: se informa a los que desertan
@@ -298,7 +298,6 @@ func pelear(semilla: int) -> Array:
 			q.seed = d.semilla
 			Rival.jugar_fichas(est, bando, d.plan, q, rng)
 			if est.ganador() >= 0: break
-			if bando == 0 and "firmes" in est.habilidades and est.traba_orden("firmes") == "" and a_tiro(est, 1).x + a_tiro(est, 1).y >= 2: est.ordenar("firmes")
 	return ["gana" if est.ganador() == 0 else ("pierde" if est.ganador() == 1 else "retirada"), filas(est, todas, p), false, est.medio_turno / 2]
 
 
@@ -320,13 +319,13 @@ func a_tiro(est: Reglas, bando: int) -> Vector2i:
 func dar_orden(est: Reglas) -> void:
 	if est.habilidades.is_empty(): return
 	var n := a_tiro(est, 0)
-	for x: Array in [["arenga", n.x + n.y >= 2], ["carga", n.y >= 3], ["descarga", n.x >= 2], ["redoblado", n.y in [1, 2]]]:
+	for x: Array in [["arenga", n.x + n.y >= 2], ["ataque", n.x + n.y >= 3]]:
 		if x[0] in est.habilidades and x[1] and est.traba_orden(x[0]) == "": est.ordenar(x[0])
 
 
 ## Aprende las habilidades en un orden razonable, apenas le alcanza.
 func aprender() -> void:
-	for k in ["arenga", "voz", "cirujano", "veteranos", "carga", "descarga", "firmes", "leyenda", "redoblado"]:
+	for k in ["arenga", "sequito", "voz", "ataque", "otra"]:
 		if not k in Campania.e.habilidades:
 			if Campania.traba_aprender(k): return
 			Campania.aprender(k)
@@ -399,6 +398,7 @@ func medir_expedicion(n: int) -> void:
 func ganar(clase: String, n: int, aguanto := false) -> void:
 	var e := Campania.e
 	e.peleas = 0.0
+	e.sitio = {}  # que un sitio de los que caen por azar no trabe la salida
 	if e.expedicion.is_empty(): Campania.salir_expedicion("territorio")
 	Campania.viaje = {desde = e.lugar, hasta = e.lugar, dias = 2, terreno = "quebrada", evento = {clase = clase, k = 1.0, hombres = n}}
 	Campania.preparar_pelea(aguanto)
@@ -457,12 +457,8 @@ func contratos() -> void:
 		ok(e.plata == antes + 600, "cumplir devuelve el adelanto")
 	ok(Campania.GRADOS[e.grado].nombre == "Coronel" and Campania.tope() == 320, "coronel")
 	# Los rivales crecen con el grado y entran en sus unidades
-	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50}, {tipo = "I", hombres = 50}, {tipo = "F", hombres = 50}, {tipo = "C", hombres = 50}, {tipo = "C", hombres = 50}, {tipo = "A", hombres = 20}]
+	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "F", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "A", hombres = 20, cat = 1, exp = 3.0}]
 	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 210 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 300 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "topes de coronel")
-	# Y con cada habilidad del general, salvo los bandidos y demás partidas chicas
-	e.habilidades = ["arenga", "voz"]
-	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 239 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 320 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "fama del general")
-	e.habilidades = []
 	for n in range(60, 321):
 		var suma := 0
 		for f: Dictionary in Campania.fichas_rivales("ejercito", n):
@@ -591,18 +587,26 @@ func conquistar() -> void:
 	resolver(e.dia)
 
 
+## Las categorías de la tropa, sin el general.
+func tropa() -> String:
+	return "".join(Campania.e.ejercito.filter(func(f): return f.tipo != "G").map(func(f): return "%s%d" % [f.tipo, f.cat]))
+
+
 func comprar() -> void:
 	var e := Campania.e
 	aprender()
+	for i: int in e.ejercito.size():
+		if Campania.traba_ascender(i) == "" and e.plata - Campania.costo_ascender(i) > 150: Campania.ascender(i)
+	var cat := 1 if e.plata > 250 else 0
 	for t: String in ["A", "C", "F", "C", "I", "F"]:
-		if Campania.cuantas(t) < (2 if t in ["C", "F"] else 1): Campania.formar(t)
+		if Campania.cuantas(t) < (2 if t in ["C", "F"] else 1): Campania.formar(t, cat)
 	for paso in 400:
 		var mejor := -1
 		for i: int in e.ejercito.size():
 			var f: Dictionary = e.ejercito[i]
-			if Campania.traba_reclutar(f.tipo, f.hombres, 1) == "" and (mejor < 0 or f.hombres < e.ejercito[mejor].hombres): mejor = i
+			if Campania.traba_reclutar(f.tipo, f.hombres, 1, cat) == "" and (mejor < 0 or f.hombres < e.ejercito[mejor].hombres): mejor = i
 		if mejor < 0: break
-		Campania.reclutar(mejor, 1)
+		Campania.reclutar(mejor, 1, cat)
 
 
 ## De capitán a coronel: recluta en Salta y Jujuy, y pelea en territorio realista desde Humahuaca.
@@ -624,7 +628,7 @@ func medir_contratos(de: int, a: int) -> void:
 			if Campania.puede_firmar():
 				if e.vencido: vencidos += 1
 				Campania.firmar()
-				t += " | %s día %d, %d hombres, %d pesos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata] + " (%d exp.)" % e.experiencia
+				t += " | %s día %d, %d hombres, %d pesos" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata] + " (%d exp., %s)" % [e.experiencia, tropa()]
 				g = e.grado
 			comprar()
 			Campania.descansar(); atender()
@@ -646,4 +650,4 @@ func medir_contratos(de: int, a: int) -> void:
 					var r := pelear(semilla[0])
 					Campania.cerrar_pelea(r[0], r[1], r[2])
 				if e.expedicion: Campania.volver()
-		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d de experiencia, %d vencidos; ciudades %s, patriotas %d" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, e.experiencia, vencidos, cuenta, Campania.LUGARES.keys().filter(func(k): return Campania.propia(k)).size()])
+		print(t, " | %s día %d, %d hombres, %d pesos; %d ganadas, %d perdidas, %d de experiencia, %s, %d vencidos; ciudades %s, patriotas %d" % [Campania.GRADOS[e.grado].nombre, e.dia, Campania.hombres(), e.plata, e.victorias, e.derrotas, e.experiencia, tropa(), vencidos, cuenta, Campania.LUGARES.keys().filter(func(k): return Campania.propia(k)).size()])

@@ -17,7 +17,7 @@ func partida(lugar := "humahuaca") -> Dictionary:
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar; e.ataque = 99999; e.plata = 2000
 	e.contrato = {jefe = "Güemes", victorias = 0, vence = 9999}
-	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40}, {tipo = "F", hombres = 25}, {tipo = "C", hombres = 25}, {tipo = "A", hombres = 10}]
+	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40, cat = 1, exp = 3.0}, {tipo = "F", hombres = 25, cat = 1, exp = 3.0}, {tipo = "C", hombres = 25, cat = 1, exp = 3.0}, {tipo = "A", hombres = 10, cat = 1, exp = 3.0}]
 	return e
 
 

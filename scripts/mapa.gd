@@ -6,6 +6,7 @@ const Campania := preload("res://scripts/campania.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Arbol := preload("res://scripts/arbol.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
+const Categorias := preload("res://scripts/categorias.gd")
 const Historia := preload("res://scripts/historia.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
@@ -51,8 +52,9 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Partidas:[/b] las marcas con sables son bandidos o realistas que se sabe que andan por ahí. Si tomás ese camino, te los cruzás.
 [b]Expediciones:[/b] desde un lugar con realistas cerca podés salir a buscar pelea. Pasan los días hasta que ocurre algo; después de cada pelea, y cada 10 días sin novedad, elegís si seguís o volvés. Los heridos se reincorporan al volver. Con un general podés entrar en territorio realista desde los lugares de frontera: hay más peligro y mejor botín.
 [b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival, 3 en territorio realista y 6 por una caravana. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
-[b]Tu general:[/b] ganar da un punto de experiencia por cada hombre del rival, y más por una ciudad. Con eso aprendés habilidades en «Tu general».
-[b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
+[b]Tu general:[/b] ganar da un punto de experiencia por cada hombre del rival, y más por una ciudad. Con eso aprendés cinco habilidades en «Tu general».
+[b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Los profesionales se reclutan en las ciudades cuando ya tenés un general, y la élite, desde teniente coronel. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
+[b]Categorías:[/b] milicia, enlistados, profesionales y élite. Cada batalla da experiencia a las unidades que pelearon; cuando les alcanza, pagás el ascenso en «Tu tropa», que sale bastante menos que reclutarlas ya formadas. Los que caen se llevan su experiencia, y los novatos bajan el promedio de la unidad.
 [b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad, y cobrás 600 pesos para la tropa. Si se vence, no ascendés y el siguiente viene sin esos 600, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, defender una ciudad y conquistarla, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
 [b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad realista (bandera roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas.
@@ -64,6 +66,7 @@ var ui: Interfaz
 var son: Sonidos
 var zoom := 2.2
 var centro := Vector2.ZERO  # del mapa, en píxeles de la imagen
+static var _nivel := 0  # la categoría que se está reclutando
 var viajando := false
 var velocidad := 1.0  # la usan las pruebas
 var dibujo: Control
@@ -690,6 +693,7 @@ func _detalle_tropa(ver: bool) -> void:
 	for f: Dictionary in Campania.e.ejercito:
 		var q := Interfaz.Tarjeta.new()
 		q.tipo = f.tipo
+		q.cat = 0 if f.tipo == "G" else f.cat
 		q.hombres = f.hombres
 		q.inicial = maxi(1, Campania.de_ficha(f))
 		q.custom_minimum_size.x = 220
@@ -848,32 +852,29 @@ func _que_entre_lugar(cielo: Control) -> void:
 
 func _ver_tropa() -> void:
 	var e := Campania.e
-	var v := ui._columna(10)
-	var r := ui._rico(1010)
-	r.text = "[center][b]%d[/b] pesos   ·   [b]%d[/b] voluntarios en %s   ·   [b]%d[/b] de %d hombres[/center]" % [e.plata, e.voluntarios[e.lugar], Campania.LUGARES[e.lugar].nombre, Campania.hombres(), Campania.tope()]
+	var v := ui._columna(4)
+	var r := ui._rico(1330)
+	r.text = "[center][b]%d[/b] pesos   ·   [b]%d[/b] voluntarios en %s   ·   [b]%d[/b] de %d hombres y %d de %d unidades[/center]" % [e.plata, e.voluntarios[e.lugar], Campania.LUGARES[e.lugar].nombre, Campania.hombres(), Campania.tope(), e.ejercito.size(), Campania.max_fichas()]
 	v.add_child(r)
+	# Qué categoría se recluta: vale para los botones de sumar y para las unidades nuevas
+	var q := HBoxContainer.new()
+	q.name = "Niveles"
+	q.alignment = BoxContainer.ALIGNMENT_CENTER
+	q.add_theme_constant_override("separation", 8)
+	v.add_child(q)
+	var que := Label.new()
+	que.text = "Reclutar:"
+	q.add_child(que)
+	for c in Categorias.TODAS.size():
+		var b := _boton(q, Categorias.TODAS[c].nombre, func(): _nivel = c; _ver_tropa())
+		b.name = "Nivel%d" % c
+		b.toggle_mode = true
+		b.set_pressed_no_signal(c == _nivel)
+		b.tooltip_text = "Por hombre: infantería %d pesos, fusileros %d, caballería %d, artilleros %d" % ["I", "F", "C", "A"].map(func(t): return Campania.costo(t, c))
+		if c == _nivel:
+			ui._principal(b)
 	for i in e.ejercito.size():
-		var f: Dictionary = e.ejercito[i]
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		h.name = "Ficha%d" % i
-		v.add_child(h)
-		h.add_child(ui._icono(f.tipo, 38))
-		var n := Label.new()
-		n.text = "Tu unidad" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre
-		n.custom_minimum_size.x = 128
-		h.add_child(n)
-		var c := ui._titulo(str(f.hombres), 32)
-		c.custom_minimum_size.x = 62
-		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		h.add_child(c)
-		for k in [1, 5]:
-			_boton(h, "+%d  (%d pesos)" % [k, k * Campania.COSTO[f.tipo]], func(): Campania.reclutar(i, k); _cambio_tropa(), Campania.traba_reclutar(f.tipo, f.hombres, k))
-		if f.tipo == "G":
-			continue
-		_boton(h, "Dividir", func(): Campania.dividir(i); _cambio_tropa(), "" if Campania.puede_dividir(i) else "Hacen falta 10 hombres y lugar para otra unidad")
-		_boton(h, "Juntar", func(): Campania.juntar(i); _cambio_tropa(), "" if Campania.puede_juntar(i) else "No hay otra unidad igual con la que sume 50 o menos")
-		_boton(h, "Pasar 1", func(): Campania.pasar_uno(i); _cambio_tropa(), "" if Campania.puede_pasar(i) else "No hay otra unidad igual, o quedarían menos de 5")
+		_fila_tropa(v, i)
 	var g := HBoxContainer.new()
 	g.alignment = BoxContainer.ALIGNMENT_CENTER
 	g.add_theme_constant_override("separation", 12)
@@ -882,11 +883,62 @@ func _ver_tropa() -> void:
 	nueva.text = "Nueva unidad de 5:"
 	g.add_child(nueva)
 	for t: String in ["I", "F", "C", "A"] if e.grado else ["I", "F"]:
-		_boton(g, "%s, %d pesos" % [Reglas.TIPOS[t].nombre, Campania.costo_formar(t)], func(): Campania.formar(t); _cambio_tropa(), Campania.traba_formar(t), t)
-	var pie := ui._rico(1010)
-	pie.text = "[center]%s[/center]" % Interfaz._pintar(("%s: hasta %d unidades y %d hombres. " % [Campania.GRADOS[e.grado].nombre, Campania.max_fichas(), Campania.tope()]) + ("Como máximo, 2 de caballería y una batería de 20 artilleros." if e.grado else "Caballería y cañones, recién con un general."), Interfaz.APAGADO)
+		_boton(g, "%s, %d pesos" % [Reglas.TIPOS[t].nombre, Campania.costo_formar(t, _nivel)], func(): Campania.formar(t, _nivel); _cambio_tropa(), Campania.traba_formar(t, _nivel), t)
+	var pie := ui._rico(1330)
+	pie.text = "[center]%s[/center]" % Interfaz._pintar("Pelear da experiencia. Los que caen se la llevan, y los novatos bajan el promedio de la unidad. " + ("Máximo: 2 de caballería y una batería de 20." if e.grado else "Caballería, cañones y profesionales, recién con un general."), Interfaz.APAGADO)
 	v.add_child(pie)
-	ui.con("tropa", 150).cartel("Tu tropa", v, [["Listo", func(): pass]])
+	ui.con("tropa", 100).cartel("Tu tropa", v, [["Listo", func(): pass]], 1330)
+
+
+## Una unidad: qué es, cuánta experiencia tiene y lo que se puede hacer con ella.
+func _fila_tropa(v: Container, i: int) -> void:
+	var f: Dictionary = Campania.e.ejercito[i]
+	var general: bool = f.tipo == "G"
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.name = "Ficha%d" % i
+	v.add_child(h)
+	h.add_child(ui._icono(f.tipo, 34))
+	var g := Interfaz.Galones.new(0 if general else f.cat)
+	h.add_child(g)
+	var n := ui._rico(300)
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	n.add_theme_font_size_override("normal_font_size", 19)
+	n.add_theme_font_size_override("bold_font_size", 21)
+	n.add_theme_constant_override("line_separation", -4)
+	h.add_child(n)
+	if general:
+		n.text = "[b]Tu unidad[/b]\n" + Interfaz._pintar("Mejora con tus habilidades", Interfaz.APAGADO)
+	else:
+		var falta := "" if f.cat == Categorias.ELITE else "  ·  %s de %d" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]
+		n.text = "[b]%s[/b]\n%s%s" % [Reglas.TIPOS[f.tipo].nombre, Interfaz._pintar(Categorias.TODAS[f.cat].nombre, Interfaz.DORADO), Interfaz._pintar(falta, Interfaz.APAGADO)]
+		n.mouse_filter = Control.MOUSE_FILTER_PASS
+		n.tooltip_text = "Experiencia: %s de las %d que pide el ascenso" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])] if falta else "No hay una categoría mejor"
+	var c := ui._titulo(str(f.hombres), 32)
+	c.custom_minimum_size.x = 56
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.add_child(c)
+	for k in [1, 5]:
+		var b := _boton(h, "+%d  (%d)" % [k, k * Campania.costo(f.tipo, _nivel)], func(): Campania.reclutar(i, k, _nivel); _cambio_tropa(), Campania.traba_reclutar(f.tipo, f.hombres, k, _nivel))
+		b.name = "Mas%d" % k
+		b.custom_minimum_size.x = 122
+		if not general and not b.disabled:
+			var luego := f.duplicate()
+			Categorias.mezclar(luego, Campania.de_ficha(f), k, _nivel, Categorias.DESDE[_nivel])
+			if luego.cat < f.cat:
+				b.add_theme_color_override("font_color", Interfaz.NARANJA)
+				b.tooltip_text = "Con esta gente la unidad baja a %s" % Categorias.TODAS[luego.cat].nombre.to_lower()
+	if general:
+		return
+	var sube := _boton(h, "Ascender" if f.cat == Categorias.ELITE else "Ascender (%d)" % Campania.costo_ascender(i), func(): Campania.ascender(i); son.tocar("clic"); _cambio_tropa(), Campania.traba_ascender(i))
+	sube.name = "Ascender"
+	sube.custom_minimum_size.x = 190
+	if not sube.disabled:
+		sube.add_theme_color_override("font_color", Interfaz.VERDE)
+		sube.tooltip_text = "Pasa a %s por %d pesos" % [Categorias.TODAS[f.cat + 1].nombre.to_lower(), Campania.costo_ascender(i)]
+	_boton(h, "Dividir", func(): Campania.dividir(i); _cambio_tropa(), "" if Campania.puede_dividir(i) else "Hacen falta 10 hombres y lugar para otra unidad")
+	_boton(h, "Juntar", func(): Campania.juntar(i); _cambio_tropa(), "" if Campania.puede_juntar(i) else "No hay otra unidad igual con la que sume 50 o menos")
+	_boton(h, "Pasar 1", func(): Campania.pasar_uno(i); _cambio_tropa(), "" if Campania.puede_pasar(i) else "No hay otra unidad igual, o quedarían menos de 5")
 
 
 func _cambio_tropa() -> void:
@@ -901,7 +953,7 @@ func _ver_general() -> void:
 	var v := ui._columna(16)
 	var r := ui._rico(1400)
 	r.text = "[center]Experiencia: [b]%s[/b] puntos   ·   Habilidades: [b]%d[/b] de %d\n%s[/center]" % [e.experiencia, e.habilidades.size(), Habilidades.TODAS.size(),
-		Interfaz._pintar("Cada victoria da un punto por cada hombre del rival. Las órdenes se dan en la batalla: una por turno, y cada una una vez por batalla.\nCuanto más sepas, más gente mandan los realistas a frenarte.", Interfaz.APAGADO)]
+		Interfaz._pintar("Cada victoria da un punto por cada hombre del rival. Las órdenes se dan en la batalla: una por turno, y cada una una vez por batalla.", Interfaz.APAGADO)]
 	v.add_child(r)
 	var a := Arbol.crear(ui, e.habilidades, e.experiencia)
 	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1525,7 +1577,10 @@ func _ejercito(ev: Dictionary) -> void:
 
 
 func _balance(ev: Dictionary) -> String:
-	var t := "Vos llevás [b]%d[/b] hombres. Si ganás, son [b]%d pesos[/b]." % [Campania.en_pie(), Campania.paga(ev)]
+	var t := "Traen unidades así: %s.\n" % Categorias.describir(Campania.rivales_de(ev))
+	if ev.get("jefe", ""):
+		t = "Los manda [b]%s[/b], uno de los jefes principales del rey, con tropa de élite. " % ev.jefe + t
+	t += "Vos llevás [b]%d[/b] hombres. Si ganás, son [b]%d pesos[/b]." % [Campania.en_pie(), Campania.paga(ev)]
 	if Campania.cuenta(ev):
 		t += " " + Interfaz._pintar("Cuenta para tu contrato.", Interfaz.VERDE)
 	elif Campania.e.carta == "vencido":

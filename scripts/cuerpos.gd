@@ -14,6 +14,8 @@ const ACERO := Color("a9adb3")
 const PELO := Color("33241a")
 const CASACA := [Color("2c5491"), Color("a3302a"), Color("5a4632")]
 const VIVO := {"F0": Color("e2be46"), "I0": Color("bf3a2c"), "F1": Color("e8d79c"), "I1": Color("e4dcc8"), "F2": Color("8c5a34"), "I2": Color("7a2f22")}
+## El poncho de los milicianos, según el bando y el arma.
+const PONCHO := {"F0": Color("6f9cc4"), "I0": Color("34588c"), "F1": Color("b0633f"), "I1": Color("8e2f27")}
 const PELAJES := [Color("7d4d2b"), Color("4d2f1c"), Color("33231a"), Color("8a5a3c"), Color("a39a90")]
 
 ## Alfa del color del vértice: qué es, para que cada hombre salga un poco distinto.
@@ -206,12 +208,14 @@ class Cuerpo:
 # --- Lo que usa el resto del juego ---
 
 static func _grupo(tipo: String) -> String:
-	return {"F": "I", "B": "I"}.get(tipo, tipo)
+	return {"F": "I", "B": "I", "K": "C"}.get(tipo, tipo)
 
 
-## Le pone el cuerpo a un nodo. tipo: I infantería, F fusilero, J general, S artillero, T tambor, C jinete.
-static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0) -> void:
-	m.set_meta("cuerpo", [tipo, bando, pelaje])
+## Le pone el cuerpo a un nodo. tipo: I infantería, F fusilero, J general, S artillero, T tambor, C jinete, K general a caballo.
+## cat: la categoría (ver categorias.gd). La milicia va de poncho y sombrero; los enlistados, de uniforme sin adornos;
+## los profesionales suman charreteras y pompón, y la élite, un penacho alto y adornos dorados.
+static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0, cat := 1) -> void:
+	m.set_meta("cuerpo", [tipo, bando, pelaje, cat])
 	detallar(m, true)
 	m.material_override = material()
 	m.set_meta("grupo", _grupo(tipo))
@@ -224,9 +228,9 @@ static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0) -> 
 ## Cambia entre el modelo de cerca y el de lejos, que tiene la tercera parte de los triángulos.
 static func detallar(m: MeshInstance3D, fino: bool) -> void:
 	var x: Array = m.get_meta("cuerpo")
-	var clave := "%s%d%d%s" % [x[0], x[1], x[2], fino]
+	var clave := "%s%d%d%d%s" % [x[0], x[1], x[2], x[3], fino]
 	if not _mallas.has(clave):
-		_mallas[clave] = _armar(x[0], x[1], x[2], fino)
+		_mallas[clave] = _armar(x[0], x[1], x[2], x[3], fino)
 	m.mesh = _mallas[clave]
 
 
@@ -289,12 +293,12 @@ static func _textura() -> ImageTexture:
 
 # --- Los modelos ---
 
-static func _armar(tipo: String, bando: int, pelaje: int, fino: bool) -> ArrayMesh:
+static func _armar(tipo: String, bando: int, pelaje: int, cat: int, fino: bool) -> ArrayMesh:
 	var p := Cuerpo.new()
 	p.fino = fino
-	if tipo == "C":
+	if tipo in ["C", "K"]:
 		_caballo(p, bando, PELAJES[pelaje % PELAJES.size()])
-	_hombre(p, tipo, bando)
+	_hombre(p, tipo, bando, cat)
 	return p.malla()
 
 
@@ -317,14 +321,15 @@ static func _dobla(y: float) -> float:
 	return smoothstep(.47, .56, y)
 
 
-static func _hombre(p: Cuerpo, tipo: String, bando: int) -> void:
+static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int) -> void:
 	const P := Poses.PELVIS
 	const T := Poses.TORSO
 	const H := Poses.CABEZA
 	const G := Poses.GORRO
-	var jefe := tipo == "J"
-	var poncho := bando == 2
-	var montado := tipo == "C"
+	var jefe := tipo in ["J", "K"]
+	var poncho := bando == 2 or (cat == 0 and not jefe)
+	var montado := tipo in ["C", "K"]
+	var elite := cat == 3 and not poncho and not jefe
 	var casaca: Color = CASACA[bando]
 	var vivo: Color = VIVO[("F" if tipo == "F" else "I") + str(bando)]
 	if jefe:
@@ -362,6 +367,8 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int) -> void:
 	for s: float in [-1.0, 1.0]:
 		p.bola(Vector3(s * .115, .775, -.002), Vector3(.05, .042, .05), casaca, T, DE_TELA)
 	if poncho:
+		if bando < 2:
+			vivo = PONCHO[("F" if tipo == "F" else "I") + str(bando)]
 		_poncho(p, vivo)
 	else:
 		# Faldones de la casaca, con el forro del color del regimiento
@@ -416,11 +423,12 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int) -> void:
 			p.caja(Vector3(.013, .19, .012), Vector3(x, .67, -.172), BLANCO.darkened(.1), T)
 		p.tubo([[Vector3(.108, .47, -.05), .012, .034, Color("6b7a80"), P], [Vector3(.13, .47, -.05), .012, .034, Color("6b7a80"), P]], 8)
 	# Charreteras
-	if not poncho:
+	if not poncho and (jefe or cat > 1):
+		var de: Color = ORO if elite else vivo
 		for s: float in [-1.0, 1.0]:
-			p.filo = .6 if jefe else 0.0
-			p.tubo([[Vector3(s * .075, .805, 0), .016, .02, vivo, T], [Vector3(s * .13, .8, 0), .02, .026, vivo, T]], 6)
-			p.tubo([[Vector3(s * .142, .806, 0), .036, .043, vivo, T], [Vector3(s * .15, .785, 0), .042, .047, vivo.darkened(.2), T]], 9, false)
+			p.filo = .6 if jefe or elite else 0.0
+			p.tubo([[Vector3(s * .075, .805, 0), .016, .02, de, T], [Vector3(s * .13, .8, 0), .02, .026, de, T]], 6)
+			p.tubo([[Vector3(s * .142, .806, 0), .036, .043, de, T], [Vector3(s * .15, .785, 0), .042, .047, de.darkened(.2), T]], 9, false)
 			p.filo = 0
 	# Brazos
 	for s: float in [-1.0, 1.0]:
@@ -443,13 +451,13 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int) -> void:
 	if jefe:
 		_bicornio(p, bando)
 	elif poncho:
-		_sombrero(p)
+		_sombrero(p, Color("7a2f22") if bando == 2 else (Color("8cc0e6") if bando == 0 else Color("c43a2e")))
 	else:
-		_morrion(p, tipo, bando, vivo)
+		_morrion(p, tipo, bando, vivo, cat)
 	# Lo que lleva en la mano
 	if tipo in ["I", "F"]:
 		_fusil(p)
-	elif tipo in ["J", "C"]:
+	elif jefe or montado:
 		_sable(p)
 		p.filo = .4
 		if not poncho:
@@ -488,7 +496,7 @@ static func _cabeza(p: Cuerpo) -> void:
 
 
 ## Morrión: más ancho arriba, con chapa, cordón, escarapela y pompón.
-static func _morrion(p: Cuerpo, tipo: String, bando: int, vivo: Color) -> void:
+static func _morrion(p: Cuerpo, tipo: String, bando: int, vivo: Color, cat: int) -> void:
 	const G := Poses.GORRO
 	p.filo = .2
 	p.tubo([[Vector3(0, .978, -.002), .068, .078, NEGRO, G], [Vector3(0, .995, -.003), .069, .079, NEGRO, G], [Vector3(0, 1.12, -.008), .079, .087, NEGRO, G], [Vector3(0, 1.14, -.009), .081, .089, vivo.lerp(NEGRO, .2), G], [Vector3(0, 1.156, -.009), .08, .088, NEGRO, G], [Vector3(0, 1.158, -.009), .06, .066, NEGRO, G]], 14, false)
@@ -508,11 +516,19 @@ static func _morrion(p: Cuerpo, tipo: String, bando: int, vivo: Color) -> void:
 	for i in 9:
 		var g := lerpf(-1.5, 1.5, i / 8.0)
 		pts.append(Vector3(sin(g) * .08, 1.125 - .045 * cos(g), cos(g) * .092 - .008)); af.append(Vector3(sin(g), 0, cos(g))); hu.append([G, G, 0.0])
-	if tipo != "S":
-		p.cinta(pts, af, .011, BLANCO, hu)
+	if tipo != "S" and cat > 1:
+		p.cinta(pts, af, .011 if cat < 3 else .016, BLANCO if cat < 3 else ORO, hu)
 	var esc: Array = [[Color("6fa8d6"), .017], [Color("f0ece0"), .009]] if bando == 0 else [[Color("b0241f"), .017]]
 	for i in esc.size():
 		p.bola(Vector3(0, 1.125, .083 + i * .004), Vector3(esc[i][1], esc[i][1], .006), esc[i][0], G, FIJO, 8, 4)
+	if cat == 3:
+		# Penacho alto, de dos colores
+		var abajo := BLANCO if bando == 0 else Color("b0241f")
+		var punta := Color("6fa8d6") if bando == 0 else Color("e8c34a")
+		p.tubo([[Vector3(0, 1.14, .072), .011, .011, abajo, G], [Vector3(0, 1.19, .074), .026, .026, abajo, G], [Vector3(0, 1.27, .074), .03, .03, abajo, G], [Vector3(0, 1.28, .074), .031, .031, punta, G], [Vector3(0, 1.38, .066), .028, .028, punta, G], [Vector3(0, 1.45, .05), .009, .009, punta, G]], 8, false)
+		return
+	if cat < 2:
+		return
 	p.tubo([[Vector3(0, 1.14, .072), .01, .01, vivo, G], [Vector3(0, 1.17, .072), .019, .019, vivo, G], [Vector3(0, 1.22, .07), .021, .021, vivo, G], [Vector3(0, 1.255, .066), .008, .008, vivo, G]] if tipo != "S" else [[Vector3(0, 1.14, .072), .01, .01, vivo, G], [Vector3(0, 1.165, .072), .022, .022, vivo, G], [Vector3(0, 1.19, .072), .01, .01, vivo, G]], 7, false)
 
 
@@ -534,10 +550,10 @@ static func _bicornio(p: Cuerpo, bando: int) -> void:
 	p.tubo([[Vector3(-.07, 1.06, .055), .008, .008, Color("e9e6dc"), G], [Vector3(-.085, 1.14, .05), .02, .02, Color("7db4dc") if bando == 0 else Color("e9e2cf"), G], [Vector3(-.11, 1.21, .045), .017, .017, Color("e9e6dc") if bando == 0 else Color("b0241f"), G], [Vector3(-.14, 1.235, .04), .006, .006, Color("e9e6dc") if bando == 0 else Color("b0241f"), G]], 7)
 
 
-static func _sombrero(p: Cuerpo) -> void:
+static func _sombrero(p: Cuerpo, cinta: Color) -> void:
 	const G := Poses.GORRO
 	var c := Color("3d2c1e")
-	p.tubo([[Vector3(0, .992, 0), .064, .07, c, G], [Vector3(0, .985, 0), .15, .155, c, G], [Vector3(0, .994, 0), .152, .157, c, G], [Vector3(0, 1.0, 0), .072, .08, c, G], [Vector3(0, 1.015, 0), .07, .078, Color("7a2f22"), G], [Vector3(0, 1.03, 0), .069, .076, c, G], [Vector3(0, 1.085, 0), .06, .066, c, G], [Vector3(0, 1.1, 0), .035, .04, c, G]], 14, false)
+	p.tubo([[Vector3(0, .992, 0), .064, .07, c, G], [Vector3(0, .985, 0), .15, .155, c, G], [Vector3(0, .994, 0), .152, .157, c, G], [Vector3(0, 1.0, 0), .072, .08, c, G], [Vector3(0, 1.015, 0), .07, .078, cinta, G], [Vector3(0, 1.03, 0), .069, .076, c, G], [Vector3(0, 1.085, 0), .06, .066, c, G], [Vector3(0, 1.1, 0), .035, .04, c, G]], 14, false)
 
 
 static func _poncho(p: Cuerpo, vivo: Color) -> void:

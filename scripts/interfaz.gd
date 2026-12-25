@@ -6,6 +6,7 @@ signal fin_turno
 signal girar
 signal deshacer
 signal formar(cual: String)
+signal unir
 signal retirada
 signal pausa
 signal rapido
@@ -38,10 +39,8 @@ const ICONOS := {
 	"fin": preload("res://iconos/fin.svg"), "batalla": preload("res://iconos/batalla.svg"), "pausa": preload("res://iconos/pausa.svg"),
 	"normal": preload("res://iconos/normal.svg"), "linea": preload("res://iconos/linea.svg"), "columna": preload("res://iconos/columna.svg"), "cuadro": preload("res://iconos/cuadro.svg"),
 	"rapido": preload("res://iconos/rapido.svg"), "guardar": preload("res://iconos/guardar.svg"), "mapa": preload("res://iconos/mapa.svg"), "saltear": preload("res://iconos/saltear.svg"),
-	"arenga": preload("res://iconos/arenga.svg"), "voz": preload("res://iconos/voz.svg"), "cirujano": preload("res://iconos/cirujano.svg"),
-	"descarga": preload("res://iconos/descarga.svg"), "carga": preload("res://iconos/carga.svg"), "firmes": preload("res://iconos/firmes.svg"),
-	"veteranos": preload("res://iconos/veteranos.svg"), "redoblado": preload("res://iconos/redoblado.svg"), "otra": preload("res://iconos/otra.svg"),
-	"leyenda": preload("res://iconos/leyenda.svg"),
+	"arenga": preload("res://iconos/arenga.svg"), "voz": preload("res://iconos/voz.svg"), "sequito": preload("res://iconos/C.svg"),
+	"ataque": preload("res://iconos/carga.svg"), "otra": preload("res://iconos/otra.svg"),
 	"moneda": preload("res://iconos/moneda.svg"), "calendario": preload("res://iconos/calendario.svg"),
 	"fogata": preload("res://iconos/fogata.svg"), "grado": preload("res://iconos/grado.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
@@ -57,12 +56,31 @@ const AYUDA_DATOS := {"tiro": "Tiro", "alcance": "Alcance", "choque": "Choque", 
 const NOMBRES := {"I": "la infantería", "F": "los fusileros", "C": "la caballería", "A": "los cañones", "G": "el general"}
 
 
+class Galones extends Control:
+	## Los galones de la categoría de una unidad: ninguno para la milicia, y de uno a tres para las demás.
+	static func pintar(donde: CanvasItem, en: Vector2, cat: int, c := Color("f2c95c"), tam := 1.0) -> void:
+		for i in cat:
+			var y := en.y - i * 5.5 * tam
+			donde.draw_polyline(PackedVector2Array([Vector2(en.x - 7 * tam, y), Vector2(en.x, y - 5 * tam), Vector2(en.x + 7 * tam, y)]), c, 2.6 * tam, true)
+
+	var cat := 0
+
+	func _init(cat_ := 0) -> void:
+		cat = cat_
+		custom_minimum_size = Vector2(26, 28)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		pintar(self, Vector2(size.x / 2, size.y / 2 + 3 + cat * 3.2), cat, Color("f2c95c"), 1.25)
+
+
 class Etiqueta extends Control:
 	## Cantidad de hombres, barra y moral sobre cada ficha.
 	var hombres := 0
 	var inicial := 1
 	var moral := 1
 	var bando := 0
+	var cat := 0
 	var usada := false
 	var elegida := false
 	var peligro := false
@@ -79,6 +97,7 @@ class Etiqueta extends Control:
 		draw_rect(Rect2(-22, 1, 44, 6), Color("1a1412"))
 		var f := float(hombres) / inicial
 		draw_rect(Rect2(-21, 2, 42 * f, 4), Color("8fd05e") if f > .5 else (Color("f0b23c") if f > .3 else Color("ea4a35")))
+		Galones.pintar(self, Vector2(-29, 5), cat, Color("f2c95c"), .7)
 		if moral != 1:
 			var s := -1.0 if moral == 2 else 1.0
 			var c := Vector2(30, -14)
@@ -115,6 +134,7 @@ class Barra extends Control:
 class Tarjeta extends Control:
 	## Acceso rápido a una unidad propia.
 	var tipo := "I"
+	var cat := 0  # la categoría, en galones
 	var hombres := 0
 	var inicial := 1
 	var usada := false
@@ -123,7 +143,7 @@ class Tarjeta extends Control:
 	var encima := false
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(172, 44)
+		custom_minimum_size = Vector2(190, 44)
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
@@ -136,6 +156,7 @@ class Tarjeta extends Control:
 		draw_texture_rect(ICONOS[tipo], Rect2(6, size.y / 2 - 13, 26, 26), false, c)
 		draw_string(TEXTO, Vector2(47, 21), Reglas.TIPOS[tipo].nombre, HORIZONTAL_ALIGNMENT_LEFT, 82, 17, Color(CLARO, c.a))
 		draw_string(NEGRITA, Vector2(size.x - 50, 23), str(hombres), HORIZONTAL_ALIGNMENT_RIGHT, 41, 20, Color(DORADO, c.a))
+		Galones.pintar(self, Vector2(size.x - 56, 22), cat, Color("f2c95c", c.a), .85)
 		var f := float(hombres) / inicial
 		draw_rect(Rect2(47, 30, size.x - 56, 6), Color("120d0a"))
 		draw_rect(Rect2(48, 31, (size.x - 58) * f, 4), Color("8fd05e") if f > .5 else (Color("f0b23c") if f > .3 else Color("ea4a35")))
@@ -349,8 +370,14 @@ func _armar_ficha() -> void:
 	var d := _columna(3)
 	d.custom_minimum_size.x = 304
 	h.add_child(d)
+	var arriba := HBoxContainer.new()
+	arriba.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.add_child(arriba)
 	_f.titulo = _titulo("", 31)
-	d.add_child(_f.titulo)
+	_f.titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arriba.add_child(_f.titulo)
+	_f.galones = Galones.new()
+	arriba.add_child(_f.galones)
 	_f.cinta = Adornos.Cinta.new(6, false)
 	d.add_child(_f.cinta)
 	var hh := HBoxContainer.new()
@@ -392,13 +419,30 @@ func _armar_ficha() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_animar(b)
 		_f.formas.add_child(b)
+	var u := Button.new()
+	u.name = "unir"
+	u.text = "Unir"
+	u.icon = ICONOS.hombres
+	u.add_theme_font_size_override("font_size", 20)
+	u.add_theme_constant_override("icon_max_width", 22)
+	u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	u.pressed.connect(func(): unir.emit())
+	_animar(u)
+	_f.formas.add_child(u)
 	_esquina(panel_ficha, Control.PRESET_BOTTOM_LEFT)
 
 
 ## l: formación -> si puede pasar a ella ahora. Vacío no muestra nada.
-func mostrar_formas(l: Dictionary, actual: String) -> void:
-	_f.formas.visible = not l.is_empty()
+## traba_unir: por qué no se puede unir a otra, "" si se puede, o "no" para no mostrar el botón.
+func mostrar_formas(l: Dictionary, actual: String, traba_unir := "no") -> void:
+	_f.formas.visible = not l.is_empty() or traba_unir != "no"
+	var u: Button = _f.formas.get_node("unir")
+	u.visible = traba_unir != "no"
+	u.disabled = traba_unir != ""
+	u.tooltip_text = traba_unir if traba_unir else "Se junta con otra unidad igual que tenga al lado.\nA las dos se les termina el turno."
 	for b: Button in _f.formas.get_children():
+		if b == u:
+			continue
 		var cual := b.name.trim_prefix("forma_")
 		b.visible = l.has(cual)
 		b.disabled = not l.get(cual, false)
@@ -636,7 +680,8 @@ func armar_tarjetas(l: Array) -> void:
 		t.name = "T%d" % f.id
 		t.tipo = f.tipo
 		t.inicial = f.inicial
-		t.tooltip_text = f.nombre if f.nombre else Reglas.TIPOS[f.tipo].nombre
+		t.cat = 0 if f.tipo == "G" else f.cat
+		t.tooltip_text = (f.nombre if f.nombre else Reglas.TIPOS[f.tipo].nombre) + ("" if f.tipo == "G" else ": " + Reglas.Categorias.TODAS[f.cat].nombre.to_lower())
 		t.mouse_entered.connect(func(): t.encima = true; t.queue_redraw())
 		t.mouse_exited.connect(func(): t.encima = false; t.queue_redraw())
 		t.gui_input.connect(func(ev: InputEvent):
@@ -715,7 +760,10 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 		return
 	var color: Color = [Color("4d8fe0"), Color("d8483c")][f.bando]
 	_f.marco.add_theme_stylebox_override("panel", _caja(Color("120d0a"), 3, 3, color))
-	_f.retrato.mostrar(f.tipo, f.bando)
+	_f.retrato.mostrar(f.tipo, f.bando, f.cat, f.montado)
+	_f.galones.cat = 0 if f.tipo == "G" else f.cat
+	_f.galones.visible = _f.galones.cat > 0
+	_f.galones.queue_redraw()
 	_f.cinta.realista = f.bando == 1
 	_f.cinta.queue_redraw()
 	_f.titulo.text = Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista"))
@@ -735,7 +783,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 		datos = [["tiro", f.tiro], ["alcance", f.alcance]] + datos
 	for x: Array in datos:
 		_f.datos.add_child(_casillero(x[0], x[1], AYUDA_DATOS[x[0]]))
-	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
+	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + ("" if f.tipo == "G" else _pintar(Reglas.Categorias.TODAS[f.cat].nombre, DORADO) + "  ·  ") + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
 	for x: Array in bonos:
 		t += "  ·  " + _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)
 	_f.bonos.text = t
@@ -745,7 +793,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	elif f.bando == 1 or not jugando:
 		t = _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * f.huye) - 1), APAGADO)
 	elif f.ataco:
-		t = _pintar("Ya atacó", APAGADO)
+		t = _pintar("Ya se unió a otra" if f.partes else "Ya atacó", APAGADO)
 	elif q <= 0:
 		t = _pintar("Ya no puede moverse ni atacar", APAGADO)
 	elif f.forma == "cuadro":
@@ -777,7 +825,7 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 	for i in 2:
 		var f: Reglas.Ficha = lados[i][0]
 		var u: Dictionary = _a[i]
-		u.retrato.mostrar(f.tipo, f.bando)
+		u.retrato.mostrar(f.tipo, f.bando, f.cat, f.montado)
 		u.num.text = str(Reglas.sumar(lados[i][1]))
 		u.barra.valor = float(f.hombres) / f.inicial
 		u.barra.caen = float(lados[i][2]) / f.inicial

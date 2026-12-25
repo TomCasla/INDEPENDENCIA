@@ -119,6 +119,8 @@ const CALIDAD := {
 const CALIDAD_JEFE := [[1, 2, 1, 0], [1, 2, 1, 0], [2, 1, 1, 0, 1, 3, 1], [2, 1, 3, 1, 1, 0, 1], [3, 2, 1, 1, 1, 0, 3]]
 const JEFES := ["Olañeta", "La Serna", "Valdés"]
 const CON_JEFE := .3  # chance de que un ejército o una columna lo mande uno de ellos
+## Cuanto más alto tu grado, más gente mandan contra vos: parte de más por cada ascenso, tope incluido.
+const POR_GRADO := .1
 const GRANDE := 80  # desde cuántos rivales cuenta como batalla y no como escaramuza
 const AGUANTE := 12  # rondas a resistir si se los espera en posición
 ## Expediciones: salir a buscar pelea desde una ciudad o un pueblo y volver.
@@ -374,7 +376,9 @@ static func zona_de(camino: int) -> String:
 
 static func cuantos(p: Dictionary) -> int:
 	var r: Dictionary = RIVALES[p.clase]
-	return clampi(roundi(p.k * en_pie()), r.get("piso", 5), r.tope + r.get("crece", 0) * maxi(0, e.grado - 1))
+	var sube := maxi(0, e.grado - 1)
+	var mas: float = 1 + POR_GRADO * sube if r.has("crece") else 1.0
+	return mini(clampi(roundi(p.k * en_pie() * mas), r.get("piso", 5), roundi((r.tope + r.get("crece", 0) * sube) * mas)), COLUMNA_REALISTA.tope)
 
 
 ## Lo que se cuenta en los pueblos, con un margen de error.

@@ -26,6 +26,7 @@ signal tira(en: Vector3, hacia: Vector3)
 
 var tipo := ""
 var bando := 0
+var montados := false  # van a caballo
 var inicial := 0
 var mostrados := 0
 var marchando := false
@@ -47,7 +48,7 @@ var _tambor: MeshInstance3D
 
 
 func armar(f: Reglas.Ficha) -> void:
-	tipo = f.tipo; bando = f.bando; inicial = f.inicial; mostrados = f.hombres
+	tipo = f.tipo; bando = f.bando; montados = Reglas.a_caballo(f); inicial = f.inicial; mostrados = f.hombres
 	position = Escenario.centro(f.pos)
 	rotation.y = angulo(f.mira)
 	var lugares: Array[Vector2] = []
@@ -57,9 +58,12 @@ func armar(f: Reglas.Ficha) -> void:
 			lugares = [Vector2(-.33, .08), Vector2(.33, .04), Vector2(-.27, -.32), Vector2(.28, -.34)]
 			_fijo(Figuras.canon(), Vector2(0, .06), .95)
 		"G":
-			lugares = [Vector2(.02, .3)]
-			for i in 7:
-				lugares.append(Vector2((i % 4 - 1.5) * .22, -.02 - (i / 4) * .24))
+			if montados:
+				lugares = [Vector2(.02, .26), Vector2(-.31, .04), Vector2(.31, .06), Vector2(-.15, -.3), Vector2(.17, -.28)]
+			else:
+				lugares = [Vector2(.02, .3)]
+				for i in 7:
+					lugares.append(Vector2((i % 4 - 1.5) * .22, -.02 - (i / 4) * .24))
 			_bandera()
 		_:
 			for l: Dictionary in _lugares("", clampi(ceili(inicial / POR_FIGURA[tipo]), 3, 15 if tipo == "I" else 12)):
@@ -67,10 +71,14 @@ func armar(f: Reglas.Ficha) -> void:
 	for i in lugares.size():
 		var m := MeshInstance3D.new()
 		match tipo:
-			"C": Figuras.vestir(m, "C", bando, (i * 2 + bando + f.id) % 5)
-			"A": Figuras.vestir(m, "S", bando)
-			"G": Figuras.vestir(m, "J" if i == 0 else "I", bando)
-			_: Figuras.vestir(m, tipo, bando)
+			"C": Figuras.vestir(m, "C", bando, (i * 2 + bando + f.id) % 5, f.cat)
+			"A": Figuras.vestir(m, "S", bando, 0, f.cat)
+			"G":
+				if montados:
+					Figuras.vestir(m, "K" if i == 0 else "C", bando, 4 if i == 0 else i % 4, 2)
+				else:
+					Figuras.vestir(m, "J" if i == 0 else "I", bando, 0, 2)
+			_: Figuras.vestir(m, tipo, bando, 0, f.cat)
 		m.add_to_group("cuerpos")
 		m.scale = Vector3.ONE * (ESCALA * (1.15 if tipo == "G" and i == 0 else randf_range(.965, 1.035)))
 		m.position = Vector3(lugares[i].x + randf_range(-.015, .015), 0, lugares[i].y + randf_range(-.015, .015))
@@ -113,6 +121,10 @@ func _lugares(cual: String, n: int) -> Array[Dictionary]:
 				var en_cara := (n - cara + 3) / 4
 				var giro := cara * PI / 2
 				r.append({p = Vector2((i / 4 - (en_cara - 1) / 2.0) * .17, .33).rotated(-giro), r = giro, rodilla = (i / 4) % 2 == 0})
+			_ when montados:
+				r.append({p = [Vector2(0, .24), Vector2(-.3, .18), Vector2(.3, .2), Vector2(-.16, -.27), Vector2(.17, -.25)][i % 5], r = 0.0, rodilla = false})
+			_ when tipo == "A":
+				r.append({p = [Vector2(-.33, .08), Vector2(.33, .04), Vector2(-.27, -.32), Vector2(.28, -.34)][i % 4], r = 0.0, rodilla = false})
 			_:
 				var por_fila := 5 if tipo == "I" else 4
 				r.append({p = Vector2((i % por_fila - (por_fila - 1) / 2.0) * .18, .24 - (i / por_fila) * .24), r = 0.0, rodilla = false})
@@ -163,6 +175,26 @@ func formar(cual: String) -> void:
 	elif _tambor:
 		_tambor.visible = false
 	await get_tree().create_timer(_formando, false).timeout
+
+
+## Los de otra unidad se suman a esta: corren a su lugar, y sobran los que no entran en el dibujo.
+func recibir(otro: Node3D, f: Reglas.Ficha) -> void:
+	for m: MeshInstance3D in otro.figuras:
+		otro._frenar(m)
+		m.reparent(self)
+		figuras.append(m)
+	otro.figuras.clear()
+	otro.queue_free()
+	var entran: int = {"C": 5, "A": 4, "I": 15}.get(tipo, 12)
+	while figuras.size() > entran:
+		figuras.pop_back().queue_free()
+	inicial = f.inicial
+	mostrados = f.hombres
+	_total = maxi(figuras.size(), roundi(float(figuras.size()) * inicial / maxi(1, f.hombres)))
+	for m in figuras:
+		var x: Array = m.get_meta("cuerpo")
+		Figuras.vestir(m, x[0], bando, x[2], f.cat)
+	await formar(formacion)
 
 
 func _correr(m: MeshInstance3D, l: Dictionary) -> void:
@@ -245,7 +277,7 @@ func _process(delta: float) -> void:
 		_fijos[0].rotation.y = .18 * sin(Time.get_ticks_msec() * .0021 + bando)
 	_t += delta
 	_pintar(delta)
-	if tipo == "C" and marchando:
+	if montados and marchando:
 		_polvo -= delta
 		if _polvo <= 0:
 			_polvo = .09
@@ -313,7 +345,7 @@ func apoyar() -> void:
 	for m in figuras + _fijos + [_flecha] + ([_tambor] if _tambor else []):
 		var g := position + b * Vector3(m.position.x, 0, m.position.z)
 		m.position.y = Escenario.piso(g.x, g.z) - position.y + (.045 if m == _flecha else 0.0)
-		if m in _fijos and tipo == "A" or tipo == "C" and m != _flecha:
+		if m in _fijos and tipo == "A" or montados and m != _flecha and not m in _fijos:
 			# El caballo y el cañón se inclinan con el terreno
 			var ade := (b * Basis(Vector3.UP, m.rotation.y)).z * .24
 			m.rotation.x = -atan2(Escenario.piso(g.x + ade.x, g.z + ade.z) - Escenario.piso(g.x - ade.x, g.z - ade.z), .48)
@@ -426,7 +458,7 @@ func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 		pose("marcha")
 	for c in camino:
 		await _girar_a(atan2(c.x - a.x, c.y - a.y), .1)
-		await ir(Escenario.centro(c), .6 if tipo == "C" else .9)
+		await ir(Escenario.centro(c), .6 if montados else .9)
 		a = c
 	pose("quieto")
 
@@ -447,7 +479,7 @@ func quedan(hombres: int, campo: Node3D, golpe := "tiro") -> void:
 func _caer(m: MeshInstance3D, golpe: String) -> void:
 	var cual: int
 	var tarda: float
-	if tipo == "C":
+	if montados:
 		cual = randi() % 2
 		tarda = Poses.TARDA_CABALLO[cual]
 	else:

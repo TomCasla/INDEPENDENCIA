@@ -87,8 +87,8 @@ static func pedir(clave: String, armar: Callable) -> ArrayMesh:
 
 
 ## El cuerpo de cada tipo, con los bandidos de poncho. Las animaciones están en poses.gd y los modelos en cuerpos.gd.
-static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0) -> void:
-	Cuerpos.vestir(m, tipo, 2 if bandidos and bando == 1 else bando, pelaje)
+static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0, cat := 1) -> void:
+	Cuerpos.vestir(m, tipo, 2 if bandidos and bando == 1 else bando, pelaje, cat)
 
 
 static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> void:

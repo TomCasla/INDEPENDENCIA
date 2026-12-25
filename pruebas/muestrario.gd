@@ -1,5 +1,5 @@
 extends SceneTree
-## Hoja con los cuadros de cada animación: -- <archivo.png> [muertes|retratos]
+## Hoja con los cuadros de cada animación: -- <archivo.png> [muertes|retratos|categorias]
 const Figuras := preload("res://scripts/figuras.gd")
 const Poses := preload("res://scripts/poses.gd")
 
@@ -14,6 +14,9 @@ func _init() -> void:
 		filas = [["I", "muere0"], ["F", "muere1"], ["I", "muere2"], ["F", "muere3"], ["I", "muere4"], ["F", "muere5"], ["C", "muere0"], ["C", "muere1"]]
 	if que == "retratos":
 		filas = [["I", "quieto"], ["F", "quieto"], ["J", "quieto"], ["S", "quieto"], ["T", "quieto"], ["C", "quieto"]]
+	if que == "categorias":
+		# Una fila por categoría y bando: infante, fusilero, sargento, tambor, jinete y artillero; al final, el general a pie y a caballo
+		filas = [["", 0], ["", 0], ["", 1], ["", 1], ["", 2], ["", 2], ["", 3], ["", 3]]
 	var t := Time.get_ticks_msec()
 	var columnas := 2 if que != "muertes" else 1
 	var cuadros := 6
@@ -23,7 +26,12 @@ func _init() -> void:
 			var m := MeshInstance3D.new()
 			root.add_child(m)
 			Figuras.bandidos = que == "retratos" and k > 3
-			Figuras.vestir(m, f[0], k % 2, k % 4)
+			if que != "categorias": Figuras.vestir(m, f[0], k % 2, k % 4)
+			if que == "categorias":
+				Figuras.vestir(m, ["I", "F", "S", "C", "J", "K"][k], i % 2, k, f[1])
+				m.position = Vector3((i % 2) * 8.7 + k * 1.35, 0, (i / 2) * 1.9)
+				m.rotation.y = .5
+				continue
 			var una: bool = f[1] in Poses.UNA_VEZ
 			Figuras.posar(m, f[1], k / (5.0 if una else 6.0))
 			var ancho := 1.35 if que != "muertes" else 1.9

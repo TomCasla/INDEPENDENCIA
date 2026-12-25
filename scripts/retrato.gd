@@ -46,8 +46,8 @@ func _init(lado := 118) -> void:
 	_vista.add_child(_cam)
 
 
-func mostrar(tipo: String, bando: int) -> void:
-	var de := "%s%d%s" % [tipo, bando, Figuras.bandidos]
+func mostrar(tipo: String, bando: int, cat := 1, montado := false) -> void:
+	var de := "%s%d%s%d%s" % [tipo, bando, Figuras.bandidos, cat, montado]
 	if de == _de:
 		return
 	_de = de
@@ -58,22 +58,26 @@ func mostrar(tipo: String, bando: int) -> void:
 	var lejos := 1.5
 	match tipo:
 		"C":
-			Figuras.vestir(_figura, "C", bando)
+			Figuras.vestir(_figura, "C", bando, 0, cat)
 			mira.y = 1.0
 			lejos = 2.9
 		"A":
-			Figuras.vestir(_figura, "S", bando)
+			Figuras.vestir(_figura, "S", bando, 0, cat)
 			_figura.position = Vector3(-.42, 0, -.1)
 			_extra.mesh = Figuras.canon()
 			_extra.scale = Vector3.ONE * 1.6
 			_extra.position = Vector3(.15, 0, 0)
 			mira.y = .6
 			lejos = 2.7
-		"G": Figuras.vestir(_figura, "J", bando)
+		"G":
+			Figuras.vestir(_figura, "K" if montado else "J", bando, 4)
+			if montado:
+				mira.y = 1.0
+				lejos = 2.9
 		"F":
-			Figuras.vestir(_figura, "F", bando)
+			Figuras.vestir(_figura, "F", bando, 0, cat)
 			pose = "apunta"
-		_: Figuras.vestir(_figura, tipo, bando)
+		_: Figuras.vestir(_figura, tipo, bando, 0, cat)
 	_cam.position = mira + Vector3(0, .12, lejos)
 	_cam.look_at_from_position(_cam.position, mira)
 
