@@ -236,6 +236,11 @@ func _armar_tema() -> void:
 	tema.set_font("font", "CheckButton", TEXTO)
 	tema.set_font_size("font_size", "CheckButton", 23)
 	tema.set_color("font_color", "CheckButton", CLARO)
+	tema.set_stylebox("panel", "PopupMenu", _caja(Color("2a1d15", .99), 10, 8))
+	tema.set_stylebox("hover", "PopupMenu", _caja(Color("63452e"), 6, 2, Color("ffe08a")))
+	tema.set_font_size("font_size", "PopupMenu", 20)
+	tema.set_color("font_color", "PopupMenu", CLARO)
+	tema.set_color("font_disabled_color", "PopupMenu", Color("8a7a60"))
 	for e in ["normal", "hover", "pressed", "hover_pressed"]:
 		tema.set_stylebox(e, "CheckButton", StyleBoxEmpty.new())
 
@@ -488,6 +493,12 @@ func _ajustar(p: Control, arriba: bool) -> void:
 		p.position.y = raiz.size.y - 24 - p.size.y
 
 
+## Con muchas unidades las tarjetas llegan hasta el panel del ataque: se corre al costado.
+func _esquivar_tarjetas() -> void:
+	var tapan := tarjetas.visible and tarjetas.position.y < panel_ataque.position.y + panel_ataque.size.y + 8
+	panel_ataque.position.x = raiz.size.x - 24 - panel_ataque.size.x - (tarjetas.size.x + 12 if tapan else 0.0)
+
+
 # --- Estado general ---
 
 ## nada, ubicar, jugador, rival
@@ -519,7 +530,7 @@ func armar_tarjetas(l: Array) -> void:
 		t.name = "T%d" % f.id
 		t.tipo = f.tipo
 		t.inicial = f.inicial
-		t.tooltip_text = Reglas.TIPOS[f.tipo].nombre
+		t.tooltip_text = f.nombre if f.nombre else Reglas.TIPOS[f.tipo].nombre
 		t.mouse_entered.connect(func(): t.encima = true; t.queue_redraw())
 		t.mouse_exited.connect(func(): t.encima = false; t.queue_redraw())
 		t.gui_input.connect(func(ev: InputEvent):
@@ -570,6 +581,8 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	_f.titulo.text = Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista"))
 	if f.bando == 1 and Figuras.bandidos:
 		_f.titulo.text = Reglas.BANDIDOS[f.tipo].replace("bandidos", "Bandidos")
+	if f.nombre:
+		_f.titulo.text = f.nombre
 	_f.barra.valor = float(f.hombres) / f.inicial
 	_f.barra.tono = Color("8fd05e") if _f.barra.valor > .5 else (Color("f0b23c") if _f.barra.valor > .3 else Color("ea4a35"))
 	_f.barra.queue_redraw()
@@ -586,7 +599,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 		l.text = str(x[1]) + " "
 		l.add_theme_font_override("font", NEGRITA)
 		_f.datos.add_child(l)
-	var t: String = _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
+	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
 	for x: Array in bonos:
 		t += "  ·  " + _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)
 	_f.bonos.text = t
@@ -653,6 +666,7 @@ func mostrar_ataque(a: Reglas.Ficha, b: Reglas.Ficha, p: Dictionary, modo_ataque
 		pie = _pintar("Está parejo: puede ganar cualquiera.", DORADO)
 	_a.pie.text = "[center]%s\n%s[/center]" % [pie, _pintar("Clic para acercarte y atacar" if se_mueve else "Clic para atacar", APAGADO)]
 	_ajustar.call_deferred(panel_ataque, true)
+	_esquivar_tarjetas.call_deferred()
 
 
 # --- Carteles ---
@@ -795,7 +809,7 @@ func cuerpo_opciones(op: Dictionary, cambiar: Callable) -> Control:
 	return v
 
 
-## Tabla del final. filas: [tipo, bando, hombres, inicial, hizo, sufrio, hizo_huir, es_la_mejor]
+## Tabla del final. filas: [tipo, bando, hombres, inicial, hizo, sufrio, hizo_huir, es_la_mejor, nombre]
 func cuerpo_resumen(texto: String, filas: Array) -> Control:
 	var v := _columna(12)
 	var r := _rico(860)
@@ -823,7 +837,7 @@ func cuerpo_resumen(texto: String, filas: Array) -> Control:
 		var i := _icono(x[0], 24)
 		i.modulate.a = 1.0 if x[2] > 0 else .45
 		g.add_child(i)
-		celda.call(Reglas.TIPOS[x[0]].nombre + (" ★ la mejor" if x[7] else ""), c, false)
+		celda.call((x[8] if x[8] else Reglas.TIPOS[x[0]].nombre) + (" ★ la mejor" if x[7] else ""), c, false)
 		celda.call("%d de %d" % [x[2], x[3]] if x[2] > 0 else "huyó", c)
 		celda.call(str(x[4]), c)
 		celda.call(str(x[5]), c)

@@ -204,6 +204,9 @@ static func campos(terreno_: String, medida_: String) -> Array:
 ## campo: uno de campos(), con espejo.
 ## Con ciudad, es un asalto: {ciudad, defiende, barricadas, plus, espejo}.
 static func usar_campo(c: Dictionary) -> void:
+	if c.has("valle"):
+		usar_valle()
+		return
 	if c.has("ciudad"):
 		var f: Array = CIUDADES[c.ciudad].map(func(t: String):
 			for k in range(1, BARRICADAS_MAX + 1):
@@ -340,6 +343,7 @@ const PASOS := [
 class Ficha:
 	var id := 0
 	var tipo := ""
+	var nombre := ""  # el del regimiento, si tiene
 	var bando := 0
 	var pos := Vector2i.ZERO
 	var mira := 0
@@ -359,7 +363,7 @@ class Ficha:
 
 	func copia() -> Ficha:
 		var n := Ficha.new()
-		n.id = id; n.tipo = tipo; n.bando = bando; n.pos = pos; n.mira = mira
+		n.id = id; n.tipo = tipo; n.nombre = nombre; n.bando = bando; n.pos = pos; n.mira = mira
 		n.hombres = hombres; n.inicial = inicial; n.tiro = tiro; n.choque = choque
 		n.defensa = defensa; n.alcance = alcance; n.pasos = pasos; n.moral = moral
 		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.huye = huye
@@ -444,11 +448,13 @@ func armar(p: Dictionary) -> void:
 			lugares = _en_la_ciudad(l.map(func(f): return f.tipo))
 		for i in l.size():
 			# Del medio hacia afuera: 4, 3, 5, 2, 6. En la emboscada, la mitad de los rivales viene de cada lado
-			var k: int = i / 2 if emboscada else i
+			var k: int = i / 2 if emboscada else i % ANCHO
+			var atras := 1 if i >= ANCHO and not emboscada else 0  # los que no entran en la fila van detrás
 			var x: int = ANCHO / 2 + (k + 1) / 2 * (-1 if k % 2 else 1)
 			var abajo: bool = bando == 0 or (emboscada and i % 2 == 1)
-			var c := Vector2i(x if abajo else ANCHO - 1 - x, ALTO - 2 if abajo else 1)
+			var c := Vector2i(x if abajo else ANCHO - 1 - x, ALTO - 2 + atras if abajo else 1 - atras)
 			var f := agregar(l[i].tipo, bando, lugares[i] if lugares else c, l[i].hombres)
+			f.nombre = l[i].get("nombre", "")
 			if bando == 1:
 				f.huye = p.get("huye", HUYE)
 				f.moral = p.get("moral", 1)
