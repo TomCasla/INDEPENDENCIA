@@ -126,6 +126,7 @@ func _ready() -> void:
 func _nueva() -> void:
 	partida += 1
 	fase = "menu"
+	fx.limpiar()
 	ocupado = false
 	elegida = null
 	deshacer.clear()
@@ -455,6 +456,7 @@ func _marcar() -> void:
 				esc.marcar(op.desde, "elegida")
 				ui.mostrar_ataque(elegida, sobre, est.prevision(elegida, sobre, op.modo == "choque", op.desde), op.modo, op.desde != elegida.pos)
 			ui.mostrar_ficha(sobre, true, _bonos(sobre, sobre.pos, sobre.movidos))
+			ui.mostrar_formas({}, "")  # el panel muestra al rival: los botones son de la elegida
 		elif desde != elegida.pos:
 			var quienes: Array[String] = []
 			for e in est.peligros(elegida, desde):
@@ -535,8 +537,19 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 
 
 func _amenaza(f: Reglas.Ficha) -> Dictionary:
+	var r := _amenaza_asi(f, 0)
+	if f.forma:
+		# También puede dejar la formación, que le gasta un movimiento
+		var forma := f.forma
+		f.forma = ""
+		r.merge(_amenaza_asi(f, 1))
+		f.forma = forma
+	return r
+
+
+func _amenaza_asi(f: Reglas.Ficha, gastados: int) -> Dictionary:
 	var r := {}
-	var a := _alcance_nuevo(f)
+	var a := _alcance_nuevo(f, gastados)
 	for c: Vector2i in a:
 		if a[c][0] >= f.pasos or (f.tipo == "A" and a[c][0] > 0):
 			continue
@@ -551,9 +564,9 @@ func _amenaza(f: Reglas.Ficha) -> Dictionary:
 	return r
 
 
-func _alcance_nuevo(f: Reglas.Ficha) -> Dictionary:
+func _alcance_nuevo(f: Reglas.Ficha, gastados := 0) -> Dictionary:
 	var antes := [f.movidos, f.frenada, f.ataco, f.cambios]
-	f.movidos = 0; f.frenada = false; f.ataco = false; f.cambios = 0
+	f.movidos = gastados; f.frenada = false; f.ataco = false; f.cambios = gastados
 	var a := est.alcanzables(f)
 	f.movidos = antes[0]; f.frenada = antes[1]; f.ataco = antes[2]; f.cambios = antes[3]
 	return a

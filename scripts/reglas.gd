@@ -1060,7 +1060,9 @@ static func huiria(f: Ficha, hombres: int) -> bool:
 ## Lo que se muestra antes de confirmar un ataque. Se puede probar desde otra casilla.
 func prevision(a: Ficha, b: Ficha, choque: bool, desde: Vector2i) -> Dictionary:
 	var antes := a.pos
+	var forma := a.forma
 	a.pos = desde
+	_desarmar(a)
 	var k := bajas(a, b, choque)
 	var r := {
 		min = redondear(k.x * (1 - AZAR), b.hombres), max = redondear(k.x * (1 + AZAR), b.hombres),
@@ -1076,6 +1078,7 @@ func prevision(a: Ficha, b: Ficha, choque: bool, desde: Vector2i) -> Dictionary:
 	r.propia_huye = huiria(a, a.hombres - r.resp_min)
 	r.propia_puede_huir = huiria(a, a.hombres - r.resp_max)
 	a.pos = antes
+	a.forma = forma
 	return r
 
 
@@ -1086,6 +1089,7 @@ func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
 	if modo != "":
 		return {desde = a.pos, modo = modo}
 	var antes := a.pos
+	var forma := a.forma
 	var mejor := {}
 	var mejor_v := -INF
 	for c: Vector2i in alc:
@@ -1093,6 +1097,8 @@ func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
 		if modo == "":
 			continue
 		a.pos = c
+		a.forma = forma
+		_desarmar(a)
 		var k := bajas(a, b, modo == "choque")
 		var v: float = minf(k.x, b.hombres) - 0.3 * minf(k.y, a.hombres) - 0.01 * alc[c][0]
 		if modo == "tiro":
@@ -1101,6 +1107,7 @@ func mejor_ataque(a: Ficha, b: Ficha, alc: Dictionary) -> Dictionary:
 			mejor_v = v
 			mejor = {desde = c, modo = modo}
 	a.pos = antes
+	a.forma = forma
 	return mejor
 
 
@@ -1112,14 +1119,16 @@ func peligros(f: Ficha, c: Vector2i) -> Array[Ficha]:
 	for e in fichas:
 		if e.bando == f.bando:
 			continue
-		var g := [e.movidos, e.frenada, e.ataco, e.cambios]
-		e.movidos = 0; e.frenada = false; e.ataco = false; e.cambios = 0
-		var alc := alcanzables(e)
-		for q: Vector2i in alc:
-			if ataque_posible(e, f, q, alc[q][0]) != "":
+		var g := [e.movidos, e.frenada, e.ataco, e.cambios, e.forma]
+		# Como está, o dejando antes la formación, que le gasta un movimiento
+		for deja in ([0, 1] if e.forma else [0]):
+			e.movidos = deja; e.frenada = false; e.ataco = false; e.cambios = deja
+			if deja: e.forma = ""
+			var alc := alcanzables(e)
+			if alc.keys().any(func(q: Vector2i): return ataque_posible(e, f, q, alc[q][0]) != ""):
 				r.append(e)
 				break
-		e.movidos = g[0]; e.frenada = g[1]; e.ataco = g[2]; e.cambios = g[3]
+		e.movidos = g[0]; e.frenada = g[1]; e.ataco = g[2]; e.cambios = g[3]; e.forma = g[4]
 	f.pos = antes
 	return r
 

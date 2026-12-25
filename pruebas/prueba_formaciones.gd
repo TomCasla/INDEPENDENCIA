@@ -27,6 +27,26 @@ func _init() -> void:
 	quit(1 if fallas else 0)
 
 
+## Al entrar al bosque se deshace la formación: el panel no la tiene que contar. Y un cuadro puede salir a cargar.
+func entrando_al_bosque() -> void:
+	var antes := Reglas.MAPA
+	var con_bosque := antes.duplicate()
+	con_bosque[5] = "B".repeat(Reglas.ANCHO)
+	Reglas.MAPA = con_bosque
+	var e := Reglas.new()
+	var i := e.agregar("I", 0, Vector2i(5, 6))
+	var r := e.agregar("I", 1, Vector2i(5, 4))
+	i.forma = "columna"
+	var con := e.prevision(i, r, true, Vector2i(5, 5))
+	ok(i.forma == "columna", "mirar no deshace la formación")
+	i.forma = ""
+	ok(con.puntos == e.prevision(i, r, true, Vector2i(5, 5)).puntos, "en el bosque no cuenta la columna")
+	Reglas.MAPA = antes
+	r.pos = Vector2i(5, 8); i.pos = Vector2i(5, 6)
+	r.forma = "cuadro"
+	ok(e.peligros(i, Vector2i(5, 7)).has(r) and r.forma == "cuadro" and r.movidos == 0, "el cuadro puede salir y cargar")
+
+
 func reglas() -> void:
 	Reglas.usar_valle()
 	var e := Reglas.new()
@@ -45,6 +65,7 @@ func reglas() -> void:
 	ok(e.alcanzables(f).has(Vector2i(1, 8)) and not e.alcanzables(f).has(Vector2i(1, 7)), "tras formar línea queda uno")
 	e.empezar_turno(0)
 	ok(e.alcanzables(f).has(Vector2i(1, 8)) and not e.alcanzables(f).has(Vector2i(1, 7)), "en línea anda uno por turno")
+	entrando_al_bosque()
 	# Cuadro
 	e.formar(i, "cuadro")
 	ok(e.alcanzables(i).size() == 1, "el cuadro no se mueve")

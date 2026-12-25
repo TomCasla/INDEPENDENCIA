@@ -9,6 +9,7 @@ var _extra: MeshInstance3D
 var _cam: Camera3D
 var _t := 0.0
 var pose := "quieto"
+var _de := ""  # a quién muestra, para no cambiarle la cara cada vez que se refresca el panel
 
 
 func _init(lado := 118) -> void:
@@ -46,6 +47,10 @@ func _init(lado := 118) -> void:
 
 
 func mostrar(tipo: String, bando: int) -> void:
+	var de := "%s%d%s" % [tipo, bando, Figuras.bandidos]
+	if de == _de:
+		return
+	_de = de
 	_extra.mesh = null
 	pose = "quieto"
 	_figura.position = Vector3.ZERO

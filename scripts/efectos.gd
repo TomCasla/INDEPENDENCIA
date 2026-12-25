@@ -184,6 +184,13 @@ func chispas(en: Vector3) -> void:
 		t.tween_callback(p.queue_free)
 
 
+## Para empezar de nuevo en el mismo campo.
+func limpiar() -> void:
+	for m in get_children():
+		if m.is_in_group("pozos"):
+			m.queue_free()
+
+
 ## La tierra quemada que deja un cañonazo.
 func _marcar_pozo(en: Vector3) -> void:
 	if not _pozo:
@@ -204,6 +211,7 @@ func _marcar_pozo(en: Vector3) -> void:
 	q.size = Vector2.ONE * randf_range(.4, .6)
 	m.mesh = q
 	m.material_override = _pozo
+	m.add_to_group("pozos")
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
 	m.global_position = Vector3(en.x, Escenario.altura(en.x, en.z) + .022, en.z)
