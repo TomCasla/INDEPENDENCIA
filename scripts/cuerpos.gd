@@ -317,6 +317,16 @@ class Cuerpo:
 					verts[i].x -= corre * JUNTA * clampf((Poses.CADERA.y - verts[i].y) / .43, 0, 1)
 				if str(x.n).begins_with("manos"):
 					_abrir_puno(verts, huesos)
+			# El paño sigue al brazo en el hombro; más abajo cuelga del cuerpo, que si no el ruedo sube estirado con la mano
+			if String(x.n) == "poncho":
+				for i in nv:
+					var sigue := lerpf(.25, 1, smoothstep(.6, .76, verts[i].y))
+					var de_a := roundi(huesos[i * 4]) in [Poses.BRAZO_D, Poses.BRAZO_I]
+					var de_b := roundi(huesos[i * 4 + 1]) in [Poses.BRAZO_D, Poses.BRAZO_I]
+					if de_a and not de_b:
+						huesos[i * 4 + 2] = 1 - (1 - huesos[i * 4 + 2]) * sigue
+					elif de_b and not de_a:
+						huesos[i * 4 + 2] *= sigue
 			en += nv * 32
 			_partes["%s/%s" % [x.n, x.lejos]] = [verts, normales, colores, huesos, datos.slice(en, en + int(x.i) * 4).to_int32_array()]
 
