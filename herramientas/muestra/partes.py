@@ -135,7 +135,7 @@ def tramo_brazo(v, l, cual):
 
 
 H = {"PELVIS": 0, "TORSO": 1, "CABEZA": 2, "BRAZO_D": 3, "ANTE_D": 4, "BRAZO_I": 5, "ANTE_I": 6, "MUSLO_D": 7, "PIERNA_D": 8,
-     "MUSLO_I": 9, "PIERNA_I": 10, "PIE_D": 11, "PIE_I": 12, "ARMA": 13, "GORRO": 14}
+     "MUSLO_I": 9, "PIERNA_I": 10, "PIE_D": 11, "PIE_I": 12, "ARMA": 13, "GORRO": 14, "MANO_D": 32, "MANO_I": 33, "DEDOS_D": 34, "DEDOS_I": 35}
 
 
 def hueso_de(g):
@@ -146,33 +146,67 @@ def hueso_de(g):
     if g.startswith("neck"): return [("TORSO", .5), ("CABEZA", .5)]
     if g.startswith("head"): return [("CABEZA", 1)]
     if g.startswith("upperarm"): return [("BRAZO_" + lado, 1)]
-    if g.startswith(("lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb")): return [("ANTE_" + lado, 1)]
+    if g.startswith("lowerarm"): return [("ANTE_" + lado, 1)]
+    if g.startswith(("hand", "thumb")): return [("MANO_" + lado, 1)]
+    if g.startswith(("index", "middle", "ring", "pinky")): return [("DEDOS_" + lado, 1)]
     if g.startswith("thigh"): return [("MUSLO_" + lado, 1)]
     if g.startswith("calf"): return [("PIERNA_" + lado, 1)]
     if g.startswith(("foot", "ball", "toe")): return [("PIE_" + lado, 1)]
     return [("PELVIS", 1)]
 
 
-# ---- los dedos se cierran antes de acomodar (como agarrando) ----
+# ---- los dedos se cierran antes de acomodar, falange por falange, como agarrando un caño ----
+DEDOS = {"index": 2, "middle": 3, "ring": 4, "pinky": 5}
+CIERRA = (52, 72, 50)     # cuánto dobla cada falange, en grados
 def cerrar_mano(o):
     nombres = [g.name for g in o.vertex_groups]
     for l, s in (("l", 1), ("r", -1)):
-        muñeca_, codo_ = J[l + "-hand"], J[l + "-elbow"]
-        eje = (muñeca_ - codo_).normalized()
-        lado_ = eje.cross(Vector((0, 0, 1))).normalized()
-        nudillo = muñeca_ + eje * .085
+        jt = lambda d, i: J["%s-finger-%d-%d" % (l, d, i)]
+        muneca_ = J[l + "-hand"]
+        frente = (jt(3, 1) - muneca_).normalized()
+        costado = (jt(2, 1) - jt(5, 1)).normalized()            # del meñique al índice
+        palma = frente.cross(costado).normalized() * s
+        if palma.dot((jt(1, 2) - jt(3, 1))) < 0:                # la palma mira para el lado del pulgar
+            palma = -palma
+        mats = {}
+        for d, n in DEDOS.items():
+            m = Matrix.Identity(4)
+            for i, g in enumerate(CIERRA):
+                p = m @ jt(n, i + 1)
+                eje = (m.to_3x3() @ (jt(n, 4) - jt(n, 1)).normalized()).cross(palma if i == 0 else m.to_3x3() @ palma).normalized()
+                m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(g), 4, eje) @ Matrix.Translation(-p) @ m
+                mats["%s_%02d_%s" % (d, i + 1, l)] = m
+        # el pulgar cruza por delante de los dedos
+        m = Matrix.Identity(4)
+        for i, (hacia, g) in enumerate(((palma, PULGAR[0]), (-costado, PULGAR[1]), (-costado * .8 - frente * .6, PULGAR[2]))):
+            p = m @ jt(1, i + 1)
+            d_ = (m @ jt(1, i + 2) - p).normalized()
+            eje = d_.cross(hacia).normalized()
+            m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(g), 4, eje) @ Matrix.Translation(-p) @ m
+            mats["thumb_%02d_%s" % (i + 1, l)] = m
         for v in o.data.vertices:
-            t = (v.co - nudillo).dot(eje)
-            if t > 0 and v.co.x * s > .3:
-                ang = min(2.0, t / .045)
-                radio = t / max(ang, 1e-6)
-                v.co += eje * (math.sin(ang) * radio - t) + Vector((-s * (1 - math.cos(ang)) * radio, 0, 0))
+            if v.co.x * s < .3:
+                continue
+            q, tot = Vector((0, 0, 0)), 0
+            for g in v.groups:
+                q += (mats[nombres[g.group]] @ v.co if nombres[g.group] in mats else v.co) * g.weight
+                tot += g.weight
+            if tot:
+                v.co = q / tot
+        # dónde queda el hueco del puño y hacia dónde va lo que agarra, en las medidas del juego
+        if l not in PUNOS:
+            pts = [mats["%s_%02d_%s" % (d, i, l)] @ jt(DEDOS[d], i + 1) for d in ("middle", "ring") for i in (1, 2, 3)] + [jt(3, 1), jt(4, 1)]
+            c = sum(pts, Vector()) / len(pts)
+            PUNOS[l] = [tuple(tramo_brazo(x, l, 1)) for x in (c - costado * .02, c + costado * .02, jt(3, 1) - palma * .0, jt(3, 1) + palma * .02)]
+        o.data.update()
+PULGAR = (18, 38, 40)
+PUNOS = {}
 
 
 SALIDA_PARTES = {}
 ROLES = {"pano_casaca": 1, "pano_rojo": 2, "lienzo": 3, "piel": 4, "pelo": 5, "poncho": 6, "poncho_banda": 7, "sombrero": 8, "faja": 9, "pano_chiripa": 14, "cuero_bota": 15, "escarapela1": 10, "escarapela2": 11}
 BRILLO = {"bronce": .8, "hierro": .85, "oro": .85, "cuero_negro": .4, "cuero_bota": .35, "ojo": .6, "iris": .6, "nina": .6}
-CUAL = {"torso": 1500, "piernas": 900, "manos": 420, "correaje": 260, "cinturon": 90, "faldon": 220, "chiripa": 220, "charreteras": 140, "flecos": 220,
+CUAL = {"torso": 1500, "piernas": 900, "manos": 1000, "correaje": 260, "cinturon": 90, "faldon": 220, "chiripa": 220, "charreteras": 140, "flecos": 220,
         "morrion": 330, "sombrero": 300, "sombrero_alzado": 300, "bicornio": 300, "mochila": 320, "cartuchera": 90, "vaina": 80, "cantimplora": 100,
         "poncho": 4000, "faja": 130}
 LIN = lambda c: ((c / 12.92) if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
@@ -268,4 +302,5 @@ for clave in [k for k in SALIDA_PARTES if "+pelo" in k[0]]:
 grupos = {k: v for k, v in grupos.items() if "+pelo" not in k}
 with open(SALIDA, "wb") as f:
     pickle.dump(SALIDA_PARTES, f)
+print("partes: puños", PUNOS)
 print("partes:", " ".join("%s=%d/%d" % (n, len(SALIDA_PARTES[(n, False)][4]) // 3, len(SALIDA_PARTES[(n, True)][4]) // 3) for n in grupos))

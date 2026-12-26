@@ -24,8 +24,17 @@ QUIENES = {
 tmp = tempfile.mkdtemp()
 
 
+# Para rehacer solo algunos: CUALES=patriota,canon y GUARDA=carpeta con los demás ya hechos
+CUALES = os.environ.get("CUALES", "").split(",") if os.environ.get("CUALES") else None
+GUARDA = os.environ.get("GUARDA")
+
+
 def hacer(q):
-    sal = os.path.join(tmp, q + ".pkl")
+    sal = os.path.join(GUARDA or tmp, q + ".pkl")
+    if CUALES and q not in CUALES and os.path.exists(sal):
+        return pickle.load(open(sal, "rb"))
+    if os.path.exists(sal):
+        os.remove(sal)
     propios = {"caballo": "caballo.py", "canon": "canon.py"}
     if q in propios:
         guion = [os.path.join(AQUI, "muestra", propios[q]), sal, "juego"]

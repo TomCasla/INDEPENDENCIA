@@ -3,10 +3,11 @@ extends RefCounted
 ## avance k (de 0 a 1) que devuelve una Pose; de ahí sale dónde va cada hueso. Miran hacia +Z y la derecha es -X.
 ## Todo se calcula una vez y se guarda en una textura: después la placa de video mueve a cada uno (scripts/cuerpos.gd).
 
-## Un soldado tiene 16 huesos; el caballo suma los otros 16.
+## Un soldado tiene 16 huesos y el caballo otros 16; las manos, los dedos y las riendas van al final.
 enum {PELVIS, TORSO, CABEZA, BRAZO_D, ANTE_D, BRAZO_I, ANTE_I, MUSLO_D, PIERNA_D, MUSLO_I, PIERNA_I, PIE_D, PIE_I, ARMA, GORRO, BAQUETA,
-	LOMO, CUELLO, TESTA, PATA = 19, CANIA = 23, CASCO = 27, COLA = 31}
-const HUESOS := 32
+	LOMO, CUELLO, TESTA, PATA = 19, CANIA = 23, CASCO = 27, COLA = 31,
+	MANO_D = 32, MANO_I, DEDOS_D, DEDOS_I, RIENDA}
+const HUESOS := 37
 
 const HOMBRO := Vector3(.128, .785, 0)
 const CADERA := Vector3(.056, .465, 0)
@@ -35,6 +36,14 @@ class Pose:
 	## centro del puño y no la muñeca.
 	var gm := Vector3.ZERO
 	var gi := Vector3.ZERO
+	## Hacia dónde sale cada codo (cero: solo, según la altura de la mano) y hacia dónde mira cada palma (cero: la muñeca derecha).
+	var cd := Vector3.ZERO
+	var ci := Vector3.ZERO
+	var vd := Vector3.ZERO
+	var vi := Vector3.ZERO
+	## Cuánto se abren los dedos de la mano que no agarra nada.
+	var ad := .55
+	var ai := .55
 	var abre := .12  # cuánto se abren las rodillas
 	var b0 := Vector3.ZERO
 	var b1 := Vector3.UP
@@ -57,7 +66,7 @@ class Pose:
 
 	func mezcla(o: Pose, k: float) -> Pose:
 		var r := Pose.new()
-		for n: String in ["c", "gc", "t", "cab", "md", "mi", "pd", "pi", "fd", "fi", "rod", "gm", "gi", "abre", "a0", "a1", "con_arma", "b0", "b1", "con_baqueta", "gorro", "g_en", "g_giro", "suelto", "h", "gh", "cue", "tes", "cola", "monta"]:
+		for n: String in ["c", "gc", "t", "cab", "md", "mi", "pd", "pi", "fd", "fi", "rod", "gm", "gi", "cd", "ci", "vd", "vi", "ad", "ai", "abre", "a0", "a1", "con_arma", "b0", "b1", "con_baqueta", "gorro", "g_en", "g_giro", "suelto", "h", "gh", "cue", "tes", "cola", "monta"]:
 			r.set(n, lerp(get(n), o.get(n), k))
 		for i in 4:
 			r.patas[i] = (patas[i] as Vector3).lerp(o.patas[i], k)
@@ -637,38 +646,52 @@ static func _doblar(a: Vector3, b: Vector3, l1: float, l2: float, polo: Vector3)
 static var _reposo: Array[Transform3D] = []
 
 
-## El puño en la postura en que está modelada la mano: el eje de lo que agarra y dónde está su centro
-## desde la muñeca, los dos vistos desde el antebrazo.
-static var _punos := {}
+## La mano en la postura en que está modelada (la izquierda; la derecha es su espejo), en las medidas del cuerpo. Sale de
+## herramientas/armar_modelos.py, que la escribe al terminar: el hueco del puño, hacia dónde queda el índice, hacia dónde
+## mira la palma y el nudillo del medio.
+const PUNO := Vector3(.1985, .4079, .0018)
+const PUNO_EJE := Vector3(-.0065, -.0023, .0255)
+const PALMA := Vector3(-.0127, -.0016, -.0034)
+const NUDILLO := Vector3(.2157, .4024, .0137)
+const MUNECA := Vector3(.21, .475, 0)
+
+static var _manos := {}
 
 
-static func _puno(lado: float) -> Array:
-	if _punos.is_empty():
+## [hacia el índice, hacia la palma, centro del puño, nudillo], todo visto desde la muñeca. El eje Y va de la muñeca a los dedos.
+static func _mano(lado: float) -> Array:
+	if _manos.is_empty():
 		for s: float in [-1.0, 1.0]:
-			var h := Vector3(HOMBRO.x * s, HOMBRO.y, 0)
-			var muneca := Vector3(.21 * s, .475, 0)
-			var polo := Vector3(s * .7, -.55, -.6)
-			var c := _doblar(h, muneca, BRAZO[0], BRAZO[1], polo)
-			var b := hueso(c[0], c[1], polo).basis
-			var inv := b.inverse()
-			_punos[s] = [(inv * Vector3(0, 0, 1)).normalized(), inv * Vector3(-.028 * s, -.052, .012)]
-	return _punos[lado]
+			var e := Vector3(s, 1, 1)
+			var polo := _codo_solo(s, 0)
+			var c := _doblar(HOMBRO * e, MUNECA * e, BRAZO[0], BRAZO[1], polo)
+			var inv := hueso(c[0], c[1], polo).basis.inverse()
+			_manos[s] = [(inv * (PUNO_EJE * e)).normalized(), (inv * (PALMA * e)).normalized(), inv * ((PUNO - MUNECA) * e), inv * ((NUDILLO - MUNECA) * e)]
+	return _manos[lado]
 
 
-## La base del antebrazo que va de codo a muñeca y deja el puño alineado con eje.
-static func _girar(codo: Vector3, muneca: Vector3, polo: Vector3, local: Vector3, eje: Vector3) -> Basis:
-	var base := hueso(codo, muneca, polo).basis
-	var y := base.y
-	var quiere := eje - y * eje.dot(y)
-	var tiene := base * local
-	tiene -= y * tiene.dot(y)
-	if quiere.length() < .05 or tiene.length() < .05:
-		return base
-	var ang := tiene.signed_angle_to(quiere, y)
-	# El puño sirve para los dos sentidos: se elige el que menos retuerce la manga
-	if absf(ang) > PI / 2:
-		ang -= signf(ang) * PI
-	return Basis(y, ang * clampf(quiere.length() * 2.0, 0, 1)) * base
+## El codo cae para atrás y apenas para afuera; cuando la mano sube, se abre.
+static func _codo_solo(lado: float, alza: float) -> Vector3:
+	return Vector3(lado * lerpf(.42, 1.0, alza), lerpf(-.5, -.62, alza), lerpf(-.8, -.12, alza))
+
+
+## Cómo queda la mano que agarra algo que va hacia eje (el índice queda del lado de la punta): los dedos siguen al
+## antebrazo todo lo que se puede, y si la pose lo pide, la palma mira hacia palma.
+static func _girar_mano(m: Array, eje: Vector3, antebrazo: Vector3, palma: Vector3) -> Basis:
+	var y := antebrazo - eje * antebrazo.dot(eje)
+	if palma.length() > .1:
+		# Con la palma pedida, los dedos salen perpendiculares al eje y a la palma
+		var q := (palma - eje * palma.dot(eje)).normalized()
+		var de := (m[1] as Vector3).cross(m[0]).dot(Vector3.UP)
+		y = q.cross(eje) * signf(de)
+	if y.length() < .02:
+		y = eje.cross(Vector3.RIGHT)
+	y = y.normalized()
+	# De la mano modelada (dedos en Y, índice en m[0]) a la pedida
+	var yl := Vector3.UP - (m[0] as Vector3) * (m[0] as Vector3).y
+	yl = yl.normalized()
+	var de_aca := Basis(m[0], yl, (m[0] as Vector3).cross(yl))
+	return Basis(eje, y, eje.cross(y)) * de_aca.transposed()
 
 
 ## Los huesos de una pose, sin descontar todavía la postura en que está modelado el cuerpo.
@@ -682,30 +705,41 @@ static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	r[TORSO] = tor
 	var cab := tor * Transform3D(Basis.from_euler(p.cab), Vector3(0, .35, 0))
 	r[CABEZA] = cab
-	for x: Array in [[-1.0, p.md, BRAZO_D, ANTE_D, p.gm], [1.0, p.mi, BRAZO_I, ANTE_I, p.gi]]:
+	for x: Array in [[-1.0, p.md, BRAZO_D, ANTE_D, p.gm, MANO_D, DEDOS_D, p.cd, p.vd, p.ad], [1.0, p.mi, BRAZO_I, ANTE_I, p.gi, MANO_I, DEDOS_I, p.ci, p.vi, p.ai]]:
 		var h := tor * (Vector3(HOMBRO.x * x[0], HOMBRO.y - .51, 0))
 		# Como no hay clavícula, el hombro entero sube y se junta un poco cuando la mano va arriba
 		var alza := clampf(((x[1] as Vector3).y - h.y - .04) / .2, 0, 1) * (1 - p.suelto)
 		h += tor.basis * Vector3(-x[0] * .006, .028, 0) * alza
-		var polo := tor.basis * Vector3(x[0] * (.7 + .3 * alza), -.55, -.6 + .5 * alza)
+		var codo: Vector3 = x[7]
+		var polo := tor.basis * (codo if codo.length() > .1 else _codo_solo(x[0], alza))
+		var mano := _mano(x[0])
 		var eje: Vector3 = x[4]
-		if eje.length() < .5:
-			var c := _doblar(h, x[1], BRAZO[0], BRAZO[1], polo)
-			r[x[2]] = hueso(h, c[0], polo)
-			r[x[3]] = hueso(c[0], c[1], polo)
-			continue
-		# Con algo en la mano: se gira el antebrazo para que el puño lo rodee y se corre la muñeca
-		var en: Array = _puno(x[0])
 		var muneca: Vector3 = x[1]
-		var c: Array
-		var giro: Basis
-		for paso in 4:
-			c = _doblar(h, muneca, BRAZO[0], BRAZO[1], polo)
-			giro = _girar(c[0], c[1], polo, en[0], eje.normalized())
-			muneca = (x[1] as Vector3) - giro * (en[1] as Vector3)
-		c = _doblar(h, muneca, BRAZO[0], BRAZO[1], polo)
+		var agarra := eje.length() > .5
+		var giro := Basis.IDENTITY
+		var c := _doblar(h, muneca, BRAZO[0], BRAZO[1], polo)
+		if agarra:
+			# El centro del puño tiene que caer justo sobre lo que agarra: se corrige la muñeca hasta que asienta
+			for paso in 6:
+				giro = _girar_mano(mano, eje.normalized(), (c[1] - c[0] as Vector3).normalized(), x[8])
+				muneca = (x[1] as Vector3) - giro * (mano[2] as Vector3)
+				c = _doblar(h, muneca, BRAZO[0], BRAZO[1], polo)
 		r[x[2]] = hueso(h, c[0], polo)
-		r[x[3]] = Transform3D(_girar(c[0], c[1], polo, en[0], eje.normalized()), c[0])
+		var ante := hueso(c[0], c[1], polo)
+		if agarra:
+			# El antebrazo acompaña el giro de la mano; el resto lo hace la muñeca
+			var y := ante.basis.y
+			var quiere := giro.z - y * giro.z.dot(y)
+			if quiere.length() > .1:
+				var ang := ante.basis.z.signed_angle_to(quiere.normalized(), y)
+				ante.basis = Basis(y, clampf(ang * .7, -1.5, 1.5)) * ante.basis
+		else:
+			giro = ante.basis
+		r[x[3]] = ante
+		r[x[5]] = Transform3D(giro, c[1])
+		# Con la mano libre los dedos se aflojan desde los nudillos
+		var abre := 0.0 if agarra else float(x[9])
+		r[x[6]] = r[x[5]] * Transform3D(Basis(mano[0], x[0] * abre), mano[3])
 	for x: Array in [[-1.0, p.pd, p.fd, MUSLO_D, PIERNA_D, PIE_D], [1.0, p.pi, p.fi, MUSLO_I, PIERNA_I, PIE_I]]:
 		var h := pel * Vector3(CADERA.x * x[0], -.005, 0)
 		var polo := (Basis(Vector3.UP, p.gc.y * (1 - p.suelto)) * p.rod + Vector3(x[0] * p.abre, 0, 0)).normalized()
@@ -732,6 +766,7 @@ static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	r[LOMO] = lomo
 	r[CUELLO] = lomo * Transform3D(Basis(Vector3.RIGHT, p.cue), Vector3(0, .74, .27))
 	r[TESTA] = r[CUELLO] * Transform3D(Basis(Vector3.RIGHT, p.tes), Vector3(0, .335, .25))
+	r[RIENDA] = Transform3D(lomo.basis, (r[MANO_I] * (_mano(1.0)[2] as Vector3)).lerp(lomo * Vector3(.03, .9, .2), 1 - p.monta))
 	r[COLA] = lomo * Transform3D(Basis.from_euler(p.cola), Vector3(0, .76, -.42))
 	for i in 4:
 		var a: Vector3 = lomo * (PATAS[i] as Vector3)
@@ -756,6 +791,7 @@ static func reposo() -> Array[Transform3D]:
 		p.b0 = Vector3.ZERO; p.b1 = Vector3.UP
 		p.con_baqueta = 1
 		_reposo = _esqueleto(p, true)
+		_reposo[RIENDA].origin = Vector3(.03, .98, .2)
 		for h in [ARMA, BAQUETA]:
 			_reposo[h] = Transform3D(Basis.IDENTITY, Vector3.ZERO)
 	return _reposo
