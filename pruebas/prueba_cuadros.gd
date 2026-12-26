@@ -6,6 +6,7 @@ const C := preload("res://scripts/campania.gd")
 
 func _init() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
 	print("Placa: ", RenderingServer.get_video_adapter_name(), ", motor: ", RenderingServer.get_current_rendering_method())
 	var u := [{tipo = "G", hombres = 24}, {tipo = "I", hombres = 45}, {tipo = "I", hombres = 45}, {tipo = "F", hombres = 40}, {tipo = "F", hombres = 40}, {tipo = "C", hombres = 35}, {tipo = "A", hombres = 15}]
 	for x: Array in [["lomas", ""], ["capital", "capital"], ["valle", "valle"]]:
@@ -19,6 +20,8 @@ func _init() -> void:
 		await create_timer(2.0).timeout
 		while b._por_armar: await process_frame
 		b.ui.cerrar_cartel()
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
 		for d: float in [15.0, 7.0]:
 			b.distancia = d
 			b.asentar_camara()
