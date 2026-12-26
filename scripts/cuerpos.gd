@@ -299,8 +299,31 @@ class Cuerpo:
 					for q: Array in [[huesos[i * 4], 1 - huesos[i * 4 + 2]], [huesos[i * 4 + 1], huesos[i * 4 + 2]]]:
 						corre += float(LADO_PIERNA.get(roundi(q[0]), 0)) * q[1]
 					verts[i].x -= corre * JUNTA * clampf((Poses.CADERA.y - verts[i].y) / .43, 0, 1)
+				if str(x.n).begins_with("manos"):
+					_abrir_puno(verts, huesos)
 			en += nv * 32
 			_partes["%s/%s" % [x.n, x.lejos]] = [verts, normales, colores, huesos, datos.slice(en, en + int(x.i) * 4).to_int32_array()]
+
+	## El puño viene modelado macizo y con el pulgar parado. Acá se le abre el hueco para lo que agarra, así los dedos lo
+	## rodean por afuera, y el pulgar se cruza por delante de ellos.
+	const HUECO := .0135
+	static func _abrir_puno(verts: PackedVector3Array, huesos: PackedFloat32Array) -> void:
+		for i in verts.size():
+			var h := roundi(huesos[i * 4])
+			if not h in [Poses.MANO_D, Poses.MANO_I, Poses.DEDOS_D, Poses.DEDOS_I]:
+				continue
+			var e := Vector3(-1 if h in [Poses.MANO_D, Poses.DEDOS_D] else 1, 1, 1)
+			var eje := Poses.PUNO_EJE.normalized()
+			var palma := (Poses.PALMA - eje * Poses.PALMA.dot(eje)).normalized()
+			var atras := palma.cross(eje)  # hacia la muñeca
+			var d := verts[i] * e - Poses.PUNO
+			var t := d.dot(eje)
+			var p := Vector2(d.dot(palma), d.dot(atras))
+			if h in [Poses.MANO_D, Poses.MANO_I] and p.y > .01:
+				var base := Vector2(.006, .036)
+				p = base + (p - base).rotated(-.65 * smoothstep(.004, .02, p.x))
+			p = p.normalized() * sqrt(p.length_squared() + HUECO * HUECO)
+			verts[i] = (Poses.PUNO + eje * t + palma * p.x + atras * p.y) * e
 
 	## Una pieza modelada (ver herramientas/armar_modelos.py). Cada vértice dice qué es: lo que no tiene número
 	## trae su color; el resto toma el de la paleta (número -> [color, qué es]), sombreado por su desgaste.
@@ -807,7 +830,11 @@ static func _sable(p: Cuerpo) -> void:
 		pts.append([Vector3(0, -.03 - .055 * cos(g) + .005, .03 * sin(g) + .01), .005, .005, ORO, A])
 	p.tubo(pts, 5)
 	p.filo = 0
-	p.tubo([[Vector3(0, -.075, -.002), .011, .012, NEGRO, A], [Vector3(0, .025, 0), .01, .011, NEGRO, A]], 6, false)
+	# La empuñadura llena el puño: panzuda en el medio, y el pomo la cierra atrás
+	p.tubo([[Vector3(0, -.068, -.002), .0112, .012, NEGRO, A], [Vector3(0, -.03, 0), .0125, .0135, NEGRO, A], [Vector3(0, .025, 0), .011, .012, NEGRO, A]], 8, false)
+	p.filo = .9
+	p.tubo([[Vector3(0, -.082, -.002), .008, .009, ORO, A], [Vector3(0, -.077, -.002), .0145, .0155, ORO, A], [Vector3(0, -.066, -.002), .0135, .0145, ORO, A]], 8)
+	p.filo = 0
 
 
 static func _tambor(p: Cuerpo, vivo: Color) -> void:
