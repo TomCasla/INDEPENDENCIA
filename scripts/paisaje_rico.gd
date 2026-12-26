@@ -1,8 +1,9 @@
 extends Node3D
-## La estética realista (apagada: Escenario.rico): cerros de verdad al fondo con bruma, pasto seco, luz baja y cálida.
-## Las alturas y las texturas las arma herramientas/armar_realista.py. Lo de la tropa está en cuerpos.gd (campo_rico).
+## La estética realista de las batallas en calidad Alta (Opciones.rico): cerros de verdad al fondo con bruma, pasto seco, luz baja y cálida.
+## Las alturas y las texturas las arma herramientas/armar_realista.py. Lo de la tropa está en cuerpos.gd (rico).
 
 const Reglas := preload("res://scripts/reglas.gd")
+const Clima := preload("res://scripts/clima.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
 const TEX := "res://imagenes/terreno/"
 const LEJOS := 330.0
@@ -70,6 +71,9 @@ const COLOR_LEJOS := "
 		float mata = smoothstep(0.50, 0.57, m1);
 		cf = mix(cf, vec3(0.050, 0.055, 0.028) * (0.5 + 1.0 * e4), mata * 0.88);
 		cf *= mix(0.30, 1.12, smoothstep(0.12, 0.85, ce.b)) * (0.72 + 0.5 * e3);
+		cf *= 1.0 - 0.3 * mojado;
+		float hay = nieve * smoothstep(0.30, 0.62, nc.y - 0.42 + (e2 - 0.5) * 0.35 + (e3 - 0.5) * 0.3) * (1.0 - 0.45 * mata);
+		cf = mix(cf, vec3(0.47, 0.51, 0.575) * (0.62 + 0.4 * ce.b), hay);
 		col = mix(col, cf, af2);
 	}
 "
@@ -120,13 +124,13 @@ static func suelo(codigo: String) -> String:
 	return codigo.replace("//RICO_USA", USA).replace("//RICO_COLOR", COLOR_LEJOS).replace("//RICO_LUZ", LUZ_LEJOS)
 
 
-static func preparar(m: ShaderMaterial) -> void:
+static func preparar(m: ShaderMaterial, clima: String) -> void:
 	var p := paisaje()
 	m.set_shader_parameter("cerros_n", load(TEX + "cerros-%s-relieve.png" % p.cerros))
 	m.set_shader_parameter("cerros_lado", LADO)
 	m.set_shader_parameter("monte", p.monte)
 	m.set_shader_parameter("franjas", p.franjas)
-	m.set_shader_parameter("sombra_nubes", .3)
+	m.set_shader_parameter("sombra_nubes", .3 if clima == "sol" else 0.0)
 
 
 ## La altura de los cerros en ese punto, sin contar el suelo cerca del campo.
@@ -174,7 +178,14 @@ func aplastar(claros: Texture2D) -> void:
 
 
 func _luz() -> void:
-	var u: Dictionary = HORAS[esc.hora]
+	var u: Dictionary = HORAS[esc.hora].duplicate()
+	var cl: Dictionary = Clima.CLIMAS[esc.clima]
+	if cl:
+		# Nublado: sol tapado, y la bruma y el horizonte se van al gris
+		u.luz = (u.luz as Color).lerp(Color.WHITE, .5)
+		u.fuerza *= cl.apaga
+		u.horizonte = (u.horizonte as Color).lerp(cl.gris, .8)
+		u.arriba = (u.arriba as Color).lerp(cl.gris, .6)
 	for c in esc.get_children():
 		if c is DirectionalLight3D:
 			c.rotation_degrees = u.sol
@@ -196,15 +207,15 @@ func _luz() -> void:
 			cielo.set_shader_parameter("gira", foto[1] - atan2(hacia.x, -hacia.z) / TAU * foto[2])
 			cielo.set_shader_parameter("lado", foto[2])
 			cielo.set_shader_parameter("tono", u.tono)
-			e.ambient_light_energy = u.ambiente
+			e.ambient_light_energy = u.ambiente * cl.get("ambiente", 1.0)
 			e.tonemap_mode = Environment.TONE_MAPPER_ACES
 			e.tonemap_exposure = .97
 			e.tonemap_white = 6.0
 			e.adjustment_contrast = 1.04
-			e.adjustment_saturation = .82
+			e.adjustment_saturation = .82 * cl.get("satura", 1.0)
 			# La bruma tapa los cerros de a poco, con el color del horizonte
 			e.fog_light_color = (u.horizonte as Color).lerp(u.arriba, .35)
-			e.fog_density = .0042
+			e.fog_density = .0042 + cl.get("bruma", 0.0)
 			e.fog_aerial_perspective = .25
 			e.fog_sun_scatter = .18
 			e.ssao_radius = .45

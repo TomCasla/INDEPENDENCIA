@@ -11,8 +11,7 @@ func _init() -> void:
 
 func _ir() -> void:
 	var a := OS.get_cmdline_user_args()
-	Escenario.rico = a[1] == "despues"
-	Engine.set_meta("campo_rico", Escenario.rico)
+	Escenario.Opciones.rico = a[1] == "despues"
 	seed(5)
 	for cual in a[2].split(","):
 		RenderingServer.render_loop_enabled = false  # sin placa de video, dibujar de más tarda

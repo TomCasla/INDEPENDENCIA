@@ -238,7 +238,8 @@ const HORAS := {
 }
 
 static var hora := "valle"
-static var rico := false  # la muestra del campo nuevo (terreno, luz, texturas); ver herramientas/muestra
+static var rico: bool:  # la estética realista; ver opciones.gd
+	get: return Opciones.rico
 static var clima := "sol"  # uno de Clima.CLIMAS
 static var _de: Array = []  # de qué tablero son las alturas
 static var _cauces: Array[Vector2] = []  # por dónde sale el río del tablero: el lado (-1 o 1) y la z
@@ -663,9 +664,9 @@ func _suelo() -> void:
 	if rico:
 		m.shader.code = Rico.suelo(m.shader.code)
 	if rico:
-		Rico.preparar(m)
+		Rico.preparar(m, clima)
 	var gris: Color = Clima.CLIMAS[clima].get("gris", Color.BLACK).srgb_to_linear()
-	m.set_shader_parameter("reflejo", Vector3(gris.r, gris.g, gris.b))
+	m.set_shader_parameter("reflejo", Vector3(gris.r, gris.g, gris.b) * (.42 if rico else 1.0))
 	m.set_shader_parameter("ruido", _ruido)
 	m.set_shader_parameter("zonas", ImageTexture.create_from_image(img))
 	m.set_shader_parameter("lados", Vector2(lados))
@@ -840,8 +841,9 @@ static func _crece(x: float, z: float) -> bool:
 	return not _mojado(x, z)
 
 
-## Le pone nieve arriba a una casa, un puente o una pirca, si está nevando.
+## Le pone nieve arriba a una casa, un puente o una pirca, si está nevando, y el desgaste de la estética realista.
 func _nevar(n: GeometryInstance3D) -> void:
+	Figuras.curtir(n)
 	if clima == "nieve":
 		n.material_overlay = Clima.capa()
 

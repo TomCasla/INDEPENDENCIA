@@ -617,7 +617,7 @@ static func _muere_jinete(cual: int, k: float) -> Pose:
 ## Un hueso de a hasta b, con el eje Y a lo largo y el Z hacia el polo.
 ## En la estética realista, el brazo libre bien estirado y el puño cerrado, que de cerca la mano floja se nota.
 static func _puno_en_alto(p: Pose, o: float) -> void:
-	if Engine.get_meta("campo_rico", false):
+	if load("res://scripts/opciones.gd").rico:
 		p.mi = Vector3(.27, 1.07 + .05 * maxf(0, o), .06)
 		p.gi = Vector3(1, .1, .25)
 
