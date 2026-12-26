@@ -111,7 +111,16 @@ void fragment() {
 
 static var _pastos: Array[ShaderMaterial] = []
 static var _alturas := {}
+static var _shaders := {}
 var esc: Node3D
+
+
+## Cada shader se arma una sola vez: la placa tarda en prepararlos y se repiten de un campo a otro.
+static func shader(codigo: String) -> Shader:
+	if not _shaders.has(codigo):
+		_shaders[codigo] = Shader.new()
+		_shaders[codigo].code = codigo
+	return _shaders[codigo]
 
 
 static func paisaje() -> Dictionary:
@@ -201,7 +210,7 @@ func _luz() -> void:
 			cielo.set_shader_parameter("horizonte", u.horizonte)
 			cielo.set_shader_parameter("suelo", (u.horizonte as Color).darkened(.5))
 			var foto: Array = CIELOS[esc.hora]
-			cielo.shader.code = cielo.shader.code.replace("//RICO_CIELO", CIELO_USA).replace("//RICO_FOTO", CIELO_FOTO)
+			cielo.shader = shader(cielo.shader.code.replace("//RICO_CIELO", CIELO_USA).replace("//RICO_FOTO", CIELO_FOTO))
 			cielo.set_shader_parameter("foto", load(TEX + foto[0] + ".webp"))
 			var hacia := Basis.from_euler((u.sol as Vector3) * PI / 180).z
 			cielo.set_shader_parameter("gira", foto[1] - atan2(hacia.x, -hacia.z) / TAU * foto[2])
@@ -242,8 +251,7 @@ static func _mechon(k: int) -> ArrayMesh:
 			m.u.append((o + Vector2(e.x + .5, 1 - e.y * .99)) / Vector2(4, 2))
 		m.idx.append_array([q, q + 1, q + 2, q, q + 2, q + 3])
 	var mat := ShaderMaterial.new()
-	mat.shader = Shader.new()
-	mat.shader.code = PASTO
+	mat.shader = shader(PASTO)
 	mat.set_shader_parameter("hojas", load(TEX + "pasto-seco.png"))
 	_pastos.append(mat)
 	var a := ArrayMesh.new()

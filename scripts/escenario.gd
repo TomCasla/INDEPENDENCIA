@@ -524,8 +524,7 @@ func _luz() -> void:
 		s.directional_shadow_blend_splits = true
 	add_child(s)
 	var cielo := ShaderMaterial.new()
-	cielo.shader = Shader.new()
-	cielo.shader.code = CIELO
+	cielo.shader = Rico.shader(CIELO)
 	cielo.set_shader_parameter("arriba", u.cielo)
 	cielo.set_shader_parameter("horizonte", u.horizonte)
 	cielo.set_shader_parameter("suelo", (u.bruma as Color).darkened(.15))
@@ -659,10 +658,8 @@ func _suelo() -> void:
 				1.0 if l in ["W", "V", "U"] else 0.0, 1.0 if l == "L" else 0.0))
 	var paisaje: Dictionary = Rico.paisaje() if rico else PAISAJES[Reglas.TERRENO]
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = SUELO.replace("#GOTAS", GOTAS)
-	if rico:
-		m.shader.code = Rico.suelo(m.shader.code)
+	var codigo := SUELO.replace("#GOTAS", GOTAS)
+	m.shader = Rico.shader(Rico.suelo(codigo) if rico else codigo)
 	if rico:
 		Rico.preparar(m, clima)
 	var gris: Color = Clima.CLIMAS[clima].get("gris", Color.BLACK).srgb_to_linear()
@@ -870,8 +867,7 @@ func _agua() -> void:
 			for k in [a, a + 1, a + xs.size(), a + 1, a + xs.size() + 1, a + xs.size()]:
 				st.add_index(k)
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = AGUA.replace("#GOTAS", GOTAS)
+	m.shader = Rico.shader(AGUA.replace("#GOTAS", GOTAS))
 	m.set_shader_parameter("ruido", _ruido)
 	var n := MeshInstance3D.new()
 	n.mesh = st.commit()
@@ -987,8 +983,7 @@ func edificar(c: Vector2i) -> void:
 
 
 func _casillas() -> void:
-	var sh := Shader.new()
-	sh.code = MARCA
+	var sh := Rico.shader(MARCA)
 	for k: String in COLORES:
 		var m := ShaderMaterial.new()
 		m.shader = sh

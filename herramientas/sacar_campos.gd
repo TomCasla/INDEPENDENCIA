@@ -11,6 +11,8 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute("res://imagenes/campos")
 	Escenario.hora = "mañana"
+	root.msaa_3d = Viewport.MSAA_DISABLED  # la foto se achica a la mitad: no hace falta
+	RenderingServer.render_loop_enabled = false
 	var cam := Camera3D.new()
 	cam.fov = 40
 	root.add_child(cam)

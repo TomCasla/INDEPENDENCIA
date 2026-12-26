@@ -1,7 +1,7 @@
 extends SceneTree
 ## Las tres escenas de la estética realista (el festejo, el campamento y la batalla con su interfaz),
-## la tropa de cerca y el fondo desde el campo.
-## godot --path . --script herramientas/muestra/foto_realista.gd -- carpeta antes|despues festejo|campamento|batalla|tropa|fondo[,...] [escala]
+## la tropa de cerca, una plaza y el fondo desde el campo.
+## godot --path . --script herramientas/muestra/foto_realista.gd -- carpeta antes|despues festejo|campamento|batalla|tropa|plaza|fondo[,...] [escala]
 const Escenario := preload("res://scripts/escenario.gd")
 
 
@@ -63,6 +63,13 @@ func _escena(cual: String) -> void:
 		c.poner("S", 0, 1.95, .1, -60, "quieto", 0, 1)
 		c.cam.fov = 36
 		c.cam.look_at_from_position(Vector3(.15, .78, 2.75), Vector3(.05, .52, -1.0))
+	elif cual == "plaza":
+		c.plaza("ciudad", "tarde", false)
+		for i in 16:
+			c.poner("I", 0, -.9 + (i % 8) * .26, -1.2 - (i / 8) * .35, 0, "firme", 0, 1 + i % 2)
+		c.poner("J", 0, 0, -.3, 0, "quieto", 64, 2, 1.05)
+		c.cam.fov = 42
+		c.cam.look_at_from_position(Vector3(.5, .95, 3.2), Vector3(-.2, 1.15, -3))
 	elif cual == "tropa":
 		c.lugar("valle", "valle", false)
 		for i in 10:
