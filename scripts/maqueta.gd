@@ -125,6 +125,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform float ancho = 0.1;
 uniform float largo = 10.0;
+uniform float claro = 0.0;  // sin la luz de la calidad Alta el agua oscura se ve negra
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 varying float crece;
 void vertex() {
@@ -147,6 +148,8 @@ void fragment() {
 	vec3 playa = mix(vec3(0.30, 0.225, 0.14), vec3(0.17, 0.125, 0.075), n3) * mix(1.0, 0.6, smoothstep(0.62, 0.48, x));
 	vec3 c = mix(vec3(0.125, 0.115, 0.070), vec3(0.040, 0.075, 0.068), smoothstep(0.40, 0.10, x));
 	c += vec3(0.16, 0.17, 0.14) * smoothstep(0.52, 0.72, o) * 0.5;
+	c = mix(c, c * 1.3 + vec3(0.05, 0.13, 0.15), claro);
+	playa = mix(playa, playa * 1.9 + 0.05, claro);
 	ALBEDO = mix(playa, c, agua);
 	ALPHA = smoothstep(1.0, 0.62, abs(UV.x) + (n3 - 0.5) * 0.9 + n2 * 0.5) * mix(0.62, 0.96, agua);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -570,6 +573,7 @@ func armar(rutas: Array[PackedVector2Array]) -> void:
 		for k in cauces[i].size() - 1:
 			largo += cauces[i][k].distance_to(cauces[i][k + 1]) * E
 		m.set_shader_parameter("largo", largo)
+		m.set_shader_parameter("claro", 0.0 if Cuerpos.rico() else 1.0)
 		_cinta(cauces[i], m)
 	for r in rutas:
 		var m := _mat(CINTA)
