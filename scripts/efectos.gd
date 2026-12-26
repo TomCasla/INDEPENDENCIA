@@ -31,6 +31,9 @@ static func _nube(tam: float) -> QuadMesh:
 		mat.vertex_color_use_as_albedo = true
 		mat.albedo_texture = HUMO
 		mat.disable_receive_shadows = true
+		if Escenario.rico:  # que no se corte contra el suelo ni contra la tropa
+			mat.proximity_fade_enabled = true
+			mat.proximity_fade_distance = .22
 		var m := QuadMesh.new()
 		m.size = Vector2.ONE * tam
 		m.material = mat
@@ -40,6 +43,10 @@ static func _nube(tam: float) -> QuadMesh:
 
 ## Una bocanada. empuje: hacia dónde sale y con qué fuerza. dura: segundos que tarda en irse.
 func nube(en: Vector3, cuantas: int, col: Color, tam: float, dura := 2.2, empuje := Vector3(0, .4, 0), abre := 60.0, fuerte := .6) -> void:
+	if Escenario.rico:  # más denso y tarda más en irse
+		cuantas = ceili(cuantas * 1.35)
+		dura *= 1.4
+		col = col.darkened(.1)
 	var p := CPUParticles3D.new()
 	p.mesh = _nube(tam)
 	p.amount = cuantas

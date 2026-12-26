@@ -253,6 +253,10 @@ func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
 
 
 func _bandera(en := Vector2(-.36, .28)) -> MeshInstance3D:
+	if Figuras.Cuerpos.rico():  # de tela, que flamea
+		_fijo(null, en, 1.0)
+		_fijos[-1].add_child(load("res://scripts/utileria.gd").bandera(bando, 1.12, .52))
+		return _fijos[-1]
 	_fijo(Figuras.bandera(bando), en, 1.0)
 	return _fijos[-1]
 

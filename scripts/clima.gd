@@ -57,6 +57,7 @@ void fragment() {
 	ALPHA = 0.88 * smoothstep(0.35, 0.75, n.y);
 }"
 
+const Opciones := preload("res://scripts/opciones.gd")
 static var _capa: ShaderMaterial
 var _reloj := 0.0
 
@@ -104,6 +105,9 @@ func _init(cual: String) -> void:
 	m.shader.code = CAIDA
 	for k in ["caja", "cae", "largo", "ancho", "color"]:
 		m.set_shader_parameter(k, c[k])
+	if Opciones.rico and cual == "lluvia":  # más fina: con esta luz encandila
+		m.set_shader_parameter("color", Color(.62, .68, .73, .26))
+		m.set_shader_parameter("ancho", .008)
 	material_override = m
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-200, -50, -200), Vector3(400, 150, 400))  # la malla se mueve sola: que no se descarte

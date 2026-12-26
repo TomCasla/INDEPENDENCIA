@@ -148,6 +148,7 @@ func cosa(malla: Mesh, x: float, z: float, giro := 0.0, tam := Vector3.ONE, baja
 	m.mesh = malla
 	if malla.surface_get_material(0) == null:
 		m.material_override = Figuras.material()
+	Figuras.curtir(m)
 	campo.add_child(m)
 	m.position = piso(x, z) - Vector3(0, baja, 0)
 	m.rotation.y = giro

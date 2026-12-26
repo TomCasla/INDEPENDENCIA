@@ -2,6 +2,7 @@ extends RefCounted
 ## Los soldados y los caballos: una malla por uniforme, que la placa de video mueve según la textura de poses.
 ## vestir() prepara un nodo y posar() lo pone en un momento de una animación.
 
+const Opciones := preload("res://scripts/opciones.gd")
 const Poses := preload("res://scripts/poses.gd")
 
 const PIEL := Color("c99b7e")
@@ -36,7 +37,7 @@ varying vec4 col;
 varying float brillo;
 varying vec3 tela;
 varying float es_tela;
-uniform float relieve = 0.0;
+//RICO_USA
 mat4 hueso(int fila, int h) {
 	vec4 a = texelFetch(poses, ivec2(h * 3, fila), 0);
 	vec4 b = texelFetch(poses, ivec2(h * 3 + 1, fila), 0);
@@ -52,6 +53,7 @@ void vertex() {
 	mat4 m = mover(int(CUSTOM0.x + 0.5));
 	if (CUSTOM0.z > 0.001) m = m * (1.0 - CUSTOM0.z) + mover(int(CUSTOM0.y + 0.5)) * CUSTOM0.z;
 	VERTEX = (m * vec4(VERTEX, 1.0)).xyz + corrido.xyz;
+	vec3 NR = NORMAL;
 	NORMAL = normalize(mat3(m) * NORMAL + vec3(0.0, 1e-5, 0.0));
 	float s = cuadro.w;
 	col = COLOR;
@@ -63,6 +65,7 @@ void vertex() {
 	else if (k > 0.4 && k < 0.6) col.rgb *= 0.84 + 0.26 * fract(s * 3.77);
 	else if (k < 0.35) col.rgb = mix(col.rgb, col.rgb * vec3(2.6, 1.9, 1.3), step(0.6, fract(s * 5.13)));
 	brillo = CUSTOM0.w;
+	//RICO_PASA
 	col.rgb *= 1.0 - 0.3 * corrido.w;
 }
 float azar3(vec3 p) {
@@ -76,17 +79,91 @@ void fragment() {
 	ROUGHNESS = mix(0.92, 0.38, brillo);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.15, 0.7, brillo);
-	if (relieve > 0.0) {
-		// Arrugas y trama que se ven con la luz; el cuero y el metal, con su brillo
-		vec3 q = tela * 38.0;
-		vec3 arruga = vec3(sin(q.y * 1.7 + sin(q.x * 1.3) * 2.0), sin(q.x * 1.9 + q.z), sin(q.z * 1.6 + q.y * 0.7));
-		NORMAL = normalize(NORMAL + arruga * 0.13 * es_tela + (vec3(azar3(floor(tela * 420.0)), azar3(floor(tela.yzx * 420.0)), 0.5) - 0.5) * 0.12 * detalle);
-		ROUGHNESS = mix(0.86, 0.22, brillo);
-		METALLIC = smoothstep(0.7, 0.9, brillo) * 0.75;
-		RIM = 0.35 * es_tela;
-		RIM_TINT = 0.6;
-	}
+	//RICO_LUZ
 }"
+
+## La tela, el cuero y el pelo de la estética realista (ver paisaje_rico.gd): arrugas, desgaste, polvo en los pies.
+const RICO_USA := "
+uniform sampler2D lana : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 polvo : source_color = vec3(0.50, 0.41, 0.29);
+varying vec3 nr;
+varying float quien;
+varying float clase;
+varying float arma;
+float az(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(az(i), az(i + vec3(1, 0, 0)), f.x), mix(az(i + vec3(0, 1, 0)), az(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(az(i + vec3(0, 0, 1)), az(i + vec3(1, 0, 1)), f.x), mix(az(i + vec3(0, 1, 1)), az(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+"
+const RICO_PASA := "
+	nr = NR;
+	quien = s;
+	clase = COLOR.a;
+	arma = CUSTOM0.x > 12.5 && CUSTOM0.x < 15.5 && abs(CUSTOM0.x - 14.0) > 0.5 ? 1.0 : 0.0;
+"
+const RICO_LUZ := "
+	{
+		vec3 q = tela + vec3(quien * 7.0, 0.0, quien * 3.0);
+		float mancha = vn(q * 7.0);
+		float chica = vn(q * 31.0);
+		float cerca = 1.0 - clamp(fwidth(tela.y) * 90.0, 0.0, 1.0);
+		float pelaje = step(0.86, clase) * step(clase, 0.95);
+		float alto = 0.0;
+		vec3 c = col.rgb;
+		if (es_tela > 0.5) {
+			// Paño gastado: descolorido donde le da el sol y más oscuro en los pliegues
+			float pliegue = vn(q * vec3(19.0, 10.0, 19.0) + vec3(0.0, chica * 0.8, 0.0));
+			alto = (pliegue * 0.75 + chica * 0.25) * 0.013;
+			c *= 0.66 + 0.40 * mancha + 0.24 * pliegue;
+			float gris = dot(c, vec3(0.3, 0.5, 0.2));
+			c = mix(c, vec3(gris) * vec3(1.12, 1.03, 0.9), 0.10 + 0.22 * mancha * step(0.35, fract(quien * 9.7)));
+			c *= 0.9 + 0.2 * clamp(nr.y + 0.4, 0.0, 1.0);
+			ROUGHNESS = 0.95;
+			SPECULAR = 0.12;
+			RIM = 0.22;
+			RIM_TINT = 0.8;
+		} else if (pelaje > 0.5) {
+			// Pelo corto y lustroso, con las patas y la panza más oscuras
+			float pelo = vn(q * vec3(90.0, 260.0, 45.0));
+			c *= (0.74 + 0.36 * mancha) * (0.86 + 0.22 * pelo * cerca) * (0.72 + 0.34 * smoothstep(-0.7, 0.5, nr.y));
+			alto = vn(q * 13.0) * 0.006;
+			ROUGHNESS = 0.56 + 0.2 * chica;
+			SPECULAR = 0.32;
+		} else {
+			// Cuero, metal y madera: rayas y mugre
+			c *= 0.72 + 0.32 * mancha + 0.18 * chica;
+			ROUGHNESS = mix(0.78, 0.30, brillo) + 0.16 * (chica - 0.4);
+			METALLIC = smoothstep(0.7, 0.9, brillo) * 0.8;
+			SPECULAR = mix(0.25, 0.5, brillo);
+			alto = chica * 0.0012;
+		}
+		// El polvo sube desde los pies
+		float tierra = smoothstep(0.34, 0.0, tela.y + (mancha - 0.5) * 0.25) * 0.34 + 0.07 * mancha + 0.10 * max(nr.y, 0.0);
+		tierra *= 1.0 - 0.85 * arma;
+		c = mix(c, polvo * (0.55 + 0.4 * chica), clamp(tierra, 0.0, 0.7));
+		ALBEDO = c;
+		// Relieve de los pliegues, a partir de su altura
+		vec3 dx = dFdx(VERTEX);
+		vec3 dy = dFdy(VERTEX);
+		vec3 r1 = cross(dy, NORMAL);
+		vec3 r2 = cross(NORMAL, dx);
+		float det = dot(dx, r1);
+		vec3 g = sign(det) * (dFdx(alto) * r1 + dFdy(alto) * r2) * cerca;
+		NORMAL = normalize(abs(det) * NORMAL - g);
+		if (es_tela > 0.5) {
+			vec3 w = pow(abs(nr), vec3(4.0));
+			w /= w.x + w.y + w.z + 0.001;
+			vec2 t = (texture(lana, tela.zy * 9.0).rg * w.x + texture(lana, tela.xz * 9.0).rg * w.y + texture(lana, tela.xy * 9.0).rg * w.z) * 2.0 - 1.0;
+			NORMAL = normalize(NORMAL + vec3(t, 0.0) * 0.45 * cerca);
+		}
+	}
+"
+## Los colores de época, más apagados. DE_PELAJE: el caballo, para darle brillo de pelo.
+const CASACA_RICA := [Color("283c67"), Color("7e2621"), Color("776c57")]
+const VIVO_RICO := {"F0": Color("b8953c"), "I0": Color("8a3026"), "F1": Color("bba975"), "I1": Color("b5ab92"), "F2": Color("70492b"), "I2": Color("5f281d")}
+const DE_PELAJE := .9
 
 static var _mallas := {}
 static var _material: ShaderMaterial
@@ -342,14 +419,19 @@ static func correr(m: MeshInstance3D, d: Vector3, apagado := 0.0) -> void:
 	m.set_instance_shader_parameter("corrido", Vector4(d.x, d.y, d.z, apagado))
 
 
+static func rico() -> bool:
+	return Opciones.rico
+
+
 static func material() -> ShaderMaterial:
 	if not _material:
 		_material = ShaderMaterial.new()
 		_material.shader = Shader.new()
 		_material.shader.code = HUESOS_GPU
 		_material.set_shader_parameter("poses", _textura())
-		if Engine.get_meta("campo_rico", false):
-			_material.set_shader_parameter("relieve", 1.0)
+		if rico():
+			_material.shader.code = HUESOS_GPU.replace("//RICO_USA", RICO_USA).replace("//RICO_PASA", RICO_PASA).replace("//RICO_LUZ", RICO_LUZ)
+			_material.set_shader_parameter("lana", load("res://imagenes/terreno/lana.webp"))
 	return _material
 
 
@@ -439,8 +521,8 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	var poncho := bando == 2 or (cat == 0 and not jefe)
 	var montado := tipo in ["C", "K"]
 	var elite := cat == 3 and not poncho and not jefe
-	var casaca: Color = CASACA[bando]
-	var vivo: Color = VIVO[("F" if tipo == "F" else "I") + str(bando)]
+	var casaca: Color = (CASACA_RICA if rico() else CASACA)[bando]
+	var vivo: Color = (VIVO_RICO if rico() else VIVO)[("F" if tipo == "F" else "I") + str(bando)]
 	if jefe:
 		casaca = casaca.darkened(.2); vivo = Color("962420")
 	elif tipo == "S":
@@ -448,17 +530,17 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	elif tipo == "T" and not poncho:
 		var x := casaca
 		casaca = vivo; vivo = x  # los tambores llevaban los colores del regimiento al revés
-	var pantalon := Color("6e6250") if poncho else (casaca.darkened(.05) if tipo == "S" else Color("c9bda0"))
+	var pantalon := Color("6e6250") if poncho else (casaca.darkened(.05) if tipo == "S" else Color("998d74" if rico() else "c9bda0"))
 	var persona := PERSONAJES.find(_quien) if jefe and not _quien.is_empty() else -1
 	var pelo: Color = _quien.get("pelo", [PELO_COMUN, Color("4a3220"), Color("1c130d"), Color("2a1c12"), Color("5a3c22")][cara])
 	var manto: Color = _quien.get("poncho", PONCHO.get(("F" if tipo == "F" else "I") + str(bando), vivo))
 	var escarapela := [Color("78b4e0"), Color("e8e4d8")] if bando == 0 else [Color("9a201c"), Color("9a201c")]
 	var paleta := {
 		1: [casaca, DE_TELA], 2: [vivo, DE_TELA], 3: [pantalon, DE_TELA],
-		4: [PIEL, FIJO if jefe else DE_PIEL], 5: [pelo, FIJO if jefe or pelo != PELO_COMUN else DE_PELO_COMUN],
-		6: [manto, DE_TELA], 7: [_quien.get("banda", Color("cdbd96")), DE_TELA],
+		4: [Color("b48462") if rico() else PIEL, FIJO if jefe else DE_PIEL], 5: [pelo, FIJO if jefe or pelo != PELO_COMUN else DE_PELO_COMUN],
+		6: [manto, DE_TELA], 7: [_quien.get("banda", Color("a2977d" if rico() else "cdbd96")), DE_TELA],
 		8: [_quien.get("sombrero", Color("4a3424")), FIJO], 9: [_quien.get("faja", Color("7db4dc") if bando == 0 else Color("a8241f")), DE_TELA],
-		10: [escarapela[0], FIJO], 11: [escarapela[1], FIJO], 14: [Color("6e3426"), DE_TELA],
+		10: [escarapela[0], FIJO], 11: [escarapela[1], FIJO], 14: [Color("4d3122") if rico() else Color("6e3426"), DE_TELA],
 		15: [Color("6a4a30") if poncho else Color("1c1918"), FIJO],
 	}
 	if persona == 2:
@@ -681,7 +763,7 @@ static func _tambor(p: Cuerpo, vivo: Color) -> void:
 static func _caballo(p: Cuerpo, bando: int, c: Color) -> void:
 	var crin := Color("1f1712") if c.get_luminance() < .5 else Color("8f877d")
 	var paleta := {
-		12: [c, FIJO], 13: [crin, FIJO], 16: [[Color("2e4470"), Color("8a2a24"), Color("6e3426")][bando], FIJO],
+		12: [c, DE_PELAJE if rico() else FIJO], 13: [crin, FIJO], 16: [[Color("2e4470"), Color("8a2a24"), Color("6e3426")][bando], FIJO],
 	}
 	for nombre: String in ["caballo", "crines", "recado", "cabezada"]:
 		p.parte(nombre, paleta)

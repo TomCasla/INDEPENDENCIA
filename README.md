@@ -54,6 +54,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/tropa.gd`: la pantalla «Tu tropa». Las estampas de `imagenes/tropa/` se rehacen con `herramientas/sacar_uniformes.gd` si cambian los uniformes.
 - `scripts/cierre.gd`: el final de la batalla (cámara, general, cartel de victoria o derrota). Sus toques de clarín se rehacen con `herramientas/armar_toques.py`.
 - `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
+- `scripts/paisaje_rico.gd`: la estética realista de la calidad Alta: cerros, pasto, luz y cielo por terreno y hora. Lo de la tropa está en `cuerpos.gd` (`RICO_*`), lo de los árboles en `naturaleza.gd` y las casas en `figuras.gd` (`CURTIDO`). Con `Opciones.rico = false` se ve como en Baja. Cerros, cielos y ramas se rehacen con `herramientas/armar_realista.py`.
 - `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`).
 - `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
 - `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.

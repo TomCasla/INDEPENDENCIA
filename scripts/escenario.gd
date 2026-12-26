@@ -5,6 +5,7 @@ const Reglas := preload("res://scripts/reglas.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
 const Clima := preload("res://scripts/clima.gd")
+const Rico := preload("res://scripts/paisaje_rico.gd")
 const TEX := "res://imagenes/terreno/"
 const ALTURA_LOMA := 0.36  # un soldado mide 0.6: la loma se nota, pero no tapa a la tropa
 const PASO := 0.2  # distancia entre puntos del suelo cerca del tablero
@@ -57,6 +58,7 @@ uniform float seco;
 uniform float cuadricula = 1.0;
 uniform float meandro = 0.0;
 uniform float sombra_nubes = 0.0;
+//RICO_USA
 varying vec3 p;
 varying vec3 n;
 void vertex() { p = VERTEX; n = NORMAL; }
@@ -101,6 +103,7 @@ void fragment() {
 		hay *= smoothstep(0.55, 0.85, n.y + (c - 0.5) * 0.2);
 		col = mix(col * 0.85, vec3(0.47, 0.51, 0.575) * (0.88 + 0.24 * c), nieve * smoothstep(0.25, 0.75, hay));
 	}
+	//RICO_COLOR
 	// La cuadrícula: apenas una huella, y un poco más marcada en el borde del campo
 	vec2 g = p.xz + medio;
 	vec2 dentro = step(vec2(-0.03), g) * step(g, medio * 2.0 + 0.03);
@@ -118,6 +121,7 @@ void fragment() {
 	rel = mix(rel, texture(roca_n, p.xz * 0.25).rgb, r) * 2.0 - 1.0;
 	// La luz del suelo, más pareja que la forma: si no, el lado de la sombra queda negro
 	vec3 nn = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.72 + 0.28 * lejos) + vec3(rel.x, 0.0, -rel.y) * mix(0.75, 0.25, lejos));
+	//RICO_LUZ
 	if (mojado > 0.0) {
 		float rasante = pow(1.0 - clamp(normalize(CAMERA_POSITION_WORLD - p).y, 0.0, 1.0), 2.0);
 		float cae = d < 24.0 ? gotas(p.xz * 2.2) * (1.0 - smoothstep(12.0, 24.0, d)) : 0.0;
@@ -176,6 +180,7 @@ uniform vec3 gris : source_color;
 uniform float nubes = 0.0;
 uniform float cumulos = 0.0;
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
+//RICO_CIELO
 void sky() {
 	float y = EYEDIR.y;
 	vec3 c = mix(horizonte, arriba, pow(clamp(y * 1.9, 0.0, 1.0), 0.6));
@@ -194,6 +199,7 @@ void sky() {
 		vec3 blanco = mix(vec3(0.55, 0.62, 0.74), vec3(1.12, 1.07, 0.98), clamp(0.55 + (n - arriba_n) * 9.0 - (n - 0.64) * 1.6, 0.0, 1.0));
 		c = mix(c, blanco, nube);
 	}
+	//RICO_FOTO
 	if (LIGHT0_ENABLED) c += LIGHT0_COLOR * pow(max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0), 350.0) * 0.8;
 	if (nubes > 0.0) {
 		vec2 v = EYEDIR.xz / (max(y, 0.0) + 0.25) * 0.05;
@@ -232,7 +238,8 @@ const HORAS := {
 }
 
 static var hora := "valle"
-static var rico := false  # la muestra del campo nuevo (terreno, luz, texturas); ver herramientas/muestra
+static var rico: bool:  # la estética realista; ver opciones.gd
+	get: return Opciones.rico
 static var clima := "sol"  # uno de Clima.CLIMAS
 static var _de: Array = []  # de qué tablero son las alturas
 static var _cauces: Array[Vector2] = []  # por dónde sale el río del tablero: el lado (-1 o 1) y la z
@@ -438,15 +445,13 @@ static func _relieve(x: float, z: float) -> float:
 		var al_rio := smoothstep(1.2, 9.0, _al_rio(x, z)) if _cauces else 1.0
 		# Cerca, ondulado y bajo; lejos, los cerros
 		h += smoothstep(1, 14, fuera) * (.5 + 1.1 * cerros) * maxf(0, .35 + _ondas.get_noise_2d(x * .4 + 90, z * .4)) * al_rio
+		if rico:
+			# Los cerros de verdad (ver paisaje_rico.gd)
+			return h + Rico.cerro(x, z) * smoothstep(16, 80, fuera) * al_rio - smoothstep(.28, .8, agua) * (.24 - .13 * minf(1, vado * 1.3))
 		var lejos := smoothstep(24, 120, fuera)
 		if lejos > 0:
 			var cumbre := .5 + .5 * _cumbres.get_noise_2d(x, z)
 			h += lejos * cerros * (3 + 30 * cumbre * cumbre) * lerpf(al_rio, 1, smoothstep(90, 170, fuera))
-			if rico:
-				# Filos y quebradas en las laderas
-				var filo := 1.0 - absf(_cumbres.get_noise_2d(x * 4.3 + 40, z * 4.3))
-				var chico := 1.0 - absf(_cumbres.get_noise_2d(x * 11.0, z * 11.0 + 70))
-				h += lejos * cerros * cumbre * (filo * filo * 6.5 + chico * chico * 2.2 - 4.5) * al_rio
 	return h - smoothstep(.28, .8, agua) * (.24 - .13 * minf(1, vado * 1.3))
 
 
@@ -477,11 +482,13 @@ func _ready() -> void:
 	if Reglas.MAPA.any(func(f: String): return "W" in f):
 		_agua()
 	_casillas()
-	if rico:
-		add_child(preload("res://scripts/paisaje_rico.gd").new(self))
 	_claros = Image.create(Reglas.ANCHO, Reglas.ALTO, false, Image.FORMAT_RF)
 	_claros_tex = ImageTexture.create_from_image(_claros)
 	Naturaleza.ralear(_claros_tex, Vector2(Reglas.ANCHO, Reglas.ALTO))
+	if rico:
+		var x := Rico.new(self)
+		add_child(x)
+		x.aplastar(_claros_tex)
 	if Reglas.DEFIENDE >= 0:
 		_ciudad()
 	else:
@@ -517,8 +524,7 @@ func _luz() -> void:
 		s.directional_shadow_blend_splits = true
 	add_child(s)
 	var cielo := ShaderMaterial.new()
-	cielo.shader = Shader.new()
-	cielo.shader.code = CIELO
+	cielo.shader = Rico.shader(CIELO)
 	cielo.set_shader_parameter("arriba", u.cielo)
 	cielo.set_shader_parameter("horizonte", u.horizonte)
 	cielo.set_shader_parameter("suelo", (u.bruma as Color).darkened(.15))
@@ -588,8 +594,8 @@ static func _lineas(media: float) -> PackedFloat32Array:
 	var lejos := PackedFloat32Array()
 	var x := media + MARGEN
 	var paso := PASO
-	while x < LEJOS:
-		paso = minf(paso * 1.13, 6.0)
+	while x < (Rico.LEJOS if rico else LEJOS):
+		paso = minf(paso * (1.07 if rico else 1.13), 3.2 if rico else 6.0)
 		x += paso
 		lejos.append(x)
 	var r := PackedFloat32Array()
@@ -650,14 +656,14 @@ func _suelo() -> void:
 			img.set_pixel(x, y, Color(1.0 if l == "B" else 0.0,
 				1.0 if dentro and Reglas.en_ciudad(c) else (.55 if l in ["H", "P"] else (.3 if l == "R" else 0.0)),
 				1.0 if l in ["W", "V", "U"] else 0.0, 1.0 if l == "L" else 0.0))
-	var paisaje: Dictionary = PAISAJES[Reglas.TERRENO]
+	var paisaje: Dictionary = Rico.paisaje() if rico else PAISAJES[Reglas.TERRENO]
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = SUELO.replace("#GOTAS", GOTAS)
+	var codigo := SUELO.replace("#GOTAS", GOTAS)
+	m.shader = Rico.shader(Rico.suelo(codigo) if rico else codigo)
 	if rico:
-		m.set_shader_parameter("sombra_nubes", .42)
+		Rico.preparar(m, clima)
 	var gris: Color = Clima.CLIMAS[clima].get("gris", Color.BLACK).srgb_to_linear()
-	m.set_shader_parameter("reflejo", Vector3(gris.r, gris.g, gris.b))
+	m.set_shader_parameter("reflejo", Vector3(gris.r, gris.g, gris.b) * (.42 if rico else 1.0))
 	m.set_shader_parameter("ruido", _ruido)
 	m.set_shader_parameter("zonas", ImageTexture.create_from_image(img))
 	m.set_shader_parameter("lados", Vector2(lados))
@@ -703,7 +709,7 @@ func _estorbo(x: float, z: float, radio: float) -> void:
 
 func _vegetacion() -> void:
 	var r := RandomNumberGenerator.new()
-	var paisaje: Dictionary = PAISAJES[Reglas.TERRENO]
+	var paisaje: Dictionary = Rico.paisaje() if rico else PAISAJES[Reglas.TERRENO]
 	r.seed = 1816 if Reglas.TERRENO == "valle" else hash(Reglas.MAPA)
 	_estorbos.clear()
 	# De 0 a 2 son árboles, 3 los de lejos, de 4 a 6 cardones y 7 yuyos
@@ -760,7 +766,7 @@ func _vegetacion() -> void:
 			continue
 		if n % int(paisaje.rocas) == 0:
 			rocas[r.randi() % 3].append(en.call(x, z, Vector3.ONE * r.randf_range(.4, 1.3) * (1 + lejos * .02), .08))
-		elif altura(x, z) < 11:
+		elif altura(x, z) < (4.0 if rico else 11.0):
 			var k: int = especie.call(false)
 			plantar.call(3 if k < 4 and lejos > 26 else k, x, z, r.randf_range(1.0, 1.75) * (1 + lejos * .008))
 	# Un rancho al costado, en los terrenos donde vive gente
@@ -780,6 +786,9 @@ func _vegetacion() -> void:
 					if plantas[k][i].origin.distance_to(casa.position) < 2.2:
 						plantas[k].remove_at(i)
 						tonos[k].remove_at(i)
+	if rico:
+		_plantar_todo(plantas, tonos, rocas, paisaje, r)
+		return  # el pasto lo pone paisaje_rico.gd
 	# Yuyos y pasto
 	var ralo: float = paisaje.get("pasto", 1.0)
 	for i in int(110 * ralo):
@@ -800,6 +809,12 @@ func _vegetacion() -> void:
 		matas.append(en.call(x, z, Vector3(e, e * r.randf_range(.7, 1.1), e), .005))
 		var col := c1.lerp(c2, r.randf()) * r.randf_range(1.7, 2.7)
 		verdes.append(col if r.randf() < .8 else col.lerp(Color(.62, .5, .24), .6))
+	_plantar_todo(plantas, tonos, rocas, paisaje, r)
+	if matas:
+		_poner(Naturaleza.pasto(), matas, verdes).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _plantar_todo(plantas: Array, tonos: Array, rocas: Array, paisaje: Dictionary, r: RandomNumberGenerator) -> void:
 	for k in 8:
 		if plantas[k]:
 			var malla: Mesh = Naturaleza.arbol(k) if k < 4 else (Naturaleza.cardon(k - 4) if k < 7 else Naturaleza.mata())
@@ -813,8 +828,6 @@ func _vegetacion() -> void:
 			for i in rocas[k].size():
 				c.append(piedra * r.randf_range(.85, 1.1))
 			_poner(Naturaleza.roca(k), rocas[k], c)
-	if matas:
-		_poner(Naturaleza.pasto(), matas, verdes).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Si ahí puede haber pasto: ni agua, ni calles, ni casas, ni piedra.
@@ -825,8 +838,9 @@ static func _crece(x: float, z: float) -> bool:
 	return not _mojado(x, z)
 
 
-## Le pone nieve arriba a una casa, un puente o una pirca, si está nevando.
+## Le pone nieve arriba a una casa, un puente o una pirca, si está nevando, y el desgaste de la estética realista.
 func _nevar(n: GeometryInstance3D) -> void:
+	Figuras.curtir(n)
 	if clima == "nieve":
 		n.material_overlay = Clima.capa()
 
@@ -853,8 +867,10 @@ func _agua() -> void:
 			for k in [a, a + 1, a + xs.size(), a + 1, a + xs.size() + 1, a + xs.size()]:
 				st.add_index(k)
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = AGUA.replace("#GOTAS", GOTAS)
+	var codigo := AGUA.replace("#GOTAS", GOTAS)
+	if rico:  # agua más oscura y verdosa
+		codigo = codigo.replace("vec3(0.12, 0.15, 0.10), vec3(0.025, 0.10, 0.125)", "vec3(0.115, 0.115, 0.075), vec3(0.030, 0.078, 0.085)")
+	m.shader = Rico.shader(codigo)
 	m.set_shader_parameter("ruido", _ruido)
 	var n := MeshInstance3D.new()
 	n.mesh = st.commit()
@@ -970,8 +986,7 @@ func edificar(c: Vector2i) -> void:
 
 
 func _casillas() -> void:
-	var sh := Shader.new()
-	sh.code = MARCA
+	var sh := Rico.shader(MARCA)
 	for k: String in COLORES:
 		var m := ShaderMaterial.new()
 		m.shader = sh
@@ -1009,7 +1024,7 @@ func ralear(tropas: Array, hacia_camara: Vector2i, delta: float) -> void:
 			quiere[c] = 1.0
 	var cambio := false
 	for c: Vector2i in _marcas:
-		if Reglas.MAPA[c.y][c.x] != "B": continue
+		if Reglas.MAPA[c.y][c.x] != "B" and not rico: continue  # en la realista también se aplasta el pasto
 		var hay := _claros.get_pixelv(c).r
 		var va := move_toward(hay, quiere.get(c, 0.0), delta * 4)
 		if va != hay:
