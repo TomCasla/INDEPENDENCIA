@@ -73,6 +73,22 @@ static func material() -> StandardMaterial3D:
 		_material = StandardMaterial3D.new()
 		_material.vertex_color_use_as_albedo = true
 		_material.roughness = 0.85
+		# Un grano sobre todo lo quieto (adobe, paja, madera, piedra), para que no parezca plástico
+		var ruido := FastNoiseLite.new()
+		ruido.frequency = .06
+		ruido.fractal_octaves = 4
+		var tinte := Gradient.new()
+		tinte.set_color(0, Color(.66, .66, .66))
+		tinte.set_color(1, Color.WHITE)
+		var grano := NoiseTexture2D.new()
+		grano.seamless = true
+		grano.generate_mipmaps = true
+		grano.noise = ruido
+		grano.color_ramp = tinte
+		_material.albedo_texture = grano
+		_material.albedo_color = Color(1.18, 1.18, 1.18)
+		_material.uv1_triplanar = true
+		_material.uv1_scale = Vector3.ONE * 2.2
 	return _material
 
 
@@ -140,6 +156,16 @@ static func rancho() -> ArrayMesh:
 		p.caja(.26, .24, .04, Color("3c2818"), Vector3(.5, .5, .6))
 		for s: float in [-1.0, 1.0]:
 			p.caja(2.4, .09, .95, Color("a88d4e"), Vector3(0, 1.05, s * .37), Vector3(s * .55, 0, 0))
+			# La paja en manojos, con las puntas desparejas sobre el alero
+			var r := RandomNumberGenerator.new()
+			r.seed = 41 + int(s)
+			var baja := Vector3(0, -sin(.55), cos(.55) * s)
+			var fuera := Vector3(0, cos(.55), sin(.55) * s)
+			for i in 40:
+				var x := -1.17 + i * .06
+				var de := Vector3(x, 1.05, s * .37) - baja * .44 + fuera * .055
+				p.palo(de, de + baja * r.randf_range(.86, 1.0) + Vector3(r.randf_range(-.015, .015), 0, 0), .019, .023, Color("b89c58").lerp(Color("8d733c"), r.randf()), 4)
+		p.palo(Vector3(-1.22, 1.35, 0), Vector3(1.22, 1.35, 0), .06, .06, Color("8d733c"), 6)
 		p.caja(1.96, .4, .5, Color("b08a5e"), Vector3(0, .9, 0))
 		for x: float in [-1.05, 1.05]:
 			p.palo(Vector3(x, 0, 1.0), Vector3(x, .78, 1.0), .035, .03, MADERA, 5)
