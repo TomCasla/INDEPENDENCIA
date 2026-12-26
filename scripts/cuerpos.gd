@@ -4,7 +4,7 @@ extends RefCounted
 
 const Poses := preload("res://scripts/poses.gd")
 
-const PIEL := Color("d2a98f")
+const PIEL := Color("c99b7e")
 const BLANCO := Color("e6decb")
 const NEGRO := Color("242023")
 const CUERO := Color("4a2f1d")
@@ -91,6 +91,7 @@ class Cuerpo:
 	var idx := PackedInt32Array()
 	var filo := 0.0  # brillo de lo que se está agregando
 	var fino := true  # el de lejos lleva menos lados y se saltea lo chico
+	var primer_plano := false  # los generales: cara y manos con todo el detalle, que se los ve de cerca
 
 	## Tubo de secciones: cada anillo es [centro, radio en x, radio en z, color, hueso, otro hueso, cuánto del otro, qué es].
 	## Con eje, los anillos se inclinan para seguir la línea de los centros. forma: 2 es una elipse, más es más cuadrado.
@@ -188,7 +189,9 @@ class Cuerpo:
 	## Una pieza modelada (ver herramientas/armar_modelos.py). Cada vértice dice qué es: lo que no tiene número
 	## trae su color; el resto toma el de la paleta (número -> [color, qué es]), sombreado por su desgaste.
 	func parte(nombre: String, paleta: Dictionary) -> void:
-		var x: Array = _parte(nombre, not fino)
+		var x: Array = _parte(nombre + "_fino", false) if primer_plano and fino else []
+		if x.is_empty():
+			x = _parte(nombre, not fino)
 		if x.is_empty():
 			return
 		var primero := v.size()
@@ -365,6 +368,7 @@ static func _textura() -> ImageTexture:
 static func _armar(tipo: String, bando: int, pelaje: int, cat: int, fino: bool, cara := 0) -> ArrayMesh:
 	var p := Cuerpo.new()
 	p.fino = fino
+	p.primer_plano = tipo in ["J", "K"]
 	if tipo in ["C", "K"]:
 		_caballo(p, bando, PELAJES[pelaje % 10 % PELAJES.size()])
 	_quien = PERSONAJES[pelaje / 10] if tipo in ["J", "K"] else {}

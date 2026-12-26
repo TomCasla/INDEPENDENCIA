@@ -491,10 +491,9 @@ func _luz() -> void:
 	s.shadow_blur = 1.2
 	s.shadow_opacity = cl.get("sombra", 1.0)
 	if Opciones.alta():
-		# Sombras más nítidas cerca y blandas a medida que se alejan de quien las hace
+		# Sombras más nítidas, repartidas en cuatro tramos
 		s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		s.directional_shadow_blend_splits = true
-		s.light_angular_distance = .6
 	add_child(s)
 	var cielo := ShaderMaterial.new()
 	cielo.shader = Shader.new()

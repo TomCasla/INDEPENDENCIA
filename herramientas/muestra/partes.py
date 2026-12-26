@@ -28,13 +28,20 @@ def cascara(nombre, quiero, grosor):
 def es_pelo(co):
     patilla = abs(co.x) > .058 and boca.z - .005 < co.z < ojo_l.z + .02 and co.y > ojo_l.y + .045
     oreja = abs(co.x) > .064 and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
-    return (co.z > ojo_l.z + .052 or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla) and not oreja and co.z > cuello_z
+    return (co.z > ojo_l.z + .052 or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla or (abs(co.x) > .052 and co.z > ojo_l.z + .012 and co.y > ojo_l.y + .03)) and not oreja and co.z > cuello_z
 
 
-largo_pelo = {"belgrano": .011, "guemes": .019}.get(V["peinado"], .006)
+largo_pelo = {"belgrano": .013, "guemes": .019}.get(V["peinado"], .008)
 cascara("casco_pelo", es_pelo, largo_pelo)
 if V["barba"] >= 1:
-    cascara("casco_barba", lambda c: c.z < boca.z - .006 and c.z > boca.z - .07 and c.y < boca.y + .065 and abs(c.x) < .07 and c.z > cuello_z + .01, .012 if V["peinado"] else .007)
+    cascara("casco_barba", lambda c: c.z < boca.z - .006 + max(0, abs(c.x) - .026) * (1.6 if V.get("pelo_barba") else .8) and c.z > boca.z - .075 and c.y < boca.y + .1 and abs(c.x) < .085 and c.z > J["neck"].z - .01, .013 if V["peinado"] else .007)
+# cejas y bigote: cintas gruesas apoyadas en la cara (los pelos sueltos de la muestra no llegan al juego)
+for s_, ojo_ in ((1, ojo_l), (-1, ojo_r)):
+    pts = [en_cara(ojo_.x + s_ * dx, ojo_.z + dz, .002) for dx, dz in ((-.019, .021), (-.006, .0255), (.009, .025), (.022, .019))]
+    cano("casco_ceja", pts, [.0022, .0030, .0026, .0012], PELO, "head", 4)
+if V["bigote"] > .3:
+    pts = [en_cara(dx, boca.z + dz, .0025) for dx, dz in ((-.028, .001), (-.013, .011), (0, .0125), (.013, .011), (.028, .001))]
+    cano("casco_bigote", pts, [.0012, .004, .0036, .004, .0012], PELO, "head", 5)
 
 for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
     if o.modifiers:
@@ -79,7 +86,9 @@ for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
         z = sum((v.co.z for v in o.data.vertices), 0.0) / max(1, len(o.data.vertices))
         x = abs(sum((v.co.x for v in o.data.vertices), 0.0) / max(1, len(o.data.vertices)))
         p = "charreteras" if x > .12 and z > J["l-shoulder"].z - .05 else "torso"
-    if p in PEDIDAS:
+    if p == CABEZA_N and o.name.startswith("casco_"):
+        p = CABEZA_N + "+pelo"   # se le sacan triángulos aparte: junto con la piel se la tragaba
+    if p and p.split("+")[0] in PEDIDAS:
         desgaste(o) if o.name.split(".")[0] not in ("manos", "cuerpo") else pintar(o, tinte_piel)
         grupos.setdefault(p, []).append(o)
 
@@ -179,7 +188,12 @@ for nombre, obs in grupos.items():
         bpy.ops.object.join()
     junto = bpy.context.object
     meta = CUAL.get(nombre, 1500 if nombre.startswith("cabeza") else 200)
-    for lejos, k in ((False, 1.0), (True, .26)):
+    niveles = [(nombre, False, 1.0), (nombre, True, .26)]
+    if nombre.endswith("+pelo"):
+        meta = 700
+    if nombre.startswith("cabeza") or nombre in ("manos", "bicornio", "sombrero_alzado"):
+        niveles.append((nombre + "_fino", False, 5.0))  # la de los primeros planos: generales y diálogos
+    for como, lejos, k in niveles:
         o = junto.copy(); o.data = junto.data.copy(); esc.collection.objects.link(o)
         if nombre == "manos":
             cerrar_mano(o)
@@ -241,8 +255,17 @@ for nombre, obs in grupos.items():
                     datos.append((H[orden[0][0]], H[b[0]], (orden[1][1] / total) if len(orden) > 1 else 0.0, BRILLO.get(mn, 0.0)))
                 tri.append(hechos[clave])
             indices += [tri[0], tri[2], tri[1]]
-        SALIDA_PARTES[(nombre, lejos)] = (verts, normales, colores, datos, indices)
+        SALIDA_PARTES[(como, lejos)] = (verts, normales, colores, datos, indices)
         bpy.data.objects.remove(o)
+# el pelo vuelve a su cabeza
+for clave in [k for k in SALIDA_PARTES if "+pelo" in k[0]]:
+    pelo = SALIDA_PARTES.pop(clave)
+    casa = SALIDA_PARTES[(clave[0].replace("+pelo", ""), clave[1])]
+    n0 = len(casa[0])
+    for i in range(4):
+        casa[i].extend(pelo[i])
+    casa[4].extend(n0 + j for j in pelo[4])
+grupos = {k: v for k, v in grupos.items() if "+pelo" not in k}
 with open(SALIDA, "wb") as f:
     pickle.dump(SALIDA_PARTES, f)
 print("partes:", " ".join("%s=%d/%d" % (n, len(SALIDA_PARTES[(n, False)][4]) // 3, len(SALIDA_PARTES[(n, True)][4]) // 3) for n in grupos))
