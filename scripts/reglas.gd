@@ -146,7 +146,7 @@ const ESCENARIOS := {
 		nota = "El agua no se cruza, pero no tapa los disparos. En los vados se frena y se defiende peor.",
 		filas = ["..........", "..........", "..B....L..", "WVVW...B..", "...WWWW..."]},
 	"posta": {nombre = "La posta", medida = "mediano", terrenos = ["lomas", "monte", "llano"],
-		nota = "A las azoteas suben la infantería y los fusileros. Las pircas del corral frenan y cubren de los disparos.",
+		nota = "A las azoteas suben la infantería, los fusileros y el general a pie. Las pircas del corral frenan y cubren de los disparos.",
 		filas = ["..........", "..........", "L.B....PP.", "........P.", "...H..H..."]},
 	"salina": {nombre = "La salina", medida = "mediano", terrenos = ["quebrada", "llano"], paisaje = "salina",
 		nota = "Todo a la vista y casi sin reparo: campo para caballería y cañones.",
@@ -164,7 +164,7 @@ const ESCENARIOS := {
 		nota = "Cada lado tiene su altura, y la del medio es de quien llegue primero.",
 		filas = ["..............", "..............", "..LLL.........", ".LLLL.....B...", "..LL.....BB...", "R.......L.....", "R....LLLL....R"]},
 	"hacienda": {nombre = "La hacienda", medida = "enorme", terrenos = ["lomas", "monte", "llano"],
-		nota = "A las azoteas suben la infantería y los fusileros. Las pircas frenan y cubren de los disparos.",
+		nota = "A las azoteas suben la infantería, los fusileros y el general a pie. Las pircas frenan y cubren de los disparos.",
 		filas = ["..............", "..............", ".BB......PPP..", ".B.......P.P..", "....PP...P....", "..........B...", "....H.HH.H...."]},
 	"monte": {nombre = "El monte cerrado", medida = "enorme", terrenos = ["monte"],
 		nota = "Entre los árboles se frena y casi no se ve al enemigo. Los claros son los caminos.",
@@ -413,7 +413,7 @@ class Ficha:
 	var recibidos := 0  # ataques que le hicieron en el turno que corre, de cualquier bando
 	var forma := ""  # la formación, o "" si es la normal
 	var huye := HUYE  # con qué parte de sus hombres huye
-	var cat := Categorias.ENLISTADOS  # ver categorias.gd; en el general no cuenta
+	var cat := Categorias.ENLISTADOS  # ver categorias.gd
 	var montado := false  # el general con su séquito a caballo
 	var partes := {}  # si se le unieron otras: id -> hombres de cada una
 
@@ -503,10 +503,8 @@ func agregar(tipo: String, bando: int, pos: Vector2i, hombres := 0, cat := Categ
 	return f
 
 
-## Los puntos que da la categoría. En los cañones solo cambia la puntería, y el general no tiene.
+## Los puntos que da la categoría. En los cañones solo cambia la puntería.
 static func _calificar(f: Ficha, cat: int) -> void:
-	if f.tipo == "G":
-		return
 	var t: Dictionary = TIPOS[f.tipo]
 	var p: int = Categorias.TODAS[cat].puntos
 	f.cat = cat
@@ -520,7 +518,7 @@ static func _calificar(f: Ficha, cat: int) -> void:
 ## El general sube a caballo con su escolta.
 static func montar(f: Ficha) -> void:
 	f.montado = true
-	f.choque = Habilidades.MONTADO.choque
+	f.choque = Habilidades.MONTADO.choque + Categorias.TODAS[f.cat].puntos
 	f.pasos = Habilidades.MONTADO.pasos
 
 
@@ -612,7 +610,7 @@ static func _en_la_ciudad(tipos: Array) -> Array[Vector2i]:
 				if t == "F":
 					v -= 20 if MAPA[y][x] == "T" else (10 if es_casa(c) else 0)
 				elif es_casa(c):
-					v += 20
+					v += 1000 if t == "G" else 20  # el general espera abajo: puede estar a caballo
 				if v < mejor_v:
 					mejor_v = v
 					mejor = c
@@ -620,10 +618,10 @@ static func _en_la_ciudad(tipos: Array) -> Array[Vector2i]:
 	return r
 
 
-## A las azoteas solo suben la infantería y los fusileros. Nadie se para sobre una barricada.
-static func puede_pisar(tipo: String, c: Vector2i) -> bool:
+## A las azoteas suben la infantería, los fusileros y el general si va a pie. Nadie se para sobre una barricada.
+static func puede_pisar(tipo: String, c: Vector2i, montado := false) -> bool:
 	var t: String = MAPA[c.y][c.x]
-	return not t in ["R", "X", "W"] and (tipo in ["I", "F"] or not t in ["H", "T"])
+	return not t in ["R", "X", "W"] and (tipo in ["I", "F"] or (tipo == "G" and not montado) or not t in ["H", "T"])
 
 
 ## Se terminaron las rondas y el jugador no pudo entrar.
@@ -792,7 +790,7 @@ func alcanzables(f: Ficha) -> Dictionary:
 			if not adentro(q) or r.has(q) or ocupadas.has(q):
 				continue
 			var t: String = MAPA[q.y][q.x]
-			if not puede_pisar(f.tipo, q):
+			if not puede_pisar(f.tipo, q, f.montado):
 				continue
 			# En diagonal no se pasa si las dos casillas de los costados están tapadas
 			if d.x != 0 and d.y != 0 and _tapada(Vector2i(q.x, c.y), ocupadas) and _tapada(Vector2i(c.x, q.y), ocupadas):
@@ -1261,7 +1259,7 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 		b.moral = maxi(0, b.moral - 1)
 	if a.tipo == "A" and es_casa(donde) and not imaginada:
 		r.rompio = _romper(donde)
-	if choque and r.huye and not r.atacante_huye and puede_pisar(a.tipo, donde):
+	if choque and r.huye and not r.atacante_huye and puede_pisar(a.tipo, donde, a.montado):
 		a.pos = donde
 		a.movidos = a.pasos
 		_desarmar(a)

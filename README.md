@@ -10,7 +10,7 @@ En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado
 
 La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general explica su oferta, que se puede aceptar o pensar: Güemes da 450 pesos y 20 jinetes, y Belgrano, 600 pesos y 30 infantes, con el grado de capitán: hasta 170 hombres en 8 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí, y los pueblos chicos del camino. Cada tanto Güemes o Belgrano atacan un pueblo del rey, y se puede ir con ellos.
 
-Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. Se empieza con milicia. Las batallas les dan experiencia, y con la experiencia y plata se las asciende en «Tu tropa»; también se recluta gente ya formada, mucho más cara. Los que caen se llevan su experiencia y los novatos bajan el promedio de la unidad. Los rivales también tienen categorías: los ejércitos son mezclados y solo los de los jefes principales del rey traen algo de élite. En la batalla, dos unidades iguales que estén pegadas se pueden unir hasta sumar 50 hombres.
+Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. Se empieza con milicia. Las batallas les dan experiencia, y con la experiencia y plata se las asciende en «Tu tropa»; también se recluta gente ya formada, mucho más cara. Los que caen se llevan su experiencia y los novatos bajan el promedio de la unidad. Los rivales también tienen categorías: los ejércitos son mezclados y solo los de los jefes principales del rey traen algo de élite. La unidad del general también asciende, desde enlistados, y si va a pie sube a las azoteas. Con 80 hombres en pie o más (`RESPETO`), los bandidos no piden peaje: se los caza o se los deja ir. En la batalla, dos unidades iguales que estén pegadas se pueden unir hasta sumar 50 hombres.
 
 El general del jugador aprende cinco habilidades con la experiencia de sus combates. Dos valen siempre (el séquito a caballo y la voz de mando) y tres son órdenes que se dan en la batalla. Con cada ascenso, los realistas mandan un 10 % más de gente en su territorio.
 
@@ -29,7 +29,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/reglas.gd`, `FORMAS` y los `B_` que siguen: las formaciones (línea, columna y cuadro). `formas` dice cuáles tiene cada bando en una pelea. Cuándo las usa el rival está en `scripts/rival.gd` (`CAMBIAR`, `PREPARAR`, `FRENA`), y cómo se acomodan los hombres, en `_lugares` de `scripts/regimiento.gd`.
 - `scripts/campania.gd`: lugares, caminos, días, plata, grados, contratos, expediciones, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
 - `scripts/campania.gd`, `LUGARES` y `CAMINOS`: los pueblos chicos llevan `aldea` y `sigue` (de qué lugar dependen en una partida de antes de que existieran). Los caminos nuevos van siempre al final, porque las partidas guardadas usan su número; `parte` reparte la chance de que pase algo en un camino cortado por un pueblo.
-- `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
+- `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes. `POR_CAMINO` y `DE_RONDA` dicen a qué paso marcha la tropa.
 - `scripts/maqueta.gd`: el mapa en 3D: relieve, ríos, caminos, pueblos, banderas, la tropa, árboles y animales. Cada zona tiene sus casas en `ESTILOS`. Con la opción de detalle apagada no hay sombras, animales ni carretas, y queda un tercio de los árboles.
 - `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos de la campaña (8 x 7, cuatro por terreno) y los grandes (12 x 11, dos por terreno).
 - `scripts/reglas.gd`, `ESCENARIOS`: los diez escenarios con nombre, medianos (10 x 9) y enormes (14 x 13), con ríos, vados, puente, pircas y casas. `DESDE_UNIDADES` y `DESDE_HOMBRES` dicen qué medida toca según la tropa. `Reglas.campos(terreno, medida)` da la lista para elegir.
@@ -44,6 +44,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/personalizada.gd`: batalla personalizada: topes, regimientos de cada bando y pantalla. Al cambiar un campo o cómo se ve, rehacer las fotos de `imagenes/campos/` con `herramientas/sacar_campos.gd`.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal. La bandera va dibujada sobre el asta del fondo: si se rehace `imagenes/menu.jpg` con otra cámara, hay que acomodarla en `_armar_fondo`.
+- `scripts/carga.gd`: el cartel de carga entre escenas: lee la escena en segundo plano y se va cuando la nueva ya se dibujó. Para cambiar de escena: `Carga.ir(get_tree(), escena)`.
 - `scripts/partidas.gd`: la pantalla para cargar, guardar y eliminar partidas.
 - `scripts/guia.gd`: la batalla guiada: las tropas, los pasos y sus textos.
 - `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
@@ -78,6 +79,7 @@ godot --path . --script res://pruebas/prueba_unir.gd -- carpeta
 godot --path . --script res://pruebas/prueba_general.gd -- carpeta
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
 godot --path . --script res://pruebas/prueba_paneles.gd
+godot --fixed-fps 60 --path . --script res://pruebas/prueba_marcha.gd -- carpeta
 godot --path . --script res://pruebas/prueba_historia.gd -- carpeta
 godot --headless --path . --script res://pruebas/prueba_capitulos.gd
 godot --path . --script res://pruebas/prueba_capitulos.gd -- carpeta

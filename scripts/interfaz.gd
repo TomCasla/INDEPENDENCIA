@@ -746,8 +746,8 @@ func armar_tarjetas(l: Array) -> void:
 		t.name = "T%d" % f.id
 		t.tipo = f.tipo
 		t.inicial = f.inicial
-		t.cat = 0 if f.tipo == "G" else f.cat
-		t.tooltip_text = (f.nombre if f.nombre else Reglas.TIPOS[f.tipo].nombre) + ("" if f.tipo == "G" else ": " + Reglas.Categorias.TODAS[f.cat].nombre.to_lower())
+		t.cat = f.cat
+		t.tooltip_text = (f.nombre if f.nombre else Reglas.TIPOS[f.tipo].nombre) + ": " + Reglas.Categorias.TODAS[f.cat].nombre.to_lower()
 		t.mouse_entered.connect(func(): t.encima = true; t.queue_redraw())
 		t.mouse_exited.connect(func(): t.encima = false; t.queue_redraw())
 		t.gui_input.connect(func(ev: InputEvent):
@@ -827,7 +827,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	var color: Color = [Color("4d8fe0"), Color("d8483c")][f.bando]
 	_f.marco.add_theme_stylebox_override("panel", _caja(Color("120d0a"), 3, 3, color))
 	_f.retrato.mostrar(f.tipo, f.bando, f.cat, f.montado)
-	_f.galones.cat = 0 if f.tipo == "G" else f.cat
+	_f.galones.cat = f.cat
 	_f.galones.visible = _f.galones.cat > 0
 	_f.galones.queue_redraw()
 	_f.titulo.text = Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista"))
@@ -847,7 +847,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 		datos = [["tiro", f.tiro], ["alcance", f.alcance]] + datos
 	for x: Array in datos:
 		_f.datos.add_child(_casillero(x[0], x[1], AYUDA_DATOS[x[0]]))
-	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + ("" if f.tipo == "G" else _pintar(Reglas.Categorias.TODAS[f.cat].nombre, DORADO) + "  ·  ") + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
+	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + _pintar(Reglas.Categorias.TODAS[f.cat].nombre, DORADO) + "  ·  " + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
 	# Abajo va una sola cosa, la que más importa ahora: el peligro, qué ya no puede hacer, los puntos o qué puede hacer
 	var puntos := ", ".join(bonos.map(func(x: Array): return _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)))
 	var q := f.pasos - f.movidos

@@ -24,6 +24,7 @@ func _init() -> void:
 		return
 	Campania.ARCHIVO = "user://prueba-cat-%d.sav" % OS.get_process_id()
 	tropa()
+	del_general()
 	experiencia()
 	rivales()
 	unir()
@@ -73,11 +74,34 @@ func tropa() -> void:
 		for c in 3:
 			ok(Categorias.ascenso(t, c) < Categorias.PRECIO[t][c + 1], "ascender sale menos que reclutar")
 	# Los voluntarios van con los menos fogueados
-	e.ejercito = [{tipo = "G", hombres = 10}, {tipo = "I", hombres = 6, cat = 3, exp = 16.0}, {tipo = "I", hombres = 20, cat = 0, exp = 1.0}]
+	e.ejercito = [{tipo = "G", hombres = 10, cat = 1, exp = 3.0}, {tipo = "I", hombres = 6, cat = 3, exp = 16.0}, {tipo = "I", hombres = 20, cat = 0, exp = 1.0}]
 	Campania.sumar_gente(5)
 	ok(e.ejercito[1].hombres == 6 and e.ejercito[2].hombres == 25, "no aguan a los veteranos")
 	Campania.dividir(2)
 	ok(e.ejercito[2].cat == 0 and e.ejercito[2].exp == e.ejercito[3].exp, "dividir conserva la experiencia")
+
+
+## La unidad del general asciende como las demás, y una partida de antes la recibe de enlistados.
+func del_general() -> void:
+	Campania.nueva("normal")
+	var e := Campania.e
+	ok(Campania.traba_ascender(0) != "", "al empezar no asciende")
+	e.ejercito[0].exp = 8.0
+	e.plata = 1000
+	ok(Campania.traba_ascender(0) == "" and Campania.costo_ascender(0) == 50, "asciende por 5 pesos el hombre")
+	Campania.ascender(0)
+	var r := Reglas.new()
+	var f = r.agregar("G", 0, Vector2i(4, 5), 20, e.ejercito[0].cat)
+	ok(e.ejercito[0].cat == 2 and f.choque == 7 and f.defensa == 7 and f.huye == .2, "profesionales: %d y %d" % [f.choque, f.defensa])
+	Reglas.montar(f)
+	ok(f.choque == 9 and f.defensa == 7 and f.pasos == 3, "a caballo: %d" % f.choque)
+	e.ejercito[0].erase("cat"); e.ejercito[0].erase("exp")
+	Campania.guardar()
+	ok(Campania.cargar() and Campania.e.ejercito[0].cat == 1 and Campania.e.ejercito[0].exp == 3.0 and Campania.e.habilidades == [], "partida de la 0.9.4")
+	Campania.e.ejercito[1].hombres = 59
+	ok(Campania.en_pie() == 79 and Campania.piden_peaje(), "con 79 piden peaje")
+	Campania.e.ejercito[1].hombres = 60
+	ok(not Campania.piden_peaje(), "con 80 no se animan")
 
 
 func experiencia() -> void:
@@ -88,7 +112,7 @@ func experiencia() -> void:
 		Campania.preparar_pelea()
 		Campania.cerrar_pelea(como, Campania.pelea.propias.map(func(f): return {pie = f.hombres - caidos, huidos = 0, caidos = caidos}), false, quedan)
 	pelear.call("gana", 30, 0, 0)
-	ok(e.ejercito[1].exp == 1.0 and not e.ejercito[0].has("exp"), "ganar da un punto")
+	ok(e.ejercito[1].exp == 1.0 and e.ejercito[0].exp == 4.0, "ganar da un punto")
 	pelear.call("retirada", 30, 30, 0)
 	ok(e.ejercito[1].exp == 1.0, "retirarse sin pelear no da nada")
 	pelear.call("retirada", 30, 20, 0)

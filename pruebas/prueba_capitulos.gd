@@ -13,7 +13,7 @@ func partida(jefe: String) -> Dictionary:
 	var e := Campania.e
 	e.jefe = jefe; e.grado = 3; e.lugar = "tupiza"; e.ataque = 99999; e.dia = 200; e.victorias = 14; e.derrotas = 2
 	e.contrato = {jefe = jefe, victorias = 0, vence = 9999}
-	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 60}, {tipo = "F", hombres = 40}, {tipo = "C", hombres = 25}]
+	e.ejercito = [{tipo = "G", hombres = 20, cat = 1, exp = 3.0}, {tipo = "I", hombres = 60}, {tipo = "F", hombres = 40}, {tipo = "C", hombres = 25}]
 	return e
 
 

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Las categorías de las unidades: cuánto valen, cuánta experiencia piden y cuánto cuestan.
 ## En la campaña cada unidad lleva cat (el lugar en TODAS) y exp (la experiencia promedio de sus hombres).
-## El general no tiene categoría: mejora con sus habilidades.
+## La unidad del general también tiene la suya, además de las habilidades de él.
 
 const MILICIA := 0
 const ENLISTADOS := 1  # lo que vale una unidad si nadie dice otra cosa: los valores de Reglas.TIPOS
@@ -23,7 +23,7 @@ const FACIL := .5  # el rival era menos de un tercio
 ## Una unidad sostiene su categoría mientras el promedio no baje de esta parte de lo que pide.
 const SOSTIENE := .75
 ## Pesos por hombre reclutado en cada categoría.
-const PRECIO := {"I": [3, 5, 15, 30], "F": [5, 8, 24, 48], "C": [8, 12, 36, 72], "A": [4, 5, 20, 40]}
+const PRECIO := {"I": [3, 5, 15, 30], "F": [5, 8, 24, 48], "C": [8, 12, 36, 72], "A": [4, 5, 20, 40], "G": [3, 5, 15, 30]}
 
 
 ## Pesos por hombre para subir a la siguiente: la mitad de la diferencia de precio.

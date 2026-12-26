@@ -1,5 +1,5 @@
 extends Control
-## Menú principal: los dos ejércitos formados antes de la batalla y, abajo, la franja de botones.
+## Menú principal: los dos ejércitos formados antes de la batalla y, a la izquierda, el título y los botones.
 ## El fondo es una escena del juego (herramientas/sacar_menu.gd) y la bandera flamea encima, sobre el asta.
 
 const Interfaz := preload("res://scripts/interfaz.gd")
@@ -12,8 +12,10 @@ const Guia := preload("res://scripts/guia.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Adornos := preload("res://scripts/adornos.gd")
 const LIENZO := Vector2(1600, 900)
+const IZQUIERDA := 90  # dónde empieza la columna
 const BATALLA := "res://escenas/batalla.tscn"
 const Partidas := preload("res://scripts/partidas.gd")
+const Carga := preload("res://scripts/carga.gd")
 const Capitulos := preload("res://scripts/capitulos.gd")
 const MAPA := "res://escenas/campania.tscn"
 const PERSONALIZADA := "res://escenas/personalizada.tscn"
@@ -21,8 +23,7 @@ const PERSONALIZADA := "res://escenas/personalizada.tscn"
 var ui: Interfaz
 var son: Sonidos
 var _escena: Control
-var _franja: Control
-var _nombre: Control
+var _menu: Control
 var _t := 0.0
 
 
@@ -68,13 +69,13 @@ func _armar_fondo() -> void:
 	p.material = m
 	_escena.add_child(p)
 
-	# Oscurece arriba, para el título
+	# Oscurece a la izquierda, para que se lean el título y los botones
 	var g := Gradient.new()
-	g.offsets = [0.0, .3, .62]
-	g.colors = [Color(.05, .035, .025, .86), Color(.05, .035, .025, .5), Color(.05, .035, .025, 0)]
+	g.offsets = [0.0, .22, .58]
+	g.colors = [Color(.05, .035, .025, .95), Color(.05, .035, .025, .8), Color(.05, .035, .025, 0)]
 	var t := GradientTexture2D.new()
 	t.gradient = g
-	t.fill_to = Vector2(0, 1)
+	t.fill_to = Vector2(1, 0)
 	var sombra := TextureRect.new()
 	sombra.texture = t
 	sombra.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -86,8 +87,7 @@ func _armar_fondo() -> void:
 ## El fondo respira despacio y se corre apenas con el mouse.
 func _process(delta: float) -> void:
 	_t += delta
-	_nombre.visible = not ui.hay_pantalla()
-	_franja.visible = _nombre.visible
+	_menu.visible = not ui.hay_pantalla()
 	var m := (get_local_mouse_position() / size - Vector2(.5, .5)).clampf(-.5, .5)
 	var k := maxf(size.x / LIENZO.x, size.y / LIENZO.y) * (1.035 - .015 * cos(_t * .11))
 	_escena.scale = Vector2.ONE * k
@@ -96,111 +96,107 @@ func _process(delta: float) -> void:
 
 # --- Menú ---
 
+## La columna de la izquierda. Se rehace si cambian las partidas guardadas.
 func _armar_menu() -> void:
-	var v := VBoxContainer.new()
-	v.theme = ui.tema
-	v.mouse_filter = MOUSE_FILTER_IGNORE
-	v.add_theme_constant_override("separation", 2)
-	add_child(v)
-	v.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
-	v.offset_top = 30
-	_nombre = v
-	var t := ui._titulo("Independencia", 128)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _menu:
+		remove_child(_menu)
+		_menu.queue_free()
+	_menu = Control.new()
+	_menu.theme = ui.tema
+	_menu.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_menu)
+	_menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var v := ui._columna(6)
+	_menu.add_child(v)
+	v.position = Vector2(IZQUIERDA, 52)
+	var t := ui._titulo("Independencia", 104)
 	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, .7))
 	t.add_theme_constant_override("shadow_offset_y", 4)
 	v.add_child(t)
-	var h := HBoxContainer.new()
-	h.mouse_filter = MOUSE_FILTER_IGNORE
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 22)
-	v.add_child(h)
-	for i in 3:
-		if i == 1:
-			var s := ui._titulo("Provincias Unidas, 1816", 30)
-			s.add_theme_color_override("font_color", Color("f4f1e6"))
-			h.add_child(s)
-			continue
-		var c := Adornos.Cinta.new(6)
-		c.llena = true
-		c.custom_minimum_size.x = 190
-		c.size_flags_horizontal = 0
-		c.size_flags_vertical = SIZE_SHRINK_CENTER
-		h.add_child(c)
-	_armar_franja()
-
-
-## Los botones de abajo. Se rehace si cambian las partidas guardadas.
-func _armar_franja() -> void:
-	if _franja:
-		remove_child(_franja)
-		_franja.queue_free()
-	_franja = VBoxContainer.new()
-	_franja.theme = ui.tema
-	_franja.add_theme_constant_override("separation", 0)
-	add_child(_franja)
-	_franja.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	_franja.grow_vertical = GROW_DIRECTION_BEGIN
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 0)
-	_franja.add_child(h)
+	var s := ui._titulo("Provincias Unidas, 1816", 30)
+	s.add_theme_color_override("font_color", Color("f4f1e6"))
+	v.add_child(s)
+	v.add_child(_aire(26))
 	var d := Campania.datos(0)
-	var l := []
 	if d:
-		l.append(["Continuar", "%s, %s\n%d hombres" % [Campania.LUGARES[d.lugar].nombre, d.fecha, d.hombres], _continuar])
-	l.append_array([
-		["Nueva campaña", "Tres capítulos,\ndel norte al Perú", _nueva],
-		["Cargar partida", "Tus partidas\nguardadas", _cargar if Campania.hay_para_cargar() else Callable()],
-		["Batalla personalizada", "Armá los dos ejércitos\ny elegí el campo", _ir_a.bind(PERSONALIZADA)],
-		["Cómo jugar", "Una batalla guiada\nde pocos turnos", _como_jugar],
-	])
-	for i in l.size():
-		var b := Button.new()
-		b.text = l[i][0]
-		b.custom_minimum_size.y = 132
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 31)
-		var azul: bool = i == 0
-		for e: Array in [["normal", "1f4e96" if azul else "16100c"], ["hover", "3268b0" if azul else "4a3222"], ["pressed", "1b3d6d" if azul else "3a281c"], ["disabled", "16100c"]]:
-			var s := ui._caja(Color(e[1], 1.0 if azul else .92), 8, 10)
-			s.border_width_bottom = 0
-			s.border_width_right = 0
-			s.border_width_left = 1 if i else 0
-			b.add_theme_stylebox_override(e[0], s)
-		var pie := ui._subtitulo(b, l[i][1], 19, 2)
-		pie.offset_top -= 8
-		pie.offset_bottom -= 8
-		pie.add_theme_color_override("font_color", Color.WHITE if azul else Interfaz.CLARO)
-		if azul:
-			b.add_theme_color_override("font_color", Color.WHITE)
-		b.disabled = not l[i][2].is_valid()
+		v.add_child(_destacado("Continuar", "%s, %s\n%s · %d hombres" % [Campania.LUGARES[d.lugar].nombre, d.fecha, d.grado, d.hombres], Adornos.foto_de_lugar(d.lugar, Campania.LUGARES[d.lugar]), _continuar))
+	else:
+		v.add_child(_destacado("Nueva campaña", "Tres capítulos,\ndel norte al Perú", Adornos.foto("ejercito"), _nueva))
+	v.add_child(_aire(18))
+	var l := [["Cargar partida", _cargar if Campania.hay_para_cargar() else Callable()], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar", _como_jugar]]
+	if d:
+		l.push_front(["Nueva campaña", _nueva])
+	for x: Array in l:
+		var b := _renglon(x[0], 38, x[1])
+		b.disabled = not x[1].is_valid()
 		if b.disabled:
-			pie.text = "Todavía no hay\nninguna"
-			pie.add_theme_color_override("font_color", Color("8a7a60"))
-		else:
-			b.pressed.connect(l[i][2])
-		ui._animar(b)
-		h.add_child(b)
-	var p := PanelContainer.new()
-	var e := StyleBoxFlat.new()
-	e.bg_color = Color("0a0705", .96)
-	p.add_theme_stylebox_override("panel", e)
-	p.custom_minimum_size.y = 56
-	_franja.add_child(p)
+			b.tooltip_text = "Todavía no hay ninguna partida guardada"
+			b.add_theme_color_override("font_disabled_color", Color("8a7a60"))
+		v.add_child(b)
 	var abajo := HBoxContainer.new()
-	abajo.alignment = BoxContainer.ALIGNMENT_CENTER
-	abajo.add_theme_constant_override("separation", 24)
-	p.add_child(abajo)
+	abajo.add_theme_constant_override("separation", 34)
+	_menu.add_child(abajo)
+	abajo.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT)
+	abajo.grow_vertical = GROW_DIRECTION_BEGIN
+	abajo.position.x = IZQUIERDA
+	abajo.offset_bottom = -52
 	for x: Array in [["Opciones", _ver_opciones], ["Créditos", _ver_creditos], ["Salir", get_tree().quit]]:
-		var b := Button.new()
-		b.text = x[0]
-		ui._llano(b, 21, 16)
+		var b := _renglon(x[0], 23, x[1])
 		b.add_theme_font_override("font", Interfaz.TEXTO)
 		b.add_theme_color_override("font_color", Interfaz.CLARO)
-		b.size_flags_vertical = SIZE_SHRINK_CENTER
-		b.pressed.connect(x[1])
-		ui._animar(b)
 		abajo.add_child(b)
+
+
+func _aire(alto: int) -> Control:
+	var c := Control.new()
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.custom_minimum_size.y = alto
+	return c
+
+
+## Un botón de solo texto, en línea con el título.
+func _renglon(texto: String, tam: int, accion: Callable) -> Button:
+	var b := Button.new()
+	b.text = texto
+	ui._llano(b, tam)
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	if accion.is_valid():
+		b.pressed.connect(accion)
+	ui._animar(b)
+	return b
+
+
+## El botón principal: una foto a la izquierda y, sobre azul, qué hace y un detalle.
+func _destacado(texto: String, detalle: String, foto: Texture2D, accion: Callable) -> Button:
+	var b := Button.new()
+	b.text = texto
+	b.custom_minimum_size = Vector2(500, 142)
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_contents = true
+	b.add_theme_font_size_override("font_size", 38)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	for e: Array in [["normal", "1f4e96"], ["hover", "3268b0"], ["pressed", "1b3d6d"]]:
+		var s := ui._caja(Color(e[1]), 200, 12, Interfaz.DORADO)
+		s.content_margin_right = 20
+		b.add_theme_stylebox_override(e[0], s)
+	var pie := ui._subtitulo(b, detalle, 20, 2)
+	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	pie.offset_left = 200
+	pie.offset_top -= 10
+	pie.offset_bottom -= 10
+	pie.add_theme_color_override("font_color", Color("e9eefa"))
+	var f := TextureRect.new()
+	f.texture = foto
+	f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	f.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	f.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_child(f)
+	f.position = Vector2(1, 1)
+	f.size = Vector2(178, 140)
+	b.pressed.connect(accion)
+	ui._animar(b)
+	return b
 
 
 func _continuar() -> void:
@@ -209,7 +205,7 @@ func _continuar() -> void:
 
 
 func _cargar() -> void:
-	Partidas.cargar(ui, _ir_a.bind(MAPA), func(): pass, false, _armar_franja)
+	Partidas.cargar(ui, _ir_a.bind(MAPA), func(): pass, false, _armar_menu)
 
 
 func _nueva() -> void:
@@ -239,10 +235,7 @@ func _guiada() -> void:
 
 
 func _ir_a(escena: String) -> void:
-	ui.cartel("Cargando…", "", [])
-	await get_tree().process_frame
-	await get_tree().process_frame
-	get_tree().change_scene_to_file(escena)
+	Carga.ir(get_tree(), escena, "ejercito" if escena == BATALLA else "viaje")
 
 
 func _ver_opciones() -> void:

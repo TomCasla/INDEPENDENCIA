@@ -94,7 +94,7 @@ func campania() -> void:
 		f.erase("cat"); f.erase("exp")
 	e.habilidades = ["arenga", "voz", "carga"]
 	Campania.guardar()
-	ok(Campania.cargar() and Campania.e.habilidades == [] and Campania.e.experiencia == 670 and Campania.e.ejercito[1].cat == 1 and Campania.e.ejercito[1].exp == 3.0 and not Campania.e.ejercito[0].has("cat"), "partida del árbol de diez")
+	ok(Campania.cargar() and Campania.e.habilidades == [] and Campania.e.experiencia == 670 and Campania.e.ejercito[1].cat == 1 and Campania.e.ejercito[1].exp == 3.0 and Campania.e.ejercito[0].cat == 1, "partida del árbol de diez")
 	Campania.e = igual
 	e = igual
 	# Una partida de antes de las habilidades

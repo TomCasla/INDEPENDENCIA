@@ -8,6 +8,7 @@ const Opciones := preload("res://scripts/opciones.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Campania := preload("res://scripts/campania.gd")
 const Categorias := preload("res://scripts/categorias.gd")
+const Carga := preload("res://scripts/carga.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
 const FOTOS := "res://imagenes/campos/%s.webp"  # las saca herramientas/sacar_campos.gd
@@ -377,8 +378,7 @@ func _unidad(bando: int, u: Dictionary) -> Control:
 			o.set_item_disabled(k, o.get_item_text(k) != u.nombre and _usado(ejercito, o.get_item_text(k))))
 	o.item_selected.connect(func(k: int): u.nombre = o.get_item_text(k))
 	h.add_child(o)
-	if u.tipo != "G":
-		h.add_child(_categoria(u))
+	h.add_child(_categoria(u))
 	var s := HSlider.new()
 	s.focus_mode = FOCUS_NONE
 	s.custom_minimum_size = Vector2(120, 30)
@@ -539,10 +539,7 @@ func _volver() -> void:
 
 
 func _ir_a(escena: String) -> void:
-	ui.cartel("Cargando…", "", [])
-	await get_tree().process_frame
-	await get_tree().process_frame
-	get_tree().change_scene_to_file(escena)
+	Carga.ir(get_tree(), escena)
 
 
 func _unhandled_input(ev: InputEvent) -> void:

@@ -6,6 +6,7 @@ extends Node3D
 const Campania := preload("res://scripts/campania.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
+const Poses := preload("res://scripts/poses.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
 const TEX := "res://imagenes/terreno/"
 
@@ -264,6 +265,11 @@ var _columna: Array[MeshInstance3D] = []
 var _huella: Array[Vector2] = []  # por dónde vino la tropa
 var _tropa: Node3D
 var _corrido := Vector2.ZERO
+var _antes := Vector2.INF  # dónde estaba en el cuadro anterior
+var _va := 0.0  # a qué velocidad anda
+var _gira := 1.0  # cuánto gira cada figura en este cuadro
+var _galopa := false
+var _pasos := {"I": 0.0, "C": 0.0}  # cuántos pasos lleva la infantería y cuántos los caballos
 var _partidas: Node3D
 var _hechas := ""  # las partidas que están armadas
 var _filas := ""
@@ -1244,8 +1250,8 @@ func _formar() -> void:
 
 ## Mueve la tropa. p: el lugar o el punto del camino; lado: hacia qué costado del pueblo se para cuando no anda.
 func mover(p: Vector2, anda: bool, lado: int, r: float, delta: float) -> void:
-	var para := Vector2.ZERO if anda else Vector2(-lado * (r * 1.2 + 4), r * .8)
-	_corrido = _corrido.move_toward(para, delta * 26) if _huella else para
+	var para := Vector2.ZERO if anda else costado(lado, r)
+	_corrido = _corrido.move_toward(para, delta * 14) if _huella else para
 	var q := p + _corrido
 	if _huella.is_empty() or _huella[0].distance_to(q) > 14:
 		# Recién llega: la columna queda formada atrás, del lado de afuera
@@ -1256,8 +1262,48 @@ func mover(p: Vector2, anda: bool, lado: int, r: float, delta: float) -> void:
 		_huella.push_front(q)
 		if _huella.size() > 160:
 			_huella.resize(160)
-	var movio := _huella[0] != q or anda or _corrido != para
-	_acomodar(movio, q)
+	# Las patas y los pies van según lo que camina de verdad, y se quedan quietos cuando frena
+	var va := minf(_antes.distance_to(q) / maxf(delta, .001), 60.0) if _antes != Vector2.INF else 0.0
+	_antes = q
+	_va = lerpf(_va, va, 1 - exp(-delta * 12))
+	_gira = 1 - exp(-delta * 9)
+	if _va > 20:
+		_galopa = true
+	elif _va < 14:
+		_galopa = false
+	for g: String in _pasos:
+		var largo := Poses.avance(g, _pose(g)) * (JINETE if g == "C" else SOLDADO) / E * maxf(1.0, 2.6 / zoom)
+		_pasos[g] += minf(_va / largo, 2.2) * delta
+	_acomodar(_va > 1.2, q)
+
+
+## Dónde espera la tropa cuando está en un lugar: del lado de afuera.
+static func costado(lado: int, r: float) -> Vector2:
+	return Vector2(-lado * (r * 1.2 + 4), r * .8)
+
+
+## La tropa sale desde donde está parada. Devuelve ese punto.
+func arrancar(p: Vector2) -> Vector2:
+	p += _corrido
+	_corrido = Vector2.ZERO
+	return p
+
+
+## La marca pasa de un punto a otro y la tropa va caminando, sin saltar.
+func quedar(antes: Vector2, ahora: Vector2) -> void:
+	_corrido += antes - ahora
+
+
+func _pose(grupo: String) -> String:
+	return "paso" if grupo == "C" and not _galopa else "marcha"
+
+
+func _animar(m: MeshInstance3D, anda: bool, fase: float) -> void:
+	var g: String = m.get_meta("grupo")
+	if anda:
+		Cuerpos.posar(m, _pose(g), _pasos.get(g, _pasos.I) + fase)
+	else:
+		Cuerpos.posar(m, "quieto", _t * .15 + fase)
 
 
 func _acomodar(anda: bool, q := Vector2.INF) -> void:
@@ -1271,7 +1317,7 @@ func _acomodar(anda: bool, q := Vector2.INF) -> void:
 	_poner_figura(_general, q, _atras(1.5, q), JINETE * k)
 	_estandarte.position = _general.position + _general.basis.orthonormalized() * Vector3(-.1, 0, -.3) * k
 	_estandarte.scale = Vector3.ONE * k
-	Cuerpos.posar(_general, "marcha" if anda else "quieto", _t * (1.5 if anda else .15))
+	_animar(_general, anda, 0)
 	for i in _columna.size():
 		var m := _columna[i]
 		m.visible = zoom >= LEJOS
@@ -1283,14 +1329,14 @@ func _acomodar(anda: bool, q := Vector2.INF) -> void:
 		var dir := (a - b).normalized()
 		a += Vector2(-dir.y, dir.x) * (1.2 if i % 2 else -1.2) * k
 		_poner_figura(m, a, a - dir, SOLDADO * k)
-		Cuerpos.posar(m, "marcha" if anda else "quieto", _t * (1.5 if anda else .15) + i * .13)
+		_animar(m, anda, i * .13)
 
 
 func _poner_figura(m: MeshInstance3D, p: Vector2, atras: Vector2, tam: float) -> void:
 	m.position = en(p)
 	var d := p - atras
 	if d.length() > .01:
-		m.basis = Basis(Vector3.UP, lerp_angle(m.rotation.y, atan2(d.x, d.y), .25)).scaled(Vector3.ONE * tam)
+		m.basis = Basis(Vector3.UP, lerp_angle(m.rotation.y, atan2(d.x, d.y), _gira)).scaled(Vector3.ONE * tam)
 
 
 ## El punto que quedó a esa distancia por detrás de la tropa.

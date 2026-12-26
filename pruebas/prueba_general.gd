@@ -83,7 +83,7 @@ func _init() -> void:
 	Campania.nueva("normal")
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 4; e.ataque = 99999; e.plata = 640; e.contrato = {jefe = "Güemes", victorias = 1, vence = 96}
-	e.ejercito = [{tipo = "G", hombres = 40}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}]
+	e.ejercito = [{tipo = "G", hombres = 40, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}]
 	e.lugar = "humahuaca"
 	e.experiencia = 30
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")

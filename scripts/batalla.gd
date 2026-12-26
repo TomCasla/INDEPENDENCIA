@@ -18,6 +18,7 @@ const Habilidades := preload("res://scripts/habilidades.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Historia := preload("res://scripts/historia.gd")
 const Cierre := preload("res://scripts/cierre.gd")
+const Carga := preload("res://scripts/carga.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
@@ -29,7 +30,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Categorías:[/b] los galones dicen qué tan buena es la unidad: ninguno es milicia; uno, enlistados; dos, profesionales; tres, élite. Cada escalón suma un punto y hace que aguante más antes de huir.
 [b]Unir:[/b] dos unidades iguales que estén pegadas se pueden juntar con el botón «Unir», hasta 50 hombres. A las dos se les termina el turno. Después de la batalla, cada una vuelve a ser la de antes con sus bajas.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
-[b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
+[b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería, los fusileros y el general a pie: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
 [b]Tu general:[/b] en la campaña aprende habilidades. Las que son órdenes tienen su botón abajo a la derecha: una sola por turno, y cada una una vez por batalla. Si tu general huye, no puede dar más.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar e inclinar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
@@ -302,9 +303,7 @@ func _a_la_campania(como: String) -> void:
 
 
 func _ir_a(escena: String) -> void:
-	get_tree().paused = false
-	Engine.time_scale = 1.0
-	get_tree().change_scene_to_file.call_deferred(escena)  # recién cuando el botón terminó lo suyo
+	Carga.ir(get_tree(), escena, "viaje")
 
 
 func _inicio() -> void:
@@ -409,7 +408,7 @@ func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
 	var e := Interfaz.Etiqueta.new()
 	e.bando = bando
 	e.inicial = f.inicial
-	e.cat = 0 if f.tipo == "G" else f.cat
+	e.cat = f.cat
 	e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.etiquetas.add_child(e)
 	etqs[f.id] = e
@@ -443,7 +442,7 @@ func _empezar_batalla() -> void:
 
 ## Dónde se puede ubicar la tropa: dos filas, tres si se espera al enemigo en posición, o la ciudad si se la defiende.
 func _se_ubica(c: Vector2i, quien: Reglas.Ficha = null) -> bool:
-	if quien and Reglas.adentro(c) and not Reglas.puede_pisar(quien.tipo, c):
+	if quien and Reglas.adentro(c) and not Reglas.puede_pisar(quien.tipo, c, quien.montado):
 		return false
 	if Reglas.DEFIENDE == 0:
 		return Reglas.adentro(c) and Reglas.en_ciudad(c) and not Reglas.terreno(c) in ["R", "X"]

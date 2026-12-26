@@ -74,7 +74,10 @@ func reglas() -> void:
 	var inf := e.agregar("I", 0, Vector2i(3, 5))
 	var gen := e.agregar("G", 0, Vector2i(11, 5))
 	ok(not e.alcanzables(inf).has(Vector2i(3, 4)), "la barricada no se pisa")
-	ok(not e.alcanzables(gen).has(Vector2i(11, 4)), "el general no sube a la azotea")
+	ok(e.alcanzables(gen).has(Vector2i(11, 4)), "el general a pie sube a la azotea")
+	Reglas.montar(gen)
+	ok(not e.alcanzables(gen).has(Vector2i(11, 4)), "a caballo no sube a la azotea")
+	gen.montado = false
 	inf.pos = Vector2i(1, 4)
 	ok(not e.alcanzables(inf).has(Vector2i(0, 4)) or e.alcanzables(inf)[Vector2i(0, 4)][1], "entrar a una casa frena")
 	inf.pos = Vector2i(3, 5)
