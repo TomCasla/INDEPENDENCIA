@@ -9,6 +9,7 @@ signal _toque(cual: int)
 
 const Reglas := preload("res://scripts/reglas.gd")
 const Figuras := preload("res://scripts/figuras.gd")
+const Pueblo := preload("res://scripts/pueblo.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Utileria := preload("res://scripts/utileria.gd")
 const Escenario := preload("res://scripts/escenario.gd")
@@ -166,6 +167,15 @@ func bicho(cual: String, x: float, z: float, mira := 0.0) -> MeshInstance3D:
 	return m
 
 
+## Una casa de la región, en la medida de la gente: puertas por donde se entra y ladrillos chicos.
+var _frente := 1.0  # cuánto mide de ancho la última que se pidió
+func _casa_de(tablero: String, k: int) -> ArrayMesh:
+	var l: Array = Pueblo.ESTILOS[Pueblo.DE_TABLERO.get(tablero, "cal")].fuera.filter(func(x): return x != "casona")
+	var que: String = l[absi(k) % l.size()]
+	_frente = {"teja": 1.45, "altos": 1.65, "altos_p": 1.6, "adobe": 1.42, "adobe_paja": 1.63, "adobe_patio": 1.75, "palo_paja": 1.63, "palo_chica": 1.23}[que]
+	return Pueblo.malla(que, not Pueblo.Naturaleza.rico())
+
+
 ## La plaza de una ciudad: el cabildo y la iglesia al fondo, casas a los costados y el arco por donde se entra.
 func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> void:
 	lugar(Reglas.PAISAJE_CIUDAD.get(tablero, "lomas"), hora, true, clima)
@@ -173,8 +183,8 @@ func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> voi
 	if grande:
 		cosa(Utileria.cabildo(), -4.0, -9.3)
 	else:
-		cosa(Figuras.casa(1), -2.7, -10.2, 0, Vector3(2.4, 2.4, 2.0))
-		cosa(Figuras.casa(2), -5.2, -10.4, 0, Vector3(2.4, 2.1, 2.0))
+		cosa(_casa_de(tablero, 0), -2.7, -10.2, 0, Vector3.ONE * 1.2)
+		cosa(_casa_de(tablero, 1), -5.2, -10.4, 0, Vector3.ONE * 1.2)
 	cosa(Figuras.campanario(-1), 3.1, -10.4, 0, Vector3.ONE * (3.2 if grande else 2.7))
 	cosa(Utileria.arco(), 0, -9.8)
 	for s: float in [-1.0, 1.0]:
@@ -182,14 +192,14 @@ func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> voi
 			var z := -7.4 + i * 2.15
 			if absf(z + .95) < 1.0 and s < 0:
 				continue  # una calle
-			var y := azar.randf_range(1.95, 2.5)
-			cosa(Figuras.casa(azar.randi() % 4), s * (3.75 + azar.randf_range(-.08, .08)), z, [PI / 2, -PI / 2][int(s > 0)] + (azar.randi() % 2) * PI, Vector3(2.12, y, 2.05), .05)
+			var y := azar.randf_range(1.1, 1.24)
+			cosa(_casa_de(tablero, azar.randi()), s * (3.55 + azar.randf_range(-.06, .06)), z, [PI / 2, -PI / 2][int(s > 0)], Vector3(2.02 / _frente, y, 1.15), .05)
 			if azar.randf() < .7:
-				cosa(Figuras.casa(azar.randi() % 4), s * 6.1, z + 1, 0, Vector3(2.1, azar.randf_range(2, 2.9), 2.1), .05)
+				cosa(_casa_de(tablero, azar.randi()), s * 6.1, z + 1, 0, Vector3.ONE * 1.12 * azar.randf_range(1.0, 1.15), .05)
 		for i in 3:
-			cosa(Figuras.casa(azar.randi() % 4), s * (7 + i * 2.3), -11.5 - azar.randf() * 2, 0, Vector3(2.1, azar.randf_range(1.9, 2.8), 2.1), .05)
+			cosa(_casa_de(tablero, azar.randi()), s * (7 + i * 2.3), -11.5 - azar.randf() * 2, 0, Vector3.ONE * 1.12 * azar.randf_range(1.0, 1.2), .05)
 	for i in 5:
-		cosa(Figuras.casa(azar.randi() % 4), -5.0 + i * 2.5, -14.5, 0, Vector3(2.2, azar.randf_range(1.9, 2.5), 2.1), .05)
+		cosa(_casa_de(tablero, azar.randi()), -5.0 + i * 2.5, -14.5, 0, Vector3.ONE * 1.12 * azar.randf_range(1.0, 1.2), .05)
 	# En la calle del costado, una carreta con su yunta y las mulas de carga
 	cosa(Figuras.carreta(true), -4.75, -1.0, PI / 2, Vector3.ONE * TAM)
 	bicho("mula", -3.2, -1.55, 70)

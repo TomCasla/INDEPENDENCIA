@@ -6,6 +6,7 @@ const Figuras := preload("res://scripts/figuras.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
 const Clima := preload("res://scripts/clima.gd")
 const Rico := preload("res://scripts/paisaje_rico.gd")
+const Pueblo := preload("res://scripts/pueblo.gd")
 const Rural := preload("res://scripts/rural.gd")
 const TEX := "res://imagenes/terreno/"
 const ALTURA_LOMA := 0.47  # un soldado mide 0.5: la loma se nota, pero no tapa a la tropa
@@ -365,7 +366,7 @@ static func piso(x: float, z: float) -> float:
 		"U":
 			return PUENTE_Y
 		"H", "T":
-			return altura(x, z) + Figuras.PISO_CASA
+			return centro(c).y  # la azotea es plana aunque la calle suba
 		"P":
 			return altura(x, z) + _pared(c, x, z)
 	for d: Vector2i in Reglas.DIR:
@@ -567,6 +568,7 @@ static func _relieve(x: float, z: float) -> float:
 					rampa += w  # el terraplén por el que se sube al puente
 	var onda := _ondas.get_noise_2d(x, z)
 	var h := smoothstep(.04, .72, loma) * ALTURA_LOMA * (1 + .16 * _ondas.get_noise_2d(x * 3, z * 3))
+	h += Pueblo.cuesta(z)
 	h += .055 * (onda + .35) * (1 - minf(1, agua * 2)) * (1 - minf(1, firme * 1.6))
 	h += smoothstep(.05, .6, rampa) * (PUENTE_Y - .01)
 	if Reglas.CERROS:
@@ -828,7 +830,7 @@ func _suelo() -> void:
 			var dentro := Reglas.adentro(c)
 			var barro := .5 if Reglas.TERRENO == "bañado" and _cerca_del_agua(c) else 0.0  # alrededor de cada laguna
 			img.set_pixel(x, y, Color(1.0 if l == "B" else 0.0,
-				1.0 if dentro and Reglas.en_ciudad(c) else (.55 if l in ["H", "P"] else (.3 if l == "R" else 0.0)),
+				1.0 if dentro and Reglas.en_ciudad(c) else Pueblo.calle(c.x + .5 - medio().x, c.y + .5 - medio().y) if not dentro and Reglas.DEFIENDE >= 0 else (.55 if l in ["H", "P"] else (.3 if l == "R" else 0.0)),
 				1.0 if l in ["W", "V", "U"] else barro, 1.0 if l == "L" else 0.0))
 	var paisaje: Dictionary = Rico.paisaje() if rico else PAISAJES[Reglas.TERRENO]
 	var m := ShaderMaterial.new()
@@ -1078,7 +1080,7 @@ func _vegetacion() -> void:
 					plantar.call(7, c.x + r.randf_range(-.48, .48), c.z + r.randf_range(-.48, .48), r.randf_range(.6, 1.0))
 			elif Reglas.MAPA[y][x] == "R" and Reglas.CERROS:
 				pass  # la ladera es el suelo mismo
-			elif Reglas.MAPA[y][x] == "R":
+			elif Reglas.MAPA[y][x] == "R" and not Reglas.en_ciudad(Vector2i(x, y)):
 				for p: Array in [[0.0, 0.0, 1.05], [.27, .22, .55], [-.3, .24, .4], [.1, -.33, .34]]:
 					rocas[r.randi() % 3].append(en.call(c.x + p[0], c.z + p[1], Vector3(p[2], p[2] * r.randf_range(.8, 1.1), p[2]), .04))
 					_estorbo(c.x + p[0], c.z + p[1], p[2] * .5)
@@ -1098,7 +1100,7 @@ func _vegetacion() -> void:
 			continue  # ahí taparía la vista
 		if Reglas.PLAZA and lejos < 6:
 			continue
-		if Reglas.DEFIENDE >= 0 and absf(x) < medio().x + 5 and casilla(Vector3(x, 0, z)).y in (range(-5, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO + 1)):
+		if Reglas.DEFIENDE >= 0 and (Pueblo.calle(x, z) > 0 or absf(x) < medio().x + 5 and casilla(Vector3(x, 0, z)).y in (range(-9, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO + 1))):
 			continue  # ahí hay casas
 		if _mojado(x, z) or _en_senda(x, z) or _en_casa(x, z, .3):
 			continue
@@ -1186,7 +1188,7 @@ static func _crece(x: float, z: float) -> bool:
 		return not (Reglas.terreno(c) in ["W", "V", "U", "H", "R", "T", "S", "X", "E"] or Reglas.en_ciudad(c) or _en_senda(x, z))
 	if Reglas.CERROS and pendiente(x, z).y < .86:
 		return false
-	return not (_mojado(x, z) or _en_senda(x, z) or _en_casa(x, z, -.4))
+	return not (_mojado(x, z) or _en_senda(x, z) or _en_casa(x, z, -.4)) and Pueblo.calle(x, z) < .5
 
 
 ## Le pone nieve arriba a una casa, un puente o una pirca, si está nevando, y el desgaste de la estética realista.
@@ -1302,23 +1304,7 @@ func _ciudad() -> void:
 		for x in Reglas.ANCHO:
 			var c := Vector2i(x, y)
 			edificar(c)
-	# El resto del pueblo: detrás cuando la ciudad está al fondo, y a los costados
-	var r := RandomNumberGenerator.new()
-	r.seed = hash(Reglas.MAPA)
-	var filas := range(-4, 5) if Reglas.DEFIENDE == 1 else range(Reglas.ALTO - 5, Reglas.ALTO)
-	for y: int in filas:
-		for x in range(-4, Reglas.ANCHO + 4):
-			if (x >= -1 and x <= Reglas.ANCHO and y >= -1) or r.randf() < .62:
-				continue
-			var p := centro(Vector2i(x, y))
-			if p.y > 1.2:
-				continue
-			var n := MeshInstance3D.new()
-			n.mesh = Figuras.casa(r.randi() % 4)
-			n.position = p + Vector3(0, -.06, 0)
-			n.scale = Vector3(1, r.randf_range(.9, 1.35), 1)
-			_nevar(n)
-			add_child(n)
+	Pueblo.rodear(self)
 
 
 ## Dibuja lo que hay ahora en la casilla: casa, campanario, barricada, entrada o escombros.
@@ -1330,7 +1316,7 @@ func edificar(c: Vector2i) -> void:
 	var malla: ArrayMesh
 	match Reglas.terreno(c):
 		"H": malla = Rural.casco(_casco(c)) if _casco(c) else Figuras.casa(v)
-		"T": malla = Figuras.campanario(-1)
+		"T": malla = Pueblo.torre() if Reglas.DEFIENDE >= 0 and Pueblo.torre() else Figuras.campanario(-1)
 		"X": malla = Figuras.barricada(v)
 		"S": malla = Figuras.escombros(v)
 		"E": malla = Figuras.entrada(Reglas.DEFIENDE)

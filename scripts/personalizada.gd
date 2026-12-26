@@ -167,9 +167,10 @@ static func _hombres(l: Array) -> int:
 static func lugares(a: Dictionary) -> Array:
 	var r := []
 	if a.medida == "ciudad":
-		for l: Dictionary in Campania.LUGARES.values():
+		for k: String in Campania.LUGARES:
+			var l: Dictionary = Campania.LUGARES[k]
 			r.append({nombre = l.nombre, nota = "Entrá por una de las dos entradas o vencelos a todos, en %d rondas." % Reglas.ASALTO if a.ataca else "Aguantá %d rondas sin que pisen una entrada, o vencelos a todos." % Reglas.ASALTO,
-				campo = {ciudad = l.tablero, defiende = 1 if a.ataca else 0, barricadas = a.barricadas, plus = 2 if l.has("capital") else 1}})
+				campo = {ciudad = l.tablero, lugar = k, defiende = 1 if a.ataca else 0, barricadas = a.barricadas, plus = 2 if l.has("capital") else 1}})
 		return r
 	for c: Dictionary in Reglas.campos(a.terreno, a.medida):
 		if c.has("escenario"):
@@ -185,9 +186,13 @@ static func lugares(a: Dictionary) -> Array:
 
 
 ## Qué foto le toca a un campo.
+const CON_FOTO := ["jujuy", "tucuman"]
+
+
 static func clave(c: Dictionary) -> String:
 	if c.has("ciudad"):
-		return "ciudad-%s-%s" % [c.ciudad, "asalto" if c.defiende else "defensa"]
+		# Los lugares grandes tienen su propia foto; los pueblos, la de su región
+		return "ciudad-%s-%s" % [c.lugar if c.get("lugar", "") in CON_FOTO else c.ciudad, "asalto" if c.defiende else "defensa"]
 	if c.has("valle"):
 		return "valle"
 	return ("%s-%s" % [c.escenario, c.terreno] if c.has("escenario") else "%s-%s-%d" % [c.medida, c.terreno, c.cual]).replace("ñ", "n")

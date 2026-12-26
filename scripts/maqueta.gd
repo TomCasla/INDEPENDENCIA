@@ -8,6 +8,7 @@ const Figuras := preload("res://scripts/figuras.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Poses := preload("res://scripts/poses.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
+const Pueblo := preload("res://scripts/pueblo.gd")
 const TEX := "res://imagenes/terreno/"
 
 ## Los mismos números que en dibujar_mapa.py.
@@ -19,10 +20,11 @@ const PASO := 8.0
 const PASO_NORTE := 2.0
 const E := .1  # unidades por píxel
 const V := .00050  # unidades por metro de altura: unas 7 veces lo real, para que se note
+const CORDILLERA := 2600.0  # desde esta altura la sierra se estira, para que la cordillera se imponga
+const ESTIRA := 1.55
 const FOV := 28.0
 const TAM := .78  # tamaño de los pueblos
-const JINETE := .88  # el general, apenas más grande que su tropa
-const SOLDADO := .68
+const JINETE := .88  # el general
 const LEJOS := 1.2  # con menos zoom que esto se ve el mapa entero y los pueblos son puntos
 
 const SUELO := "
@@ -43,6 +45,8 @@ uniform sampler2D pasto : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D tierra : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D roca : source_color, repeat_enable, filter_linear_mipmap;
 uniform float cerca = 1.0;
+uniform float marco = 0.0;
+uniform vec3 fondo = vec3(0.034, 0.026, 0.019);
 varying vec3 p;
 float alto(vec2 w) { return textureLod(alturas, ((w - esquina) / paso + 0.5) / puntos, 0.0).r; }
 void vertex() {
@@ -59,6 +63,16 @@ void fragment() {
 	col = mix(col, d.rgb, d.a);
 	float x = paso * 0.5;
 	vec3 n = normalize(vec3(alto(p.xz - vec2(x, 0.0)) - alto(p.xz + vec2(x, 0.0)), 2.0 * x, alto(p.xz - vec2(0.0, x)) - alto(p.xz + vec2(0.0, x))));
+	// Los verdes, apagados y secos como en las batallas, con manchones de pasto amarillo
+	float seco = texture(ruido, p.xz * 0.045).r * 0.65 + texture(ruido, p.xz * 0.21 + 0.4).r * 0.35;
+	float vivo = smoothstep(-0.005, 0.022, col.g - max(col.r, col.b));
+	float luz = dot(col, vec3(0.3, 0.55, 0.15));
+	col = mix(col, luz * mix(vec3(0.84, 0.90, 0.46), vec3(1.24, 1.03, 0.55), smoothstep(0.34, 0.66, seco)), vivo * 0.85);
+	// La roca de la cordillera: laderas más oscuras, y nieve en lo más alto
+	float sierra = smoothstep(1.0, 1.9, p.y);
+	col *= mix(1.0, mix(0.62, 1.12, smoothstep(0.45, 0.95, n.y)), sierra);
+	float blanca = smoothstep(2.75, 3.25, p.y + (seco - 0.5) * 0.9) * smoothstep(0.42, 0.70, n.y);
+	col = mix(col, vec3(0.62, 0.66, 0.72), blanca * 0.85);
 	// De cerca, el grano del campo de batalla: pasto donde es verde, tierra donde no y roca en las laderas
 	float verde = smoothstep(-0.01, 0.06, col.g - col.r * 0.92);
 	vec3 g = mix(texture(tierra, p.xz * 0.55).rgb, texture(pasto, p.xz * 0.6).rgb, verde);
@@ -70,10 +84,16 @@ void fragment() {
 	// De quién es cada zona, con el frente marcado
 	vec4 b = texture(bandos, u) * step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0);
 	col = mix(col, col * mix(vec3(0.93, 1.0, 1.10), vec3(0.97, 0.82, 0.82), smoothstep(0.35, 0.65, b.r)), b.g * 0.75);
+	// Al ver el mapa entero, lo que no se juega queda de marco
+	col = mix(col, vec3(dot(col, vec3(0.33))) * vec3(0.62, 0.55, 0.45), marco * (1.0 - b.g) * 0.8);
 	float f = abs(b.r - 0.5) / max(fwidth(b.r), 1e-5);
 	float corte = step(0.42, fract((p.x + p.z * 0.6) * 1.6));
 	col = mix(col, vec3(0.42, 0.035, 0.02), smoothstep(2.4, 1.2, f) * corte * smoothstep(0.6, 0.95, b.g) * 0.75);
-	ALBEDO = col * vec3(0.84, 0.85, 0.9);
+	// El borde de la hoja se pierde en el fondo oscuro, sin un corte
+	vec2 q = p.xz / tam_todo;
+	float hoja = smoothstep(0.0, 0.1, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
+	ALBEDO = col * vec3(0.84, 0.85, 0.9) * hoja;
+	EMISSION = fondo * (1.0 - hoja);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }"
@@ -109,22 +129,37 @@ const AGUA := "
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform float ancho = 0.1;
+uniform float largo = 10.0;
+uniform float claro = 0.0;  // sin la luz de la calidad Alta el agua oscura se ve negra
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
+varying float crece;
 void vertex() {
-	vec3 w = VERTEX + NORMAL * UV.x * ancho;
+	// Nace angosto, crece río abajo y no es igual de ancho en todos lados
+	crece = mix(0.45, 1.15, smoothstep(0.0, 0.45, UV.y / largo)) * (0.45 + 1.15 * textureLod(ruido, vec2(0.13, UV.y * 0.09), 0.0).r);
+	vec3 w = VERTEX + NORMAL * UV.x * ancho * 2.3 * crece;
 	vec4 v = MODELVIEW_MATRIX * vec4(w, 1.0);
 	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.3 / max(-v.z, 1.0)), 1.0);
 }
 void fragment() {
-	float x = abs(UV.x) + (texture(ruido, UV * vec2(0.08, 0.22)).r - 0.5) * 0.5;
-	float o = texture(ruido, vec2(UV.x * 0.22, UV.y * 0.32 - TIME * 0.11)).r * 0.6 + texture(ruido, vec2(UV.x * 0.4 + 0.3, UV.y * 0.75 - TIME * 0.2)).r * 0.4;
-	vec3 c = mix(vec3(0.24, 0.38, 0.40), vec3(0.10, 0.29, 0.40), smoothstep(0.7, 0.1, x));
-	c += vec3(0.42, 0.5, 0.5) * smoothstep(0.55, 0.68, o) * 0.55;
-	ALBEDO = c;
-	ALPHA = smoothstep(1.0, 0.8, x) * 0.92;
+	float n1 = texture(ruido, vec2(0.31, UV.y * 0.23)).r - 0.5;
+	float n2 = texture(ruido, UV * vec2(0.16, 0.42)).r - 0.5;
+	float n3 = texture(ruido, UV * vec2(0.5, 1.5) + 0.3).r;
+	// El agua va de una orilla a la otra del cauce, y a veces se abre en dos brazos con un banco en el medio
+	float x = abs(UV.x - n1 * 0.9) + n2 * 0.28;
+	float agua = smoothstep(0.50, 0.40, x);
+	float banco = smoothstep(0.17, 0.08, abs(UV.x - n1 * 0.9 - 0.05) + n2 * 0.35) * smoothstep(0.54, 0.62, texture(ruido, vec2(0.7, UV.y * 0.17)).r);
+	agua *= 1.0 - banco;
+	float o = texture(ruido, vec2(UV.x * 0.3, UV.y * 0.5 - TIME * 0.05)).r * 0.6 + texture(ruido, vec2(UV.x * 0.6 + 0.3, UV.y * 1.3 - TIME * 0.09)).r * 0.4;
+	vec3 playa = mix(vec3(0.30, 0.225, 0.14), vec3(0.17, 0.125, 0.075), n3) * mix(1.0, 0.6, smoothstep(0.62, 0.48, x));
+	vec3 c = mix(vec3(0.125, 0.115, 0.070), vec3(0.040, 0.075, 0.068), smoothstep(0.40, 0.10, x));
+	c += vec3(0.16, 0.17, 0.14) * smoothstep(0.52, 0.72, o) * 0.5;
+	c = mix(c, c * 1.3 + vec3(0.05, 0.13, 0.15), claro);
+	playa = mix(playa, playa * 1.9 + 0.05, claro);
+	ALBEDO = mix(playa, c, agua);
+	ALPHA = smoothstep(1.0, 0.62, abs(UV.x) + (n3 - 0.5) * 0.9 + n2 * 0.5) * mix(0.62, 0.96, agua);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ROUGHNESS = 0.25;
-	SPECULAR = 0.4;
+	ROUGHNESS = mix(1.0, 0.35, agua);
+	SPECULAR = 0.22 * agua;
 }"
 const BANDERA := "
 shader_type spatial;
@@ -166,7 +201,7 @@ uniform float late = 0.0;
 void vertex() {
 	VERTEX *= 1.0 + late * 0.05 * sin(TIME * 3.5);
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.3 / max(-v.z, 1.0)), 1.0);
+	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.03 / max(-v.z, 1.0)), 1.0);
 }
 void fragment() {
 	float r = length(UV - 0.5) * 2.0;
@@ -182,7 +217,7 @@ varying vec2 w;
 void vertex() {
 	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.06 / max(-v.z, 1.0)), 1.0);
+	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.012 / max(-v.z, 1.0)), 1.0);
 }
 void fragment() {
 	float m = texture(ruido, w * 0.35).r;
@@ -209,14 +244,8 @@ void fragment() {
 	ALBEDO = vec3(0.86, 0.84, 0.80);
 	ALPHA = t.a * smoothstep(0.0, 0.12, k) * smoothstep(1.0, 0.45, k) * 0.5;
 }"
-## Los trajes de cada tipo de pueblo: paredes, techos y qué hay alrededor.
-const ESTILOS := {
-	"ciudad": {pared = ["efe5cf", "e8d8b8", "f3ecda"], techo = ["a9502f", "b55d38", "96472b"], piso = "b99f77"},
-	"valle": {pared = ["ece0c6", "dfcca6", "efe5cf"], techo = ["a9502f", "b0603a", "a58a4c"], piso = "b49a6c"},
-	"monte": {pared = ["d9c49c", "c9b084", "e6d8b8"], techo = ["a08a4b", "927b40", "a9502f"], piso = "a08a5c"},
-	"quebrada": {pared = ["bf8f62", "b18055", "cda074"], techo = ["96683f", "8a5f3b", "a3764a"], piso = "c39a6c"},
-	"capital": {pared = ["f0e6d2", "e5d3b3", "dcc4a0"], techo = ["a04a2c", "8e4128", "ad5533"], piso = "b0936e"},
-}
+## El color de la tierra pisada en cada tipo de pueblo. Las casas son las de scripts/pueblo.gd.
+const PISOS := {"ciudad": "a08a68", "valle": "9c8760", "monte": "87754f", "quebrada": "a3815c", "capital": "96795a"}
 
 static var _alto_n := PackedFloat32Array()
 static var _alto_t := PackedFloat32Array()
@@ -244,7 +273,6 @@ var _viajeros := []  # carretas y arrieros: {nodo, ruta, t, va}
 var _condores: Array[Node3D] = []
 var _general: MeshInstance3D
 var _estandarte: Node3D
-var _columna: Array[MeshInstance3D] = []
 var _huella: Array[Vector2] = []  # por dónde vino la tropa
 var _tropa: Node3D
 var _corrido := Vector2.ZERO
@@ -252,10 +280,9 @@ var _antes := Vector2.INF  # dónde estaba en el cuadro anterior
 var _va := 0.0  # a qué velocidad anda
 var _gira := 1.0  # cuánto gira cada figura en este cuadro
 var _galopa := false
-var _pasos := {"I": 0.0, "C": 0.0}  # cuántos pasos lleva la infantería y cuántos los caballos
+var _pasos := 0.0  # cuántos pasos lleva el caballo
 var _partidas: Node3D
 var _hechas := ""  # las partidas que están armadas
-var _filas := ""
 var _tira := 0.0
 var _t := 0.0
 
@@ -312,7 +339,7 @@ func a_mapa(p: Vector2) -> Vector2:
 	var d := cam.project_ray_normal(p)
 	d.y = minf(d.y, -.05)
 	# Baja por el rayo hasta tocar el suelo: así una sierra tapa lo que tiene atrás
-	var t := (3.6 - o.y) / d.y
+	var t := (4.9 - o.y) / d.y
 	var fin := -o.y / d.y
 	var salto := (fin - t) / 40
 	var w := o
@@ -344,6 +371,7 @@ func mirar(centro: Vector2, z: float, donde: Vector2, pantalla: Vector2) -> void
 		m.set_shader_parameter("ancho", fino * float(m.get_meta("ancho")))
 	for m in _suelos:
 		m.set_shader_parameter("cerca", smoothstep(.8, 3.0, z))
+		m.set_shader_parameter("marco", smoothstep(1.7, 1.15, z))
 	_de_cerca.visible = z >= LEJOS
 
 
@@ -403,11 +431,18 @@ static func _descifrar(i: Image, monte: PackedByteArray) -> PackedFloat32Array:
 	var r := PackedFloat32Array()
 	r.resize(b.size() / 3)
 	for k in r.size():
-		r[k] = maxf(0, b[k * 3] * 256 + b[k * 3 + 1] - 1000) * V
+		var m := maxf(0, b[k * 3] * 256 + b[k * 3 + 1] - 1000)
+		r[k] = (m + maxf(0, m - CORDILLERA) * (ESTIRA - 1)) * V
 	if monte.size() == r.size():
 		for k in r.size():
 			monte[k] = b[k * 3 + 2]
 	return r
+
+
+## De la altura en el juego a los metros de verdad.
+static func _metros(h: float) -> float:
+	var m := h / V
+	return m if m <= CORDILLERA else CORDILLERA + (m - CORDILLERA) / ESTIRA
 
 
 static func _a_textura(a: PackedFloat32Array, t: Vector2i) -> ImageTexture:
@@ -440,6 +475,8 @@ func _suelo() -> void:
 		m.subdivide_width = cel.x - 1
 		m.subdivide_depth = cel.y - 1
 		var mat := _mat(SUELO)
+		if not Cuerpos.rico():
+			mat.set_shader_parameter("fondo", Vector3(.10, .092, .083))
 		mat.set_shader_parameter("alturas", x[0])
 		mat.set_shader_parameter("esquina", x[3])
 		mat.set_shader_parameter("puntos", Vector2(x[1]))
@@ -457,7 +494,7 @@ func _suelo() -> void:
 		n.mesh = m
 		n.material_override = mat
 		n.position = Vector3(x[3].x + m.size.x / 2, 0, x[3].y + m.size.y / 2)
-		n.custom_aabb = AABB(Vector3(-m.size.x / 2, -.1, -m.size.y / 2), Vector3(m.size.x, 4, m.size.y))
+		n.custom_aabb = AABB(Vector3(-m.size.x / 2, -.1, -m.size.y / 2), Vector3(m.size.x, 5.2, m.size.y))
 		n.extra_cull_margin = 2
 		add_child(n)
 
@@ -529,7 +566,7 @@ func armar(rutas: Array[PackedVector2Array]) -> void:
 		var c := PackedVector2Array()
 		for g: Array in r.slice(1):
 			c.append(punto(Vector2(g[0], g[1])))
-		cauces.append(_suavizar(c))
+		cauces.append(_serpentear(_suavizar(c), cauces.size()))
 	_preparar(rutas, cauces)
 	_luz()
 	_suelo()
@@ -539,6 +576,11 @@ func armar(rutas: Array[PackedVector2Array]) -> void:
 		m.set_meta("ancho", .75 + .16 * datos[i][0])
 		m.render_priority = -2
 		_rios.append(m)
+		var largo := 0.0
+		for k in cauces[i].size() - 1:
+			largo += cauces[i][k].distance_to(cauces[i][k + 1]) * E
+		m.set_shader_parameter("largo", largo)
+		m.set_shader_parameter("claro", 0.0 if Cuerpos.rico() else 1.0)
 		_cinta(cauces[i], m)
 	for r in rutas:
 		var m := _mat(CINTA)
@@ -558,7 +600,7 @@ func armar(rutas: Array[PackedVector2Array]) -> void:
 	add_child(_tropa)
 	_general = _figura("C", 0, JINETE, 4)
 	_general.reparent(_tropa)
-	_estandarte = _asta(false, 1.55, .5)
+	_estandarte = _asta(false, 1.3, .56)
 	_tropa.add_child(_estandarte)
 	add_child(cam)
 	cam.fov = FOV
@@ -574,6 +616,25 @@ static func _suavizar(c: PackedVector2Array) -> PackedVector2Array:
 		r.append(c[-1])
 		c = r
 	return c
+
+
+## Le da al río las vueltas que el trazo no trae, sin correrlo de su valle.
+static func _serpentear(c: PackedVector2Array, cual: int) -> PackedVector2Array:
+	var n := FastNoiseLite.new()
+	n.seed = 30 + cual
+	n.frequency = .085
+	var r := PackedVector2Array()
+	var largo := 0.0
+	for i in c.size() - 1:
+		var pasos := maxi(1, ceili(c[i].distance_to(c[i + 1]) / 1.5))
+		var d := (c[i + 1] - c[i]).normalized()
+		for k in pasos:
+			var p := c[i].lerp(c[i + 1], float(k) / pasos)
+			var orilla := smoothstep(0, 12, minf(largo, 99))
+			r.append(p + Vector2(-d.y, d.x) * n.get_noise_1d(largo) * 3.4 * orilla)
+			largo += c[i].distance_to(c[i + 1]) / pasos
+	r.append(c[-1])
+	return r
 
 
 func _luz() -> void:
@@ -611,132 +672,103 @@ func detallar(todo: bool) -> void:
 
 # --- Los pueblos ---
 
-static func _color(l: Array, r: RandomNumberGenerator) -> Color:
-	var c := Color(l[r.randi() % l.size()] as String)
-	return c.darkened(r.randf() * .12)
+const CASA := .185  # de la medida de los hombres (modelos/ciudad.bin) a la del mapa
+const PLANTAS := {"teja": .27, "altos": .31, "altos_p": .30, "casona": .45, "adobe": .28, "adobe_paja": .30, "adobe_patio": .35, "palo_paja": .32, "palo_chica": .25}
 
-
-## Casa con techo a dos aguas (o de barro, plano, en la Quebrada). c es el medio de la base; w ancho, l largo, h pared.
-static func _casa(p: Figuras.Pieza, c: Vector3, giro: float, w: float, l: float, h: float, pared: Color, techo: Color, plano: bool) -> void:
-	p.base = Transform3D(Basis(Vector3.UP, giro), c)
-	p.caja(w, h + .1, l, pared, Vector3(0, h / 2 - .05, 0))
-	if plano:
-		p.caja(w * 1.08, .025, l * 1.06, techo, Vector3(0, h + .01, 0), Vector3(.05, 0, 0))
-	else:
-		var m := PrismMesh.new()
-		m.size = Vector3(w * 1.2, h * .55, l * 1.08)
-		p.sumar(m, Transform3D(Basis.IDENTITY, Vector3(0, h * 1.26, 0)), techo)
-	var oscuro := Color("3a2416")
-	for s: float in [-1.0, 1.0]:
-		p.caja(.01, h * .62, .05, oscuro, Vector3(s * w * .5, h * .31, l * .08))
-		p.caja(.01, h * .3, .035, oscuro, Vector3(s * w * .5, h * .55, -l * .25))
-	p.base = Transform3D.IDENTITY
-
-
-## Iglesia mirando a la cámara. torres: una o dos. k: tamaño.
-static func _iglesia(p: Figuras.Pieza, c: Vector3, k: float, torres: int, pared: Color, techo: Color) -> void:
-	p.base = Transform3D(Basis.from_scale(Vector3.ONE * k), c)
-	p.caja(.34, .42, .8, pared, Vector3(0, .16, -.35))
-	var m := PrismMesh.new()
-	m.size = Vector3(.4, .17, .84)
-	p.sumar(m, Transform3D(Basis.IDENTITY, Vector3(0, .455, -.35)), techo)
-	p.caja(.36, .5, .05, pared.lightened(.1), Vector3(0, .24, .06))
-	p.caja(.11, .2, .02, Color("4b2d1a"), Vector3(0, .1, .09))
-	p.palo(Vector3(0, .36, .08), Vector3(0, .36, .1), .04, .04, Color("33241a"), 8)
-	if torres == 2:
-		p.bola(.15, techo, Vector3(0, .5, -.62), Vector3(1, .8, 1), 10)
-	for x: float in ([-.25, .25] if torres == 2 else [-.25]):
-		p.caja(.15, .72, .15, pared.lightened(.06), Vector3(x, .31, 0))
-		p.caja(.18, .025, .18, pared.darkened(.18), Vector3(x, .67, 0))
-		for e: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			p.caja(.035, .14, .035, pared, Vector3(x + e.x * .055, .75, e.y * .055))
-		p.bola(.04, Color("8f6b2c"), Vector3(x, .74, 0), Vector3.ONE, 6)
-		p.caja(.17, .02, .17, pared.darkened(.18), Vector3(x, .83, 0))
-		p.bola(.08, techo, Vector3(x, .84, 0), Vector3(1, 1.25, 1), 9)
-		p.palo(Vector3(x, .92, 0), Vector3(x, 1.08, 0), .01, .01, Color("1d1a1c"), 4)
-		p.caja(.07, .014, .014, Color("1d1a1c"), Vector3(x, 1.03, 0))
-	p.base = Transform3D.IDENTITY
-
-
-## Las casas de un lugar en una sola malla. Devuelve también dónde hay cocinas prendidas.
+## Las casas de un lugar en una sola malla: las mismas de las batallas, las de lejos. Devuelve también dónde hay cocinas prendidas.
 static func _malla(l: String) -> Array:
 	var d: Dictionary = Campania.LUGARES[l]
-	var e: Dictionary = ESTILOS[d.tablero]
+	var e: Dictionary = Pueblo.ESTILOS[Pueblo.DE_TABLERO[d.tablero]]
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(l)
+	var grande: bool = d.ciudad
+	var n := 4 if d.has("capital") else (3 if d.voluntarios >= 100 else (2 if grande else 1))
+	var v := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var col := PackedColorArray()
+	var idx := PackedInt32Array()
+	var teñidas := {}  # modelo y tono -> colores
+	var ocupa: Array[Rect2] = []
+	var poner := func(que: String, c: Vector2, giro: float, k: float, tono := "ffffff", estira := 1.0):
+		var x: Array = Pueblo.crudo(que, true)
+		var clave := que + tono
+		if not teñidas.has(clave):
+			var t := Color(tono).srgb_to_linear()
+			var cs: PackedColorArray = x[2].duplicate()
+			for i in cs.size():
+				cs[i] = Color(cs[i].r * t.r, cs[i].g * t.g, cs[i].b * t.b, cs[i].a)
+			teñidas[clave] = cs
+		var b := Basis(Vector3.UP, giro) * Basis.from_scale(Vector3(k, k * estira, k))
+		var primero := v.size()
+		v.append_array(Transform3D(b, Vector3(c.x, 0, c.y)) * (x[0] as PackedVector3Array))
+		nor.append_array(Transform3D(Basis(Vector3.UP, giro)) * (x[1] as PackedVector3Array))
+		col.append_array(teñidas[clave])
+		var suyos: PackedInt32Array = x[3].duplicate()
+		for i in suyos.size():
+			suyos[i] += primero
+		idx.append_array(suyos)
+	var reservar := func(c: Vector2, t: Vector2): ocupa.append(Rect2(c - t / 2, t))
+	# Los edificios que lo hacen reconocible, más grandes que las casas para que se vean de lejos
+	match str(d.tablero):
+		"capital":
+			poner.call("catedral", Vector2(.34, -.42), 0.0, .235)
+			poner.call("moneda", Vector2(-.66, -.36), 0.0, .20)
+			poner.call("iglesia", Vector2(-1.02, .52), .15, .19, "e8c79c")
+			poner.call("iglesia", Vector2(1.10, .34), -.15, .19, "d9b58c")
+			reservar.call(Vector2(.34, -.42), Vector2(.84, 1.0)); reservar.call(Vector2(-.66, -.36), Vector2(1.14, .70))
+			reservar.call(Vector2(-1.02, .52), Vector2(.46, .62)); reservar.call(Vector2(1.10, .34), Vector2(.46, .62))
+		"quebrada":
+			poner.call("iglesia" if l == "tupiza" else "capilla", Vector2(0, -.16), 0.0, .25 if grande else .22, "e8c39c" if l == "tupiza" else "ffffff")
+			reservar.call(Vector2(0, -.14), Vector2(.62, .74))
+		"monte":
+			poner.call("capilla_palo", Vector2(0, -.16), 0.0, .27 if grande else .23)
+			reservar.call(Vector2(0, -.16), Vector2(.60, .66))
+		_:
+			var alta: bool = grande or d.voluntarios >= 100
+			poner.call("iglesia" if alta else "capilla", Vector2(.16 if alta else 0.0, -.20), 0.0, .27 if alta else .22, "f3c4ac" if l == "salta" else "ffffff")
+			reservar.call(Vector2(.16 if alta else 0.0, -.20), Vector2(.66, .80))
+			if alta:
+				poner.call("casona", Vector2(-.46, -.16), 0.0, .27, "ffffff", 1.25)
+				reservar.call(Vector2(-.46, -.16), Vector2(.66, .46))
+	# La plaza, adelante de la iglesia
+	reservar.call(Vector2(0, .36), Vector2(.52, .30))
+	if grande:
+		poner.call("fuente" if d.tablero in ["ciudad", "capital"] else "aljibe", Vector2(0, .36), 0.0, .17 if d.tablero in ["ciudad", "capital"] else .24)
+		poner.call("puesto", Vector2(.17, .38), .2, .15)
+	# Manzanas en hileras, con calles entre medio
+	var ancho := .34 + n * .40
+	var hondo := .30 + n * .34
+	var z := -hondo
+	while z <= hondo:
+		var x := -ancho + r.randf() * .12
+		while x <= ancho:
+			var que: String = e.fuera[r.randi() % e.fuera.size()]
+			var largo: float = PLANTAS[que]
+			var c := Vector2(x + largo / 2, z + r.randf_range(-.02, .02))
+			var lejos := Vector2(c.x / ancho, c.y / hondo).length()
+			var q := Rect2(c - Vector2(largo - .02, .22) / 2, Vector2(largo - .02, .22))
+			if lejos < 1.12 and r.randf() > smoothstep(.62, 1.1, lejos) * .55 and not ocupa.any(func(o): return o.intersects(q)):
+				ocupa.append(q)
+				poner.call(que, c, r.randf_range(-.06, .06) + (PI / 2 if largo < .3 and r.randf() < .18 else 0.0), CASA * r.randf_range(.94, 1.06), e.tonos[r.randi() % e.tonos.size()], 1.12)
+			x += largo + (.13 if r.randf() < .35 else .015)
+		z += .325
+	# Huertas en los valles y el monte, y corrales
+	var lado := -float(d.lado)
+	if d.tablero in ["monte", "valle"]:
+		for q in 2:
+			poner.call("huerta", Vector2((ancho + .10) * (1 if q else -1), .10 + .34 * q), .08, .20)
+	poner.call("corral", Vector2(lado * (ancho * .86), hondo + .10), .1, .17)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = nor
+	a[Mesh.ARRAY_COLOR] = col
+	a[Mesh.ARRAY_INDEX] = idx
 	var fogones: Array[Vector3] = []
-	var quebrada: bool = d.tablero == "quebrada"
-	var malla := Figuras.pedir("lugar-" + l, func(p: Figuras.Pieza):
-		var grande: bool = d.ciudad
-		var paso := .37 if grande else .34
-		var n := 3 if d.has("capital") or d.voluntarios >= 100 else (2 if grande else 1)
-		var blanco := Color("f4ecd9") if not quebrada or grande else Color("ead9b8")
-		var teja := Color("a9502f") if not quebrada else Color("94603b")
-		_iglesia(p, Vector3(0, 0, -.14 if grande else -.1), .86 if n == 3 else (.74 if grande else (.52 if d.has("aldea") else .6)), 2 if n >= 3 else 1, blanco, teja)
-		# Manzanas alrededor de la plaza, que queda adelante de la iglesia
-		for fila in range(-n, n + 1):
-			for col in range(-n, n + 1):
-				if absi(col) <= (1 if grande else 0) and fila <= 0 and fila >= (-2 if grande else -1) or (col == 0 and fila == 1 and grande):
-					continue
-				var lejos := Vector2(col, fila).length() / n
-				if (lejos > 1.25 and n > 1) or r.randf() < (lejos - .7) * .5 * int(n > 1) or (d.has("aldea") and r.randf() < .15):
-					continue
-				var c := Vector3(col * paso * 1.12 + r.randf_range(-.03, .03), 0, fila * paso + r.randf_range(-.03, .03))
-				var w := r.randf_range(.19, .23)
-				var largo := r.randf_range(.26, .33)
-				var h := r.randf_range(.15, .18) * (1.25 if grande and r.randf() < .3 else 1.0)
-				_casa(p, c, (PI / 2 if r.randf() < .5 else 0.0) + r.randf_range(-.08, .08), w, largo, h, _color(e.pared, r), _color(e.techo, r), quebrada and r.randf() < .75)
-				if r.randf() < .3:
-					# Una pieza más o un patio con tapia
-					p.caja(.12, .06, .1, _color(e.pared, r).darkened(.1), c + Vector3(.14, .02, .1))
-		if grande:
-			# El aljibe de la plaza
-			p.palo(Vector3(0, -.02, .42), Vector3(0, .07, .42), .05, .05, Color("cfc0a0"), 9)
-			for x: float in [-.05, .05]:
-				p.palo(Vector3(x, .05, .42), Vector3(x, .17, .42), .008, .008, Color("4b2d1a"), 4)
-			p.palo(Vector3(-.06, .17, .42), Vector3(.06, .17, .42), .008, .008, Color("4b2d1a"), 4)
-		else:
-			# Corral
-			for i in 14:
-				var a := i * TAU / 14
-				var c := Vector3(.52 * -float(d.lado), 0, .34) + Vector3(cos(a), 0, sin(a)) * .15
-				p.palo(c, c + Vector3(0, .08, 0), .012, .01, Color("6b4a2c"), 4)
-		# Sembrados: caña en el monte, trigo y viñas en los valles
-		if d.tablero in ["monte", "valle"]:
-			for q in 2:
-				var o := Vector3((n * paso + .42) * (1 if q else -1), 0, .12 + .3 * q)
-				var verde := Color("71823c") if d.tablero == "monte" else ([Color("a8964a"), Color("64743a")][q] as Color)
-				for i in 6:
-					p.caja(.4, .07 if d.tablero == "monte" else .045, .03, verde.darkened(.12 * (i % 2)), o + Vector3(0, .01, i * .06 - .15))
-		if d.has("capital"):
-			_cerro_rico(p, Vector3(.55, 0, -2.05)))
-	for i in (4 if d.ciudad else 2):
-		fogones.append(Vector3(r.randf_range(-.75, .75) * radio(l) * .07, .2, r.randf_range(-.2, .8) * radio(l) * .06))
-	return [malla, fogones]
-
-
-static func _cerro_rico(p: Figuras.Pieza, c: Vector3) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 1545
-	var antes := []
-	for j in 7:
-		var k := j / 6.0
-		var fila := []
-		for i in 18:
-			var a := i * TAU / 18
-			fila.append(c + Vector3(cos(a), 0, sin(a)) * (1.25 * pow(1 - k, 1.1) + .05) * r.randf_range(.88, 1.1) + Vector3(0, 2.0 * k - (.4 if j else 1.6), 0))
-		if j:
-			for i in 18:
-				var i2 := (i + 1) % 18
-				var tono := Color("9c5a3c").lerp(Color("c08a5e"), r.randf() * .7).lerp(Color("7d4a3a"), k * .4).srgb_to_linear()
-				for t: Array in [[antes[i], fila[i], antes[i2]], [antes[i2], fila[i], fila[i2]]]:
-					var nor: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
-					if nor.y < 0:
-						nor = -nor
-					for v: Vector3 in t:
-						p.idx.append(p.v.size())
-						p.v.append(v); p.n.append(nor); p.c.append(tono)
-		antes = fila
+	for i in (7 if d.has("capital") else (4 if d.ciudad else 2)):
+		# A los costados, para que el humo no tape la iglesia
+		fogones.append(Vector3((1 if i % 2 else -1) * r.randf_range(.45, .9) * radio(l) * .085, .16, r.randf_range(-.5, .8) * radio(l) * .07))
+	return [Pueblo.envolver(a), fogones]
 
 
 func _pueblo(l: String) -> void:
@@ -747,7 +779,7 @@ func _pueblo(l: String) -> void:
 	n.position = en(p)
 	_de_cerca.add_child(n)
 	var piso := _plano(r * 2.5, _mat(PISO))
-	(piso.material_override as ShaderMaterial).set_shader_parameter("color", Color(ESTILOS[d.tablero].piso as String))
+	(piso.material_override as ShaderMaterial).set_shader_parameter("color", Color(PISOS[d.tablero] as String))
 	piso.position.y = .01
 	n.add_child(piso)
 	var anillo := _plano(r * 2.75, _mat(ANILLO))
@@ -757,8 +789,21 @@ func _pueblo(l: String) -> void:
 	var x := _malla(l)
 	var casas := MeshInstance3D.new()
 	casas.mesh = x[0]
-	casas.scale = Vector3(TAM, .95, TAM)  # casi tan altas como antes, para que se vean de lejos
+	casas.scale = Vector3(TAM, .92, TAM)  # algo más altas que anchas, para que se vean de lejos
+	if Cuerpos.rico():
+		if not has_meta("pintura"):
+			var m := Pueblo.pintura().duplicate() as ShaderMaterial
+			m.set_shader_parameter("escala", 3.2)  # el grano no va a escala: se perdería
+			m.set_shader_parameter("luz", 1.55)
+			set_meta("pintura", m)
+		casas.material_override = get_meta("pintura")
 	n.add_child(casas)
+	if d.has("capital"):
+		# El Cerro Rico: la meta de la campaña, que se ve desde lejos
+		var cerro := Pueblo.cerro(2.15, 3.1, _ruido)
+		cerro.position = Vector3(.75, -.45, -2.75)
+		(cerro.material_override as ShaderMaterial).set_shader_parameter("luz", 1.35)
+		n.add_child(cerro)
 	_pueblos[l] = {nodo = n, anillo = anillo, bandera = null, bando = -1, cerco = null, jefe = null, fogones = x[1]}
 
 
@@ -899,7 +944,6 @@ func actualizar(lugar: String) -> void:
 			h.queue_free()
 		for p: Dictionary in Campania.e.partidas:
 			_partida(p)
-	_formar()
 
 
 func _partida(d: Dictionary) -> void:
@@ -1027,7 +1071,7 @@ func _naturaleza() -> void:
 		if c < 0 or _ocupado[c] or not _se_juega(p):
 			continue
 		var verde := _monte[c] / 255.0
-		var h := _alto_n[c] / V
+		var h := _metros(_alto_n[c])
 		var mancha := manchas.get_noise_2dv(p)
 		if verde > .5 and h < 2300:
 			# La yunga es tupida; el llano tiene montes sueltos
@@ -1077,7 +1121,7 @@ func _animar_vida() -> void:
 		var c := _celda(o)
 		if c < 0 or not _se_juega(o):
 			continue
-		var h := _alto_n[c] / V
+		var h := _metros(_alto_n[c])
 		var cual := "vaca" if h < 1700 and _monte[c] > 80 else ("llama" if h > 3000 else "")
 		if cual == "" or tropas[cual].size() >= (130 if cual == "vaca" else 90):
 			continue
@@ -1154,30 +1198,7 @@ func _humos() -> void:
 	_de_cerca.add_child(n)
 
 
-# --- La tropa del jugador ---
-
-## Una figura cada tantos hombres, con los tipos que lleva.
-func _formar() -> void:
-	var l := []
-	for f: Dictionary in Campania.e.ejercito:
-		for i in clampi(roundi(f.hombres / 13.0), 1, 4):
-			l.append({"G": "I", "A": "S"}.get(f.tipo, f.tipo))
-	l = l.slice(0, 18)
-	l.sort_custom(func(a, b): return a == "C" and b != "C")
-	if str(l) == _filas:
-		return
-	_filas = str(l)
-	for m in _columna:
-		m.queue_free()
-	_columna.clear()
-	for i in l.size():
-		var m := _figura(l[i], 0, SOLDADO, i % 5)
-		m.reparent(_tropa)
-		Cuerpos.detallar(m, false)
-		_columna.append(m)
-	if _huella:
-		_acomodar(false)
-
+# --- El jugador: el general solo, con la bandera ---
 
 ## Mueve la tropa. p: el lugar o el punto del camino; lado: hacia qué costado del pueblo se para cuando no anda.
 func mover(p: Vector2, anda: bool, lado: int, r: float, delta: float) -> void:
@@ -1185,10 +1206,10 @@ func mover(p: Vector2, anda: bool, lado: int, r: float, delta: float) -> void:
 	_corrido = _corrido.move_toward(para, delta * 14) if _huella else para
 	var q := p + _corrido
 	if _huella.is_empty() or _huella[0].distance_to(q) > 14:
-		# Recién llega: la columna queda formada atrás, del lado de afuera
+		# Recién llega: mira hacia el lugar, desde el lado de afuera
 		_huella = [q]
 		for i in 55:
-			_huella.append(q + Vector2(-lado * .95, .14) * (i + 1) * 2)
+			_huella.append(q + Vector2(-lado * .8, .6) * (i + 1) * 2)
 	elif _huella[0].distance_to(q) > .6:
 		_huella.push_front(q)
 		if _huella.size() > 160:
@@ -1202,9 +1223,7 @@ func mover(p: Vector2, anda: bool, lado: int, r: float, delta: float) -> void:
 		_galopa = true
 	elif _va < 14:
 		_galopa = false
-	for g: String in _pasos:
-		var largo := Poses.avance(g, _pose(g)) * (JINETE if g == "C" else SOLDADO) / E * maxf(1.0, 2.6 / zoom)
-		_pasos[g] += minf(_va / largo, 2.2) * delta
+	_pasos += minf(_va / (Poses.avance("C", _pose()) * JINETE / E * maxf(1.0, 2.6 / zoom)), 2.2) * delta
 	_acomodar(_va > 1.2, q)
 
 
@@ -1225,16 +1244,8 @@ func quedar(antes: Vector2, ahora: Vector2) -> void:
 	_corrido += antes - ahora
 
 
-func _pose(grupo: String) -> String:
-	return "paso" if grupo == "C" and not _galopa else "marcha"
-
-
-func _animar(m: MeshInstance3D, anda: bool, fase: float) -> void:
-	var g: String = m.get_meta("grupo")
-	if anda:
-		Cuerpos.posar(m, _pose(g), _pasos.get(g, _pasos.I) + fase)
-	else:
-		Cuerpos.posar(m, "quieto", _t * .15 + fase)
+func _pose() -> String:
+	return "marcha" if _galopa else "paso"
 
 
 func _acomodar(anda: bool, q := Vector2.INF) -> void:
@@ -1246,21 +1257,10 @@ func _acomodar(anda: bool, q := Vector2.INF) -> void:
 	if not _tropa.visible:
 		return
 	_poner_figura(_general, q, _atras(1.5, q), JINETE * k)
-	_estandarte.position = _general.position + _general.basis.orthonormalized() * Vector3(-.1, 0, -.3) * k
+	# La bandera, apoyada en el estribo
+	_estandarte.position = _general.position + _general.basis.orthonormalized() * Vector3(-.20, .22, .06) * k
 	_estandarte.scale = Vector3.ONE * k
-	_animar(_general, anda, 0)
-	for i in _columna.size():
-		var m := _columna[i]
-		m.visible = zoom >= LEJOS
-		if not m.visible:
-			continue
-		var d := (9.0 + (i / 2) * 3.6) * k
-		var a := _atras(d, q)
-		var b := _atras(d + 1.5 * k, q)
-		var dir := (a - b).normalized()
-		a += Vector2(-dir.y, dir.x) * (1.2 if i % 2 else -1.2) * k
-		_poner_figura(m, a, a - dir, SOLDADO * k)
-		_animar(m, anda, i * .13)
+	Cuerpos.posar(_general, _pose() if anda else "quieto", _pasos if anda else _t * .15)
 
 
 func _poner_figura(m: MeshInstance3D, p: Vector2, atras: Vector2, tam: float) -> void:

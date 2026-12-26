@@ -146,6 +146,9 @@ static func curtir(n: GeometryInstance3D) -> void:
 	var malla: Mesh = n.multimesh.mesh if n is MultiMeshInstance3D else (n as MeshInstance3D).mesh
 	if not Cuerpos.rico() or malla == null or malla.get_surface_count() != 1 or not malla.surface_get_material(0) in [null, _material]:
 		return
+	if malla.has_meta("pueblo"):
+		n.material_override = load("res://scripts/pueblo.gd").pintura()
+		return
 	if not _curtido:
 		_curtido = ShaderMaterial.new()
 		_curtido.shader = Shader.new()
@@ -440,18 +443,19 @@ static func junco() -> ArrayMesh:
 
 
 const ADOBE := [Color("e9dcc0"), Color("dcc7a0"), Color("e3d2c0"), Color("d3b892")]
-const PISO_CASA := .5  # altura de la azotea, donde se para la tropa
+const PISO_CASA := .6  # altura de la azotea, donde se para la tropa
 
 
-## Casa colonial de techo plano, del tamaño de una casilla, con un pretil bajo para tirar desde arriba. La puerta va del
-## lado v. El modelo sale de herramientas/muestra/cosas.py.
+## Casa de techo plano, del tamaño de una casilla, con un pretil bajo para tirar desde arriba. Cambia según la región:
+## de cal y tejas, de adobe, de palo o de las de Potosí (scripts/pueblo.gd).
 static func casa(v: int) -> ArrayMesh:
-	return _de_modelo("casa%d" % (v % 4), [["casa%d" % (v % 4), Transform3D.IDENTITY]])
+	return load("res://scripts/pueblo.gd").de_jugar(v)
 
 
 ## La iglesia: la misma azotea, con las dos torres de atrás.
 static func campanario(atras: int) -> ArrayMesh:
-	return _de_modelo("campanario%d" % atras, [["campanario", Transform3D(Basis(Vector3.UP, PI if atras > 0 else 0.0), Vector3.ZERO)]])
+	# Más alta que ancha, para que la azotea quede a la altura de las casas
+	return _de_modelo("campanario%d" % atras, [["campanario", Transform3D(Basis(Vector3.UP, PI if atras > 0 else 0.0).scaled(Vector3(1, PISO_CASA / .5, 1)), Vector3.ZERO)]])
 
 
 ## Vaca, buey, mula cargada o llama, en la medida de los hombres. Van con el material que les mueve la cabeza (animal()).
