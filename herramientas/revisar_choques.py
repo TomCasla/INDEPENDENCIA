@@ -36,7 +36,7 @@ while True:
         if p[b, 1] < r["piso"][0]:
             r["piso"] = (p[b, 1], k, NOMBRES[h1[b]])
         g = p[arma]
-        if np.ptp(g, axis=0).max() < .05:  # sin arma en la mano
+        if not len(g) or np.ptp(g, axis=0).max() < .05:  # sin arma en la mano
             continue
         A, B, C = p[cuerpo[:, 0]], p[cuerpo[:, 1]], p[cuerpo[:, 2]]
         N = np.cross(C - A, B - A)

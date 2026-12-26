@@ -959,6 +959,8 @@ static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 		var eje: Vector3 = x[4]
 		var muneca: Vector3 = x[1]
 		var agarra := eje.length() > .5
+		if p.suelto > .5:
+			muneca.y = maxf(muneca.y, .062)  # la mano del caído queda sobre el piso
 		var giro := Basis.IDENTITY
 		var c := _doblar(h, muneca, BRAZO[0], BRAZO[1], polo)
 		if agarra:
@@ -998,7 +1000,9 @@ static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 		if p.suelto > 0:
 			# La punta y el talón del caído tampoco se entierran: se levanta la pierna lo que falta
 			var pie: Transform3D = r[x[5]]
-			var bajo := minf(minf((pie * Vector3(0, -.05, SUELA[1])).y, (pie * Vector3(0, -.05, SUELA[2])).y), (pie * Vector3(0, .0, SUELA[1])).y - .02)
+			var bajo := (pie * Vector3(0, .0, SUELA[1])).y - .02
+			for lado: float in [-.036, .036]:
+				bajo = minf(bajo, minf((pie * Vector3(lado, -.045, SUELA[1] - .01)).y, (pie * Vector3(lado, -.045, SUELA[2])).y))
 			if bajo < 0:
 				c = _doblar(h, c[1] + Vector3(0, -bajo, 0), PIERNA[0], PIERNA[1], polo)
 				r[x[3]] = hueso(h, c[0], polo)
@@ -1008,7 +1012,7 @@ static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	r[BAQUETA] = hueso(p.b0, p.b1, Vector3(0, .1, 1)) if p.con_baqueta > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
 	var gorro := cab
 	if p.gorro > 0:
-		gorro = Transform3D(cab.basis.orthonormalized().slerp(Basis.from_euler(p.g_giro), p.gorro), cab.origin.lerp(p.g_en - Basis.from_euler(p.g_giro) * Vector3(0, .2, 0), p.gorro))
+		gorro = Transform3D(cab.basis.orthonormalized().slerp(Basis.from_euler(p.g_giro), p.gorro), cab.origin.lerp(p.g_en + Vector3(0, .055 * minf(1, p.suelto), 0) - Basis.from_euler(p.g_giro) * Vector3(0, .2, 0), p.gorro))
 	r[GORRO] = gorro
 	if not con_caballo:
 		return r
