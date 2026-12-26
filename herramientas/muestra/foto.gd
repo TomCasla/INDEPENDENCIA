@@ -9,6 +9,9 @@ const TELAS := {
 	pano_azul = ["wool_boucle", 13.0, .4], pano_rojo = ["wool_boucle", 13.0, .4], fieltro = ["wool_boucle", 16.0, .25],
 	manta = ["wool_boucle", 4.0, 1.0], lienzo = ["rough_linen", 5.0, .8], cuero_blanco = ["brown_leather", 5.0, .5],
 	cuero_negro = ["brown_leather", 4.0, .45], cuero_pardo = ["brown_leather", 3.5, .9], madera = ["dark_wood", 1.6, .5],
+	pano_casaca = ["wool_boucle", 13.0, .4], poncho = ["rough_linen", 4.0, 1.0], poncho_banda = ["rough_linen", 4.0, 1.0],
+	pano_chiripa = ["rough_linen", 4.0, 1.0], sombrero = ["wool_boucle", 16.0, .25], cuero_bota = ["brown_leather", 4.0, .45], faja = ["rough_linen", 9.0, .8],
+	madera_pintada = ["dark_wood", 1.4, .5],
 	pelaje = ["brown_leather", 2.2, .3], cuero_suela = ["brown_leather", 3.0, .8], matra = ["rough_linen", 7.0, 1.0],
 	jerga = ["rough_linen", 6.0, 1.0], vellon = ["wool_boucle", 8.0, 1.2],
 }
@@ -131,9 +134,9 @@ func _vestir(n: Node, texturas: String) -> void:
 				m.normal_scale = t[2]
 				# la trama de la tela o el cuero, en grises, sobre el color propio
 				m.albedo_texture = _textura("%s/%s_gris.jpg" % [texturas, t[0]])
-			if nombre in ["bronce", "hierro", "plata"]:
+			if nombre in ["bronce", "hierro", "plata", "oro"]:
 				m.roughness = .48
-			if nombre in ["pano_azul", "pano_rojo", "fieltro", "manta", "matra", "jerga", "vellon"]:
+			if nombre in ["pano_casaca", "poncho", "poncho_banda", "pano_chiripa", "sombrero", "pano_azul", "pano_rojo", "fieltro", "manta", "matra", "jerga", "vellon"]:
 				m.rim_enabled = true
 				m.rim = .18
 			if nombre == "pelaje":
