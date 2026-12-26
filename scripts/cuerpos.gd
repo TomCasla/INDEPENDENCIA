@@ -263,6 +263,8 @@ class Cuerpo:
 			n[q] = n[q].normalized() if n[q].length_squared() > 1e-16 else (v[q] - medio).normalized()
 
 	const MODELOS := "res://modelos/tropa.bin"
+	const JUNTA := .078
+	const LADO_PIERNA := {Poses.MUSLO_D: -1, Poses.PIERNA_D: -1, Poses.PIE_D: -1, Poses.MUSLO_I: 1, Poses.PIERNA_I: 1, Poses.PIE_I: 1}
 	static var _partes := {}  # "nombre/lejos" -> [vértices, normales, colores, huesos, índices]
 
 	## El archivo: largo del índice, largo de los datos, índice en JSON y los datos comprimidos.
@@ -285,6 +287,12 @@ class Cuerpo:
 				en += nv * 24
 				var colores := datos.slice(en, en + nv * 16).to_float32_array()
 				var huesos := datos.slice(en + nv * 16, en + nv * 32).to_float32_array()
+				# Las piernas vienen modeladas más abiertas que los huesos: se juntan de la cadera al pie
+				for i in nv:
+					var corre := 0.0
+					for q: Array in [[huesos[i * 4], 1 - huesos[i * 4 + 2]], [huesos[i * 4 + 1], huesos[i * 4 + 2]]]:
+						corre += float(LADO_PIERNA.get(roundi(q[0]), 0)) * q[1]
+					verts[i].x -= corre * JUNTA * clampf((Poses.CADERA.y - verts[i].y) / .43, 0, 1)
 				en += nv * 32
 				_partes["%s/%s" % [x.n, x.lejos]] = [verts, normales, colores, huesos, datos.slice(en, en + int(x.i) * 4).to_int32_array()]
 		return _partes.get("%s/%s" % [nombre, lejos], [])
@@ -401,6 +409,7 @@ static func detallar(m: MeshInstance3D, fino: bool) -> void:
 	if not _mallas.has(clave):
 		_mallas[clave] = _armar(x[0], x[1], x[2], x[3], fino, x[4])
 	m.mesh = _mallas[clave]
+	m.set_meta("fino", fino)
 
 
 ## Pone a un hombre en un momento (de 0 a 1) de una animación. llega: cuánto terminó de pasar desde la pose anterior.
@@ -410,8 +419,8 @@ static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> vo
 		pose = ["festejo", "festejo_gorro", "festejo", "festejo_dos"][int(m.get_meta("propio") * 4)]
 	elif pose == "quieto" and m.get_meta("grupo") == "I" and m.get_meta("propio") < .36:
 		pose = "quieto_dos"
-	elif pose == "pelea" and m.get_meta("grupo") == "I" and fmod(m.get_meta("propio") * 7, 1) < .45:
-		pose = "pelea_dos"
+	elif pose == "pelea" and m.get_meta("grupo") == "I" and (m.get_meta("duelo", -1) == 1 if m.has_meta("duelo") else fmod(m.get_meta("propio") * 7, 1) < .45):
+		pose = "pelea_dos"  # en un duelo, uno ataca y el otro para y contesta
 	var f: Array = _filas.get(m.get_meta("grupo") + pose, [])
 	if f.is_empty():
 		f = _filas[m.get_meta("grupo") + "quieto"]

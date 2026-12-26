@@ -57,7 +57,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
 - `scripts/paisaje_rico.gd`: la estética realista de la calidad Alta: cerros, pasto, luz y cielo por terreno y hora. Lo de la tropa está en `cuerpos.gd` (`RICO_*`), lo de los árboles en `naturaleza.gd` y las casas en `figuras.gd` (`CURTIDO`). Con `Opciones.rico = false` se ve como en Baja. Cerros, cielos y ramas se rehacen con `herramientas/armar_realista.py`.
 - `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`). Las manos se cierran sobre lo que indican `gm` y `gi`; `PASO` y `GALOPE` dicen el largo del paso, y `avance()` cuánto camina el cuerpo en una vuelta, para que los pies no patinen. Después de tocar una pose: `herramientas/revisar_posturas.gd` saca primeros planos, y `herramientas/sacar_huesos.gd` con `python herramientas/revisar_choques.py` avisa si un arma entra en el cuerpo o algo baja del piso.
-- `scripts/regimiento.gd`: cómo se mueve cada unidad. `PIEZA` dice dónde trabaja y qué hace cada artillero; `RETROCEDE`, cuánto recula el cañón.
+- `scripts/regimiento.gd`: cómo se mueve cada unidad. `ATRASO` es cuánto tarda el último en arrancar, doblar y frenar; `DUELO`, a qué distancia pelean los pares, y `_acomodar` corre a los que quedarían parados sobre un caído. `PIEZA` dice dónde trabaja y qué hace cada artillero; `RETROCEDE`, cuánto recula el cañón.
 - `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
 - `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.
 - `imagenes/terreno/`: texturas; se rehacen con `herramientas/armar_texturas.py`.
@@ -71,6 +71,7 @@ godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_formaciones.gd -- 40
 godot --path . --script res://pruebas/prueba_formaciones.gd -- pantalla carpeta
 godot --headless --path . --script res://pruebas/prueba_asalto.gd
+godot --headless --fixed-fps 60 --path . --script res://pruebas/prueba_combate.gd
 godot --headless --path . --script res://pruebas/prueba_guerra.gd
 godot --headless --path . --script res://pruebas/prueba_habilidades.gd
 godot --headless --path . --script res://pruebas/prueba_categorias.gd
