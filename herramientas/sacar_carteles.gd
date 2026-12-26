@@ -103,6 +103,8 @@ func _sacar(n: String, x: Dictionary) -> void:
 	await process_frame
 	var b := current_scene
 	b.set_process(false)
+	root.mode = Window.MODE_WINDOWED  # el recorte cuenta con 1600x900
+	root.size = Vector2i(1600, 900)
 	b.ui.raiz.visible = false
 	b.ui.cerrar_cartel()
 	b._de_cerca = true
