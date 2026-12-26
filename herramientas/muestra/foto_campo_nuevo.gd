@@ -11,6 +11,8 @@ func _ir() -> void:
 	Escenario.rico = a[1] == "despues"
 	Engine.set_meta("campo_rico", Escenario.rico)
 	seed(5)
+	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_HIGH, false)
+	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE)
 	var b: Node = load("res://escenas/batalla.tscn").instantiate()
 	root.add_child(b)
 	RenderingServer.render_loop_enabled = false  # sin placa de video, dibujar de más tarda

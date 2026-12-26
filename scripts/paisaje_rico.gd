@@ -28,8 +28,8 @@ func _luz() -> void:
 			# Sol más bajo: sombras largas y el relieve marcado
 			c.rotation_degrees = Vector3(-29, -52, 0)
 			c.light_color = Color("ffdfae")
-			c.light_energy = 1.95
-			c.light_angular_distance = 1.2
+			c.light_energy = 2.15
+			c.shadow_blur = 1.6
 			c.directional_shadow_max_distance = 60
 		elif c is WorldEnvironment:
 			var e: Environment = c.environment
@@ -37,14 +37,14 @@ func _luz() -> void:
 			cielo.set_shader_parameter("arriba", Color("2f68ad"))
 			cielo.set_shader_parameter("horizonte", Color("d9dfe0"))
 			cielo.set_shader_parameter("cumulos", 1.0)
-			e.ambient_light_energy = .62
+			e.ambient_light_energy = .7
 			e.tonemap_mode = Environment.TONE_MAPPER_AGX
-			e.tonemap_exposure = 1.22
+			e.tonemap_exposure = 1.45
 			e.adjustment_contrast = 1.16
 			e.adjustment_saturation = 1.34
 			# Lo lejano se vuelve azulado
 			e.fog_light_color = Color("a9bfd6")
-			e.fog_density = .0062
+			e.fog_density = .0038
 			e.fog_aerial_perspective = .35
 			e.fog_sun_scatter = .25
 			e.ssao_radius = .5
@@ -53,7 +53,7 @@ func _luz() -> void:
 			e.ssil_radius = 1.5
 			e.ssil_intensity = .8
 			e.volumetric_fog_enabled = true
-			e.volumetric_fog_density = .008
+			e.volumetric_fog_density = .0028
 			e.volumetric_fog_albedo = Color("fff1d8")
 			e.volumetric_fog_anisotropy = .65
 			e.volumetric_fog_length = 45
