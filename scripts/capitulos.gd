@@ -154,7 +154,7 @@ static func cierre(ui: Interfaz, acciones: Dictionary) -> void:
 
 static func _llamado(ui: Interfaz, acciones: Dictionary) -> void:
 	var e := Campania.e
-	ui.cartel("La carta de San Martín", Paginas.cuerpo(ui, load(FOTOS % "2"), CARTA % [Campania.GRADOS[e.grado].nombre.to_lower(), "el gobernador Güemes" if e.jefe == "Güemes" else "el general Belgrano"]),
+	ui.cartel("La carta de San Martín", Paginas.cuerpo(ui, load(FOTOS % "2"), CARTA % [Campania.GRADOS[e.grado].nombre.to_lower() + (" " + Campania.nombre() if Campania.nombre() else ""), "el gobernador Güemes" if e.jefe == "Güemes" else "el general Belgrano"]),
 		[["Anterior", cierre.bind(ui, acciones)], ["Siguiente", final.bind(ui, acciones)]], 960, false, "2 de 2")
 
 

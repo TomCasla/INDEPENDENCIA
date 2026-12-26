@@ -50,9 +50,9 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Tu general:[/b] ganar da un punto de experiencia por cada hombre del rival, y más por una ciudad. Con eso aprendés cinco habilidades en «Tu general».
 [b]Reclutar:[/b] en cada lugar hay voluntarios, que se renuevan a los 30 días. En «Tu tropa» sumás hombres y armás unidades. Los profesionales se reclutan en las ciudades cuando ya tenés un general, y la élite, desde teniente coronel. Con un general, en las ciudades también hay caballería, que descubre las emboscadas, y cañones, que se pierden si huyen o perdés la batalla.
 [b]Categorías:[/b] milicia, enlistados, profesionales y élite. Cada batalla da experiencia a las unidades que pelearon; cuando les alcanza, pagás el ascenso en «Tu tropa», que sale bastante menos que reclutarlas ya formadas. Los que caen se llevan su experiencia, y los novatos bajan el promedio de la unidad.
-[b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad, y cobrás 600 pesos para la tropa. Si se vence, no ascendés y el siguiente viene sin esos 600, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, y defender o conquistar una ciudad, sean cuantos sean.
+[b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad. Güemes da 450 pesos y hasta 20 jinetes; Belgrano, 600 pesos y hasta 30 infantes. Si se vence, no ascendés y el siguiente viene sin esa paga, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, y defender o conquistar una ciudad, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
-[b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas.
+[b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas. Cada tanto un general avisa que va a atacar un pueblo del rey: si marchás a tiempo, sus hombres pelean a tu lado.
 [b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
 [b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. El capítulo 1 se cierra cuando Tupiza y Potosí son patriotas a la vez; en el camino hay pueblos realistas. Tarija es optativa.
 [b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. Con el mouse sobre un lugar ves sus datos. La línea roja es el frente. Si el mapa anda lento, en Opciones se le puede bajar el detalle. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
@@ -86,6 +86,13 @@ var _info_de := ""
 func _ready() -> void:
 	if Campania.e.is_empty() and not Campania.cargar():
 		Campania.nueva("normal")
+	if Campania.reanudar():
+		# En Difícil quedó una pelea a medias: se sigue esa
+		set_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		get_tree().change_scene_to_file.call_deferred("res://escenas/batalla.tscn")
+		return
 	Campania.dado.randomize()
 	RenderingServer.set_default_clear_color(Color("1c1712"))
 	_regiones = preload("res://imagenes/regiones.png").get_image()
@@ -775,7 +782,8 @@ func _armar_lugar() -> void:
 			v.add_child(a)
 	if e.jefe:
 		for s: Array in Campania.frentes(e.lugar):
-			_boton(v, "Conquistar %s, %s" % [Campania.LUGARES[s[1]].nombre, _dias(Campania.CAMINOS[s[0]].dias)], _confirmar_conquista.bind(s[0]), Campania.traba_conquista(), "batalla").name = "Tomar_" + s[1]
+			var con := Campania.ofensiva_en(s[1])
+			_boton(v, "Conquistar %s%s, %s" % [Campania.LUGARES[s[1]].nombre, " con " + con if con else "", _dias(Campania.CAMINOS[s[0]].dias)], _confirmar_conquista.bind(s[0]), Campania.traba_conquista(), "batalla").name = "Tomar_" + s[1]
 	_panel.reset_size.call_deferred()
 
 
@@ -825,7 +833,14 @@ func _ver_general() -> void:
 	a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	a.elegida.connect(_aprender)
 	v.add_child(a)
-	ui.con("general", 110).cartel("Tu general", v, [["Listo", actualizar]], 1400)
+	ui.con("general", 110).cartel("Tu general" + (": " + Campania.nombre() if Campania.nombre() else ""), v, [["Listo", actualizar], ["Cambiar nombre", _renombrar]], 1400)
+
+
+func _renombrar() -> void:
+	ui.pedir_nombre(Campania.nombre(), Campania.NOMBRE_MAX, func(n: String):
+		Campania.e.nombre = Campania.limpiar_nombre(n)
+		Campania.guardar()
+		_ver_general(), _ver_general)
 
 
 func _aprender(cual: String) -> void:
@@ -843,16 +858,68 @@ func _descansar() -> void:
 	_al_dia()
 
 
+## Te presentás ante el general de acá: te explica qué ofrece, y se puede aceptar o pensarlo.
 func _presentarse() -> void:
+	var con := Campania.puede_firmar()
+	if con == "":
+		return
+	if Campania.nombre() == "":
+		# Una partida de antes de que se eligiera el nombre
+		ui.pedir_nombre("", Campania.NOMBRE_MAX, func(n: String):
+			Campania.e.nombre = Campania.limpiar_nombre(n)
+			Campania.guardar()
+			_charlar(con), func(): pass)
+		return
+	_charlar(con)
+
+
+func _charlar(con: String) -> void:
+	var salida := await Momentos.presentarse(self, son, "primera", con)
+	if salida.has("elegida"):
+		# Los generales se acuerdan de lo que dijiste del valle
+		Campania.e.valle = salida.elegida
+		Campania.e.valle_con = con
+		Campania.guardar()
+	if not salida.has("acepta"):
+		_proponer(con)  # las escenas están apagadas o se salteó
+	elif salida.acepta:
+		_alistarse()
+	else:
+		avisar("%s espera tu respuesta" % con)
+
+
+func _proponer(con: String) -> void:
+	ui.con("despacho").cartel("La propuesta de %s" % con, "[center]%s te ofrece el grado de [b]capitán[/b], %s.\n\n[b]Tu contrato:[/b] %s[/center]" % [con, _oferta(con), _condiciones()],
+		[["Firmar", _alistarse], ["Ahora no", func(): pass]], 800)
+
+
+func _oferta(con: String) -> String:
+	var p: Dictionary = Campania.PAGA_GENERAL[con]
+	return "[b]%d pesos[/b] y hasta [b]%d[/b] %s" % [p.adelanto, p.hombres, "jinetes" if p.tipo == "C" else "infantes"]
+
+
+## La gente que entró al firmar: " y 20 jinetes", o nada.
+func _regalo() -> String:
+	var r: Dictionary = Campania.e.get("regalo", {})
+	var t := []
+	if r.get("C", 0):
+		t.append("[b]%d[/b] jinetes" % r.C)
+	if r.get("I", 0):
+		t.append("[b]%d[/b] infantes" % r.I)
+	return "" if t.is_empty() else " y " + " y ".join(t)
+
+
+func _alistarse() -> void:
+	var antes := Campania.hombres()
 	Campania.firmar()
 	actualizar()
-	await Momentos.presentarse(self, son, "primera")
+	var e := Campania.e
 	var porque: String = {
 		"Güemes": "Güemes tampoco se entendió con Rondeau, y no olvida quién frenó a los realistas cuando la orden era irse.",
 		"Belgrano": "Belgrano heredó un ejército golpeado y prefiere recuperarte antes que perderte.",
-	}[Campania.e.jefe]
-	ui.con("ascenso").cartel("Capitán, otra vez", "[center][i]%s Te toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b] para armar la tropa. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
-		porque, _dias(Campania.e.dia), Campania.hombres(), Campania.e.victorias, "victoria" if Campania.e.victorias == 1 else "victorias", Campania.ADELANTO, Campania.tope(), Campania.max_fichas(), _condiciones()], [["Seguir", func(): pass], ["Menú principal", _al_menu]], 800)
+	}[e.jefe]
+	ui.con("ascenso").cartel("Capitán, otra vez", "[center][i]%s Te toma bajo su mando con el grado de capitán.[/i]\n\nLlegaste en [b]%s[/b], con [b]%d[/b] hombres y [b]%d[/b] %s.\n\nTe da [b]%d pesos[/b]%s. Ahora podés llevar hasta [b]%d[/b] hombres en [b]%d[/b] unidades, con caballería y cañones, y salir de expedición a territorio realista desde Humahuaca y Orán.\n\n[b]Tu contrato:[/b] %s Con tres contratos cumplidos volvés a ser coronel.[/center]" % [
+		porque, _dias(e.dia), antes, e.victorias, "victoria" if e.victorias == 1 else "victorias", Campania.PAGA_GENERAL[e.jefe].adelanto, _regalo(), Campania.tope(), Campania.max_fichas(), _condiciones()], [["Seguir", func(): pass], ["Menú principal", _al_menu]], 800)
 
 
 func _plazo() -> String:
@@ -866,8 +933,9 @@ func _parte_guerra() -> String:
 
 
 func _condiciones() -> String:
+	var grado: int = maxi(Campania.e.grado, 1)
 	return "ganar [b]%d batallas[/b] contra 80 hombres o más en [b]%d días[/b]. Al cumplirlo cobrás [b]%d pesos[/b]%s." % [Campania.CONTRATO.victorias, Campania.CONTRATO.dias, Campania.CONTRATO.premio,
-		" y ascendés a %s" % Campania.GRADOS[Campania.e.grado + 1].nombre.to_lower() if Campania.e.grado < Campania.GRADOS.size() - 1 else ""]
+		" y ascendés a %s" % Campania.GRADOS[grado + 1].nombre.to_lower() if grado < Campania.GRADOS.size() - 1 else ""]
 
 
 ## El contrato que ofrece el general de acá, antes de firmarlo.
@@ -882,7 +950,7 @@ func _ofrecer() -> void:
 	else:
 		dice = {"Güemes": "Si peleó para Belgrano, sabe obedecer. Acá, además, va a tener que galopar.", "Belgrano": "Güemes habla bien de usted, y no regala elogios. Sea bienvenido."}[con]
 	var t := "[center][i]—%s[/i]\n\n[b]El contrato:[/b] %s\n\n" % [dice, _condiciones()]
-	t += "Como el anterior venció, no hay plata por adelantado" + (", pero te suma [b]%d[/b] hombres de infantería." % Campania.refuerzo() if Campania.refuerzo() else ".") if e.vencido else "Al firmar te da [b]%d pesos[/b] para la tropa." % Campania.adelanto()
+	t += "Como el anterior venció, no hay plata por adelantado" + (", pero te suma [b]%d[/b] hombres de infantería." % Campania.refuerzo() if Campania.refuerzo() else ".") if e.vencido else "Al firmar te da %s." % _oferta(con)
 	if con != e.jefe:
 		t += " Pasás a servir a %s y conservás tropa, plata y grado." % con
 	ui.con("despacho").cartel("Contrato con %s" % con, t + "[/center]", [["Firmar", _firmar], ["Ahora no", func(): pass]], 800)
@@ -890,11 +958,15 @@ func _ofrecer() -> void:
 
 func _firmar() -> void:
 	var antes: String = Campania.e.jefe
+	var vencido: bool = Campania.e.vencido
 	Campania.firmar()
 	actualizar()
 	if Campania.e.jefe != antes:
-		await Momentos.presentarse(self, son, "cambia")
-	avisar("Contrato firmado con %s: tenés %d días" % [Campania.e.jefe, Campania.quedan()])
+		await Momentos.presentarse(self, son, "cambia", Campania.e.jefe, vencido)
+	else:
+		await Momentos.informe(self, son, "contrato")
+	var entran := _regalo().replace("[b]", "").replace("[/b]", "")
+	avisar("Contrato firmado con %s: tenés %d días%s" % [Campania.e.jefe, Campania.quedan(), ". Cobraste la paga" + entran if not vencido else ""])
 
 
 func _donde_firmar() -> String:
@@ -933,6 +1005,15 @@ func _noticia(luego: Callable) -> bool:
 			ui.con("recuperada").cartel("Recuperaron %s" % l.nombre, "[center]Una partida de gauchos entró de madrugada en %s y los realistas la dejaron. Vuelve a ser patriota, con [b]%d[/b] hombres de guarnición.[/center]" % [l.nombre, Campania.e.ciudades[n.lugar].guarnicion], [["Seguir", luego]], 700)
 		"resistio":
 			ui.con("defensa").cartel("%s resistió" % l.nombre, "[center]Los vecinos rechazaron el asalto desde las azoteas y la columna se volvió al norte. La guarnición quedó golpeada: [b]%d[/b] hombres.[/center]" % Campania.e.ciudades[n.lugar].guarnicion, [["Seguir", luego]], 700)
+		"ofensiva":
+			var o: Dictionary = Campania.e.ofensiva
+			if o.is_empty() or o.lugar != n.lugar:
+				return _carta(luego)
+			ui.con("despacho").cartel("%s marcha sobre %s" % [o.jefe, l.nombre], "[center]Llega un chasqui: %s va a atacar %s en [b]%s[/b].\n\nSi marchás sobre el pueblo antes de ese plazo, sus hombres pelean a tu lado en el asalto. Si no vas, lo intenta solo.[/center]" % [o.jefe, l.nombre, _dias(maxi(1, o.vence - Campania.e.dia))], [["Seguir", luego]], 760)
+		"ofensiva_gana":
+			ui.con("recuperada").cartel("%s tomó %s" % [n.jefe, l.nombre], "[center]La columna de %s entró en %s y levantó la bandera de la patria. El pueblo es patriota.[/center]" % [n.jefe, l.nombre], [["Seguir", luego]], 700)
+		"ofensiva_pierde":
+			ui.con("cayo").cartel("%s no pudo con %s" % [n.jefe, l.nombre], "[center]La columna de %s se volvió con bajas. La guarnición realista quedó golpeada: [b]%d[/b] hombres.[/center]" % [n.jefe, Campania.e.ciudades[n.lugar].guarnicion], [["Seguir", luego]], 700)
 		"potosi":
 			son.tocar("fusiles")
 			ui.con("potosi").cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña.%s\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra(), "" if Campania.propia("tupiza") else " Para cerrar el capítulo falta recuperar [b]Tupiza[/b]."], [["Seguir", luego]], 800)
@@ -992,6 +1073,7 @@ func _carta(luego := func(): pass) -> bool:
 func _ascender(luego: Callable, premio: String, firma: String) -> void:
 	var e := Campania.e
 	await Momentos.ascenso(self, son)
+	await Momentos.informe(self, son, e.grado)
 	if e.grado == Campania.GRADOS.size() - 1:
 		son.tocar("fusiles")  # salva de honor
 		ui.con("ascenso").cartel("Coronel", "[center][i]Esta vez la carta de Buenos Aires trae otra cosa: te devuelven el grado que te quitaron por lo del valle. Los treinta que se quedaron con vos nunca dejaron de llamarte coronel.[/i]\n\nLo lograste en [b]%s[/b], con %s.\n\n%s Ahora podés llevar hasta [b]%d[/b] hombres.\n\nLa guerra sigue: podés firmar más contratos por la paga.[/center]" % [_dias(e.dia), _parte_guerra(), premio, Campania.tope()], [["Seguir", luego]], 820)
@@ -1035,12 +1117,23 @@ func _viajar(camino: int) -> void:
 	var charla := Momentos.encuentro() if ev.is_empty() else {}
 	await _marchar(0, .5 if ev or charla else 1.0)
 	if charla:
-		await Momentos.en_el_camino(self, son, charla)
+		var salida := await Momentos.en_el_camino(self, son, charla)
+		_premiar(charla, salida)
 		await _marchar(.5, 1)
 	if ev:
 		_evento(ev)
 	else:
 		_llegar()
+
+
+## Algunas respuestas en el camino traen plata o gente.
+func _premiar(charla: Dictionary, salida: Dictionary) -> void:
+	if not salida.has("elegida"):
+		return
+	var r: Array = charla.respuestas[salida.elegida]
+	if r.size() > 2:
+		avisar(Campania.premiar(r[2]))
+		actualizar()
 
 
 ## Mueve la bandera por la ruta, entre dos partes del viaje.
@@ -1166,6 +1259,9 @@ func _confirmar_conquista(camino: int) -> void:
 	var t := "[center]Son [b]%s[/b] de marcha por territorio realista, con %d %% de probabilidad de que pase algo en el camino.\n\nLos espías calculan entre [b]%d y %d[/b] hombres de guarnición. Vos llevás [b]%d[/b]. Tomarla paga [b]%d pesos[/b], además del botín." % [_dias(c.dias), roundi(Campania.chance_en(camino, "frontera") * 100), i[0], i[1], Campania.en_pie(), Campania.premio(l)]
 	if Campania.e.contrato:
 		t += " " + Interfaz._pintar("Cuenta para tu contrato." if not Campania.LUGARES[l].has("aldea") else "Cuenta para tu contrato si tiene %d hombres o más." % Campania.GRANDE, Interfaz.VERDE)
+	var amigo := Campania.ofensiva_en(l)
+	if amigo:
+		t += "\n\n" + Interfaz._pintar("%s también va: si llegás en %s, sus hombres pelean a tu lado." % [amigo, _dias(maxi(1, Campania.e.ofensiva.vence - Campania.e.dia))], Interfaz.VERDE)
 	t += "\n\n" + Interfaz._pintar("Las calles, las azoteas y las barricadas ayudan al que defiende. Conviene llevar cañones y ser más que ellos.", Interfaz.APAGADO)
 	if Campania.cansancio():
 		t += "\n\n" + Interfaz._pintar("Tu tropa está cansada: empieza con la moral baja.", Interfaz.NARANJA)

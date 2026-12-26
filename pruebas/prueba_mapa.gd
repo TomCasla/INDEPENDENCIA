@@ -72,6 +72,7 @@ func _init() -> void:
 	await boton("Jugar")
 	await foto("c-2-nivel")
 	await boton("Normal")
+	await boton("Seguir")  # el nombre
 	await escena("Batalla")
 	await foto("c-3-prologo")
 	await boton("Saltear la historia")
@@ -174,6 +175,8 @@ func _init() -> void:
 	current_scene._marca = current_scene._lugar("salta")
 	current_scene.actualizar()
 	await boton("Presentarte")
+	await boton("Seguir")  # el nombre
+	await boton("Firmar")
 	await foto("c-15-jefe")
 	await boton("Menú principal")
 	await escena("Menu")
