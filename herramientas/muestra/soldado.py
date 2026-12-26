@@ -19,7 +19,7 @@ SALIDA = sys.argv[2]
 AZUL, ROJO, CREMA = (34, 43, 68), (122, 34, 32), (196, 184, 156)
 BASE = dict(semilla=7, casaca=AZUL, vivo=ROJO, pantalon=CREMA, pelo=(36, 24, 17), gorro="morrion", poncho=None, banda=None,
     sombrero=(46, 36, 30), mochila=True, correaje=True, arma="fusil", jefe=False, montado=False, barba=.85, bigote=1.0,
-    faja=None, botas_altas=False, chiripa=False, botas=(34, 29, 27), escarapela=((116, 172, 223), (228, 224, 212)),
+    rasgos={}, peinado=None, alzado=False, claro=1.0, iris=(58, 36, 22), faja=None, botas_altas=False, chiripa=False, botas=(34, 29, 27), escarapela=((116, 172, 223), (228, 224, 212)),
     cuerpo=(.6, .15, .25), gordo=0.0)
 JEFE = dict(jefe=True, gorro="bicornio", mochila=False, correaje=False, arma="sable", botas_altas=True, barba=.15, bigote=0.0)
 JINETE = dict(montado=True, mochila=False, arma="sable", botas_altas=True)
@@ -33,10 +33,17 @@ VARIANTES = {
         cuerpo=(.3, .6, .1), gordo=.35, barba=.9),
     "tambor": dict(semilla=41, casaca=ROJO, vivo=(40, 52, 92), pantalon=(40, 48, 74), arma="tambor", mochila=False,
         barba=0.0, bigote=0.0, cuerpo=(.6, .1, .3)),
-    "belgrano": dict(JEFE, semilla=51, casaca=(26, 32, 52), vivo=ROJO, pelo=(116, 84, 50), faja=(116, 172, 223),
-        cuerpo=(1.0, 0, 0), barba=0.0),
+    "belgrano": dict(JEFE, semilla=51, casaca=(26, 32, 52), vivo=ROJO, pelo=(96, 62, 36), faja=(116, 172, 223),
+        cuerpo=(1.0, 0, 0), barba=0.0, peinado="belgrano", claro=1.07, iris=(62, 80, 94),
+        rasgos={"head/head-oval": .7, "nose/nose-scale-vert-incr": .45, "nose/nose-point-down": .35, "nose/nose-hump-incr": .3,
+                "nose/nose-width2-decr": .45, "nose/nose-scale-depth-incr": .3, "mouth/mouth-scale-horiz-decr": .35, "mouth/mouth-upperlip-volume-decr": .4,
+                "chin/chin-prominent-incr": .25, "chin/chin-width-decr": .2, "forehead/forehead-scale-vert-incr": .4, "cheek/?-cheek-volume-incr": .25,
+                "eyes/?-eye-height2-decr": .35, "eyes/?-eye-eyefold-down": .3}),
     "guemes": dict(JEFE, semilla=61, casaca=(30, 36, 58), poncho=(140, 32, 28), banda=(30, 26, 28), gorro="sombrero",
-        sombrero=(110, 160, 196), pelo=(22, 15, 11), barba=1.0, bigote=1.0, pelo_barba=True, cuerpo=(.8, 0, .2)),
+        sombrero=(40, 30, 24), alzado=True, pelo=(22, 15, 11), barba=1.0, bigote=1.0, pelo_barba=True, cuerpo=(.8, 0, .2),
+        peinado="guemes", rasgos={"head/head-rectangular": .35, "head/head-oval": .35, "nose/nose-scale-vert-incr": .5, "nose/nose-hump-incr": .5,
+                "nose/nose-scale-depth-incr": .25, "cheek/?-cheek-bones-incr": .45, "cheek/?-cheek-volume-decr": .4, "chin/chin-bones-incr": .4,
+                "eyebrows/eyebrows-trans-down": .5, "eyes/?-eye-height2-decr": .45, "eyes/?-eye-push1-in": .3, "forehead/forehead-scale-vert-incr": .2}),
     "jefe_realista": dict(JEFE, semilla=71, casaca=(30, 34, 60), vivo=(150, 36, 34), pantalon=(200, 192, 170),
         pelo=(150, 142, 132), faja=(160, 34, 30), escarapela=((150, 30, 28), (150, 30, 28)), cuerpo=(1.0, 0, 0), gordo=.3),
     "jinete_patriota": dict(JINETE, semilla=81, pantalon=(34, 43, 68), cuerpo=(.5, .2, .3)),
@@ -78,6 +85,9 @@ for _n, _w in zip(("caucasian", "african", "asian"), V["cuerpo"]):
 target("macrodetails/universal-male-young-averagemuscle-averageweight", 1.0 - V["gordo"])
 if V["gordo"]:
     target("macrodetails/universal-male-young-averagemuscle-maxweight", V["gordo"])
+for _n, _w in V["rasgos"].items():
+    for _l in (("l", "r") if "?" in _n else ("",)):
+        target(_n.replace("?", _l), _w)
 
 def punto(g):
     ids = sorted({i for c in caras[g] for i in c})
@@ -134,7 +144,7 @@ FIELTRO = mat("fieltro", (28, 26, 28), .8)
 PIEL = mat("piel", (176, 122, 90), .52)
 PELO = mat("pelo", V["pelo"], .75)
 OJO = mat("ojo", (222, 214, 204), .2)
-IRIS = mat("iris", (58, 36, 22), .15)
+IRIS = mat("iris", V["iris"], .15)
 LABIO = mat("labio", (146, 86, 72), .45)
 BRONCE = mat("bronce", (178, 138, 70), .38, .9)
 HIERRO = mat("hierro", (118, 116, 112), .34, .95)
@@ -300,7 +310,10 @@ def tapada(f):
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if tapada(f)], context="FACES")
 # la cabeza más fina, para pintar pelo, cejas y barba
 es = list({e for f in bm.faces if f.calc_center_median().z > J["neck"].z + .03 for e in f.edges})
-bmesh.ops.subdivide_edges(bm, edges=es, cuts=3, use_grid_fill=True)
+bmesh.ops.subdivide_edges(bm, edges=es, cuts=3, use_grid_fill=True, smooth=1.0 if V["peinado"] else 0.0)
+if V["peinado"]:
+    for _ in range(4):
+        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if not v.is_boundary and v.co.z > J["neck"].z + .03 and abs(v.co.x) < .07], factor=.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 bm.to_mesh(cuerpo.data)
 bm.free()
 for p in cuerpo.data.polygons:
@@ -343,9 +356,9 @@ def tinte_piel(co, n):
     if pelo and not oreja and co.z > cuello_z:
         mezcla((.16, .13, .11) if sum(V["pelo"]) < 120 else (V["pelo"][0] / 190, V["pelo"][1] / 200, V["pelo"][2] / 215), 1)
     mezcla((1.06, .9, .86), math.exp(-((co - nariz).length / .02) ** 2))
-    ruido = 1 + .07 * math.sin(co.x * 610) * math.sin(co.z * 540 + co.y * 300) + .05 * math.sin(co.z * 170 + co.x * 230)
+    ruido = 1 + (.025 if V["peinado"] else .07) * math.sin(co.x * 610) * math.sin(co.z * 540 + co.y * 300) + (.018 if V["peinado"] else .05) * math.sin(co.z * 170 + co.x * 230)
     mezcla((1.05, .93, .9), (co.z < cintura) * 1)  # manos curtidas
-    return [c * ruido for c in k]
+    return [c * ruido * V["claro"] for c in k]
 
 
 # ---------- cejas y bigote ----------
@@ -393,13 +406,20 @@ for g in ("helper-l-eye", "helper-r-eye"):
     g2 = o.vertex_groups.new(name="head")
     g2.add(range(len(vs)), 1.0, "REPLACE")
     radio = max((v - centro).length for v in vs)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * .44, location=Vector((centro.x, min(v.y for v in vs) + .0006, centro.z)), segments=16, ring_count=8)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * (.47 if V["peinado"] else .44), location=Vector((centro.x, min(v.y for v in vs) + .0006, centro.z)), segments=16, ring_count=8)
     iris = bpy.context.object
     iris.scale = (1, .22, 1)
     iris.data.materials.append(IRIS)
     iris.vertex_groups.new(name="head").add(range(len(iris.data.vertices)), 1.0, "REPLACE")
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     iris.name = "iris_" + g
+    if V["peinado"]:
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * .2, location=Vector((centro.x, min(v.y for v in vs) - .0012, centro.z)), segments=12, ring_count=6)
+        nina = bpy.context.object
+        nina.scale = (1, .2, 1)
+        nina.data.materials.append(mat("nina", (14, 10, 9), .1))
+        nina.vertex_groups.new(name="head").add(range(len(nina.data.vertices)), 1.0, "REPLACE")
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 
 # ---------- piezas hechas a mano ----------
@@ -469,6 +489,54 @@ def esfera(nombre, centro, r, material, hueso, escala=(1, 1, 1)):
         p.use_smooth = True
     return rigido(o, hueso)
 
+
+# ---------- peinado propio: mechones, patillas y cejas ----------
+if V["peinado"]:
+    craneo = BVHTree.FromPolygons([v.co.copy() for v in cuerpo.data.vertices], [list(p.vertices) for p in cuerpo.data.polygons])
+    ojo_z = ojo_l.z
+    centro_c = Vector((0, (nariz.y + max(v.co.y for v in cuerpo.data.vertices if v.co.z > ojo_z)) / 2, ojo_z + .012))
+    def mecha(d, caida, largo, grueso, onda):
+        hit, no, _, _ = craneo.ray_cast(centro_c + d.normalized() * .4, -d.normalized())
+        if not hit:
+            return
+        pts, p_ = [], hit + no * .0015
+        f_ = random.random() * 6
+        for i_ in range(6):
+            pts.append(p_)
+            t_ = i_ / 5
+            q = p_ + (caida + Vector((math.sin(f_ + t_ * 7), math.cos(f_ + t_ * 6), math.sin(f_ * 2 + t_ * 5))) * onda) * (largo / 5)
+            h2, n2, _, _ = craneo.find_nearest(q)
+            if (q - h2).dot(n2) < .003 + .006 * t_:
+                q = h2 + n2 * (.003 + .006 * t_)
+            p_ = q
+        o = cano("mecha", pts, [grueso, grueso, grueso * .9, grueso * .7, grueso * .5, grueso * .15], PELO, "head", 4) if False else None
+        vs_, fs_ = [], []
+        for i_, c_ in enumerate(pts):
+            d_ = (pts[min(i_ + 1, 5)] - pts[max(i_ - 1, 0)]).normalized()
+            u_ = d_.orthogonal().normalized(); w_ = d_.cross(u_)
+            r_ = grueso * (1 - .85 * (i_ / 5) ** 2)
+            vs_ += [c_ + u_ * r_, c_ + (w_ * .87 - u_ * .5) * r_, c_ - (w_ * .87 + u_ * .5) * r_]
+        fs_ = [[i_ * 3 + k, i_ * 3 + (k + 1) % 3, i_ * 3 + 3 + (k + 1) % 3, i_ * 3 + 3 + k] for i_ in range(5) for k in range(3)]
+        o = objeto("mecha", vs_, fs_, [PELO])
+        o.vertex_groups.new(name="head").add(range(len(vs_)), 1.0, "REPLACE")
+    largo_p = V["peinado"] == "guemes"
+    for i in range(3200):  # melena: costados y nuca
+        a_ = random.uniform(math.radians(68), math.radians(292))
+        z_ = random.uniform(-.05 if abs(math.cos(a_)) > .3 and math.cos(a_) < 0 else .25, .9)
+        d = Vector((math.sin(a_), -math.cos(a_), z_))
+        mecha(d, Vector((math.sin(a_) * .2, -math.cos(a_) * .2 - .25, -1)).normalized(), random.uniform(.025, .07 if largo_p else .045), .00115, .28)
+    for i in range(1100):  # flequillo peinado hacia adelante y al costado
+        d = Vector((random.uniform(-.75, .75), -1, random.uniform(.7, 1.15)))
+        mecha(d, Vector((math.copysign(.9, d.x), .25, -.3 if largo_p else -.55)).normalized(), random.uniform(.02, .05), .001, .22)
+    for sx in (1, -1):
+        for i in range(260):  # patillas largas, hasta la mandíbula
+            z_ = random.uniform(boca.z + (.0 if largo_p else .016), ojo_z + .02)
+            y_ = ojo_l.y + random.uniform(.052, .078)
+            hit = craneo.ray_cast(Vector((sx * .3, y_, z_)), Vector((-sx, 0, 0)))[0]
+            if hit:
+                cano("patilla", [hit, hit + Vector((sx * .003, -.003, -.007)), hit + Vector((sx * .003, -.004, -.015))], [.0008, .0006, .0001], PELO, "head", 3)
+        ojo = ojo_l if sx > 0 else ojo_r
+        pelos(ojo.x - sx * .019, ojo.x + sx * .022, lambda t: ojo.z + .019 + .006 * math.sin(t * 2.4) - .002 * t, .007, 260 if largo_p else 130, -.0005, .0022)
 
 # Árboles de rayos sobre la ropa, para apoyar correas, botones y vivos
 def arbol(obs):
@@ -720,12 +788,24 @@ if V["gorro"] == "morrion":
         cano("barbijo", fino, [.0032], CUERO_NEGRO, "head", 6)
 elif V["gorro"] == "sombrero":
     z0 = base_z + .012
-    for o in [torno("copa", [((0, cab_y, z0 - .004), rx + .004, ry + .004), ((0, cab_y, z0 + .06), rx - .002, ry - .002), ((0, cab_y, z0 + .095), rx * .86, ry * .86), ((0, cab_y, z0 + .108), rx * .5, ry * .5)], SOMBRERO),
+    for o in [torno("copa", [((0, cab_y, z0 - .006), rx + .01, ry + .012), ((0, cab_y, z0 + .06), rx + .004, ry + .004), ((0, cab_y, z0 + .095), rx * .86, ry * .86), ((0, cab_y, z0 + .108), rx * .5, ry * .5)], SOMBRERO),
               torno("cinta_s", [((0, cab_y, z0 + .002), rx + .006, ry + .006), ((0, cab_y, z0 + .03), rx + .004, ry + .004)], CUERO_NEGRO, tapa=False)]:
         rigido(o, "head")
     lados = 44
     vs, fs = [], []
-    for j, e in enumerate((0, .03, .062, .082)):
+    if V["alzado"]:  # chambergo de ala ancha, levantada al frente y sujeta con la escarapela
+        for j, e in enumerate((0, .034, .068, .092)):
+            for k in range(lados):
+                a = math.tau * k / lados
+                frente_ = max(0, -math.sin(a)) ** 3
+                t = j / 3
+                sale = e * (1 - .82 * frente_)
+                vs.append(Vector((math.cos(a) * (rx + sale), cab_y + math.sin(a) * (ry + sale), z0 - .002 - .02 * t * t * abs(math.cos(a)) + .105 * frente_ * t)))
+        for r_, m_, dy in ((.024, ESC1, 0), (.016, ESC2, -.004), (.007, ESC1, -.008)):
+            esfera("escarapela", Vector((.028, cab_y - ry - .024 + dy, z0 + .07)), r_, m_, "head", (1, .25, 1))
+        for s_ in (1, -1):
+            cano("barbijo", [Vector((s_ * rx, cab_y - .02, z0)), Vector((s_ * (rx + .002), cab_y - .04, ojo_l.z - .05)), Vector((s_ * .05, boca.y + .035, boca.z - .045)), Vector((0, boca.y + .012, boca.z - .075))], [.0016], CUERO_NEGRO, "head", 6)
+    for j, e in enumerate(() if V["alzado"] else (0, .03, .062, .082)):
         for k in range(lados):
             a = math.tau * k / lados
             vs.append(Vector((math.cos(a) * (rx + e), cab_y + math.sin(a) * (ry + e), z0 - .002 + (.014 if j == 3 else 0) * abs(math.cos(a)) - .012 * (j / 3) * abs(math.sin(a)))))
