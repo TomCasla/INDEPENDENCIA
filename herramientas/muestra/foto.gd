@@ -9,6 +9,8 @@ const TELAS := {
 	pano_azul = ["wool_boucle", 13.0, .4], pano_rojo = ["wool_boucle", 13.0, .4], fieltro = ["wool_boucle", 16.0, .25],
 	manta = ["wool_boucle", 4.0, 1.0], lienzo = ["rough_linen", 5.0, .8], cuero_blanco = ["brown_leather", 5.0, .5],
 	cuero_negro = ["brown_leather", 4.0, .45], cuero_pardo = ["brown_leather", 3.5, .9], madera = ["dark_wood", 1.6, .5],
+	pelaje = ["brown_leather", 2.2, .3], cuero_suela = ["brown_leather", 3.0, .8], matra = ["rough_linen", 7.0, 1.0],
+	jerga = ["rough_linen", 6.0, 1.0], vellon = ["wool_boucle", 8.0, 1.2],
 }
 
 
@@ -129,11 +131,16 @@ func _vestir(n: Node, texturas: String) -> void:
 				m.normal_scale = t[2]
 				# la trama de la tela o el cuero, en grises, sobre el color propio
 				m.albedo_texture = _textura("%s/%s_gris.jpg" % [texturas, t[0]])
-			if nombre in ["bronce", "hierro"]:
+			if nombre in ["bronce", "hierro", "plata"]:
 				m.roughness = .48
-			if nombre in ["pano_azul", "pano_rojo", "fieltro", "manta"]:
+			if nombre in ["pano_azul", "pano_rojo", "fieltro", "manta", "matra", "jerga", "vellon"]:
 				m.rim_enabled = true
 				m.rim = .18
+			if nombre == "pelaje":
+				m.albedo_texture = null  # el pelo corto no lleva la trama del cuero
+				m.rim_enabled = true
+				m.rim = .22
+				m.rim_tint = .7
 			if nombre == "piel":
 				m.subsurf_scatter_enabled = true
 				m.subsurf_scatter_strength = .12
