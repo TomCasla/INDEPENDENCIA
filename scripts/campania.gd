@@ -1530,7 +1530,7 @@ static func clima(terreno: String, azar := randf()) -> String:
 
 
 static func _campo_ciudad(l: String) -> Dictionary:
-	return {ciudad = LUGARES[l].tablero, defiende = e.ciudades[l].bando, barricadas = e.ciudades[l].barricada, plus = 2 if LUGARES[l].has("capital") else 1,
+	return {ciudad = LUGARES[l].tablero, lugar = l, defiende = e.ciudades[l].bando, barricadas = e.ciudades[l].barricada, plus = 2 if LUGARES[l].has("capital") else 1,
 		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3],
 		clima = clima({"quebrada": "quebrada", "capital": "quebrada", "monte": "monte"}.get(LUGARES[l].tablero, "lomas"))}
 

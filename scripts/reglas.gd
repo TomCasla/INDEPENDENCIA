@@ -179,13 +179,13 @@ const MEDIDAS := {"chico": Vector2i(8, 7), "mediano": Vector2i(10, 9), "grande":
 const DESDE_UNIDADES := {"enorme": 13, "grande": 10, "mediano": 7}
 const DESDE_HOMBRES := {"enorme": 320, "grande": 180, "mediano": 100}
 ## Las ciudades, de 12 x 11, con el lado defendido arriba. H casa, T campanario, E entrada; 1, 2 y 3 son los
-## lugares de las barricadas, según cuántas líneas haya levantadas. La ciudad son las primeras cinco filas.
+## lugares de las barricadas, según cuántas líneas haya levantadas. Las R de la ciudad son terrenos cercados. La ciudad son las primeras cinco filas.
 const CIUDADES := {
-	"quebrada": ["RR.E....E.RR", "R..H.T..H..R", "R.H..H.H...R", "R1.2H..H2.1R", "R..3.H..3..R", "R..........R", "RR...L.....R", "R...LL..B..R", "R..........R"],
+	"quebrada": ["RR.E....E.RR", "R..H.T..H..R", "R.H..H.H...R", "R1.2H..H2.1R", "R..3.H..3..R", "............", ".....L.....R", "....LL..B...", "............"],
 	"monte": ["..E......E..", ".H..HT.H..H.", "..H......H..", "1.2.H..H.2.1", "..H..33..H..", "............", ".BB...B..BB.", "B...B...BB..", "..B......B.."],
 	"valle": ["...E....E...", ".H..T.H...H.", ".H.H....H.H.", "..1.2HH2.1..", "H..3....3..H", "............", "..LL......B.", ".L....B.LL..", "............"],
 	"ciudad": ["..E......E..", ".H..HT.H..H.", "H.H......H.H", "H.1.HH.H.1.H", "3.H.2..2.H.3", "............", "....B...L...", ".LL....LL...", "......B....."],
-	"capital": ["R.E......E.R", "R..HT.H.H..R", "H.H......H.H", "1.2.HHH..2.1", "H..3.H.3H..H", "R..........R", "..R..L...R..", ".L..LL..L...", "............"],
+	"capital": ["R.E......E.R", "R..HT.H.H..R", "H.H......H.H", "1.2.HHH..2.1", "H..3.H.3H..H", "............", "..R..L......", ".L..LL..L...", "............"],
 }
 ## Cómo se ve el terreno alrededor de cada una.
 const PAISAJE_CIUDAD := {"quebrada": "quebrada", "monte": "monte", "valle": "lomas", "ciudad": "lomas", "capital": "quebrada"}
@@ -199,6 +199,8 @@ static var CASAS := false  # si hay casas, para no buscarlas cuando no
 static var RODEOS := false  # si hay que buscar el paso para llegar: el rival cuenta los pasos y no la distancia
 static var ESCENA := false  # es el campo liso de una cinemática
 static var PLAZA := false  # y entero de tierra pisada, como la plaza de una ciudad
+static var CIUDAD := ""  # el tablero de CIUDADES que se está jugando y qué lugar es, para saber cómo se ve
+static var LUGAR := ""
 static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
 static var PLUS := 1  # puntos de defensa que da estar en la ciudad
 static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
@@ -265,6 +267,8 @@ static func usar_campo(c: Dictionary) -> void:
 			f.reverse()
 		_usar(f, PAISAJE_CIUDAD[c.ciudad])
 		DEFIENDE = c.defiende
+		CIUDAD = c.ciudad
+		LUGAR = c.get("lugar", "")
 		PLUS = c.plus
 		return
 	if c.has("escenario"):
@@ -290,6 +294,8 @@ static func _usar(m: Array, terreno_: String) -> void:
 	ALTO = m.size()
 	ANCHO = m[0].length()
 	DEFIENDE = -1
+	CIUDAD = ""
+	LUGAR = ""
 	PLAZA = false
 	ESCENA = false
 	_golpes = {}

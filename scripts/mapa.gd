@@ -196,10 +196,10 @@ static func sobre(r: PackedVector2Array, t: float) -> Vector2:
 
 # --- Cámara ---
 
-## entero: todo el mapa. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
+## entero: todo el norte, con el resto del continente de marco. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
 func _encuadrar(entero: bool) -> void:
-	var a := punto(Vector2(-79.5, -10.5))
-	var b := punto(Vector2(-60.5, -37.5))
+	var a := punto(Vector2(-72.5, -16.4))
+	var b := punto(Vector2(-59.0, -30.0))
 	var margen := Vector2.ZERO
 	if not entero:
 		a = _lugar(Campania.e.lugar)
@@ -230,7 +230,7 @@ func _acercar(k: float, en: Vector2) -> void:
 	if _vuelo:
 		_vuelo.kill()
 	var antes := a_mapa(en)
-	zoom = clampf(zoom * k, .36, 9.0)
+	zoom = clampf(zoom * k, .62, 9.0)
 	_camara()
 	centro += antes - a_mapa(en)
 
@@ -372,6 +372,9 @@ func _dibujar() -> void:
 			var grande: bool = Campania.LUGARES[q].ciudad
 			if Campania.LUGARES[q].has("aldea") and zoom < .8:
 				continue
+			if grande and zoom > .75:
+				var l: int = Campania.LUGARES[q].lado
+				_texto(c + Vector2(11 * l, 0), Campania.LUGARES[q].nombre, 19, Color("fff0c4") if Campania.propia(q) else Color("ffb8a6"), Interfaz.NEGRITA, 1 if l == 1 else 2)
 			dibujo.draw_circle(c, 5 if grande else 3.5, Color("2a1c12"))
 			dibujo.draw_circle(c, 3.5 if grande else 2.2, Color("fff0c4") if Campania.propia(q) else Color("e0523f"))
 		else:
@@ -381,7 +384,7 @@ func _dibujar() -> void:
 		var t := a_pantalla(_marca)
 		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("22160e"), 6, true)
 		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("ffe680"), 3, true)
-		_texto(a_pantalla(punto(Vector2(-57.7, -24.6))), "Campaña del Norte", 32, Color("ffe680"), Interfaz.TITULOS)
+		_texto(a_pantalla(punto(Vector2(-60.7, -27.2))), "Campaña del Norte", 32, Color("ffe680"), Interfaz.TITULOS)
 	for id: int in REGIONES:
 		var r: Dictionary = REGIONES[id]
 		var c := Color("f4e3bd") if id == _region else Color("e6d3ab", .92)
