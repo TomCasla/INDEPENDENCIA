@@ -43,6 +43,7 @@ void fragment() {
 		c = abs(u.y - 0.5) < 0.1667 ? vec3(0.90, 0.88, 0.80) : vec3(0.19, 0.45, 0.72);
 	}
 	c *= 0.86 + 0.16 * ruido(u * vec2(60.0, 40.0));
+	//RICO
 	float x = (1.0 - u.y) * 0.62 + (1.0 - u.x) * 0.2 + ruido(u * 7.0) * 0.26 + ruido(u * 23.0) * 0.1;
 	float d = x - quema * 1.3 + 0.0001;
 	if (quema > 0.0) {
@@ -55,6 +56,16 @@ void fragment() {
 	SPECULAR = 0.1;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }"
+const TELA_RICA := "
+	if (realista) c = mix(c, vec3(0.62, 0.55, 0.42) * c.r, 0.25);
+	else c = abs(u.y - 0.5) < 0.1667 ? vec3(0.74, 0.70, 0.60) : vec3(0.20, 0.40, 0.60);
+	c *= 0.72 + 0.34 * ruido(vec2(u.x * 4.0 + u.y * 2.1, u.y * 3.0 - u.x * 1.6)) + 0.14 * ruido(vec2(u.x * 17.0 + u.y * 9.0, u.y * 13.0 - u.x * 8.0));
+	c = mix(c, vec3(0.30, 0.24, 0.16), 0.22 * smoothstep(0.55, 0.95, ruido(u * vec2(9.0, 3.0) + 4.0)) + 0.25 * smoothstep(0.85, 1.0, u.x));
+	if (!realista) c *= 1.0 - 0.25 * smoothstep(0.006, 0.0, abs(abs(u.y - 0.5) - 0.1667));
+	c *= 0.80 + 0.28 * sin(u.x * 7.0 - TIME * 5.0 * viento + u.y * 1.3 + 1.2) * u.x;
+	if (u.x > 0.99 - 0.014 * ruido(vec2(u.y * 90.0, 2.0)) || min(u.y, 1.0 - u.y) < 0.012 * ruido(vec2(u.x * 60.0, 5.0)) * u.x) discard;
+	BACKLIGHT = c * 0.5;
+"
 ## Una llama que mira siempre a la cámara.
 const LLAMA := "
 shader_type spatial;
@@ -110,7 +121,7 @@ static func bandera(bando: int, h := 1.6, ancho := .8) -> Node3D:
 	asta.scale = Vector3(1, h, 1)
 	n.add_child(asta)
 	var punta := MeshInstance3D.new()
-	punta.mesh = Figuras.pedir("punta_asta", func(p: Figuras.Pieza): p.bola(.024, Figuras.ORO, Vector3.ZERO, Vector3(1, 1.5, 1), 8))
+	punta.mesh = Figuras.pedir("punta_asta", func(p: Figuras.Pieza): p.bola(.017 if Figuras.Cuerpos.rico() else .024, Figuras.ORO, Vector3.ZERO, Vector3(1, 1.5, 1), 8))
 	punta.position.y = h
 	n.add_child(punta)
 	var t := tela(bando, ancho)
@@ -125,6 +136,8 @@ static func tela(bando: int, ancho := .8) -> MeshInstance3D:
 	if not _tela:
 		_tela = Shader.new()
 		_tela.code = TELA
+		if Figuras.Cuerpos.rico():  # paño de lana: manchas, trama fina, costuras entre franjas y el borde deshilachado
+			_tela.code = TELA.replace("//RICO", TELA_RICA).replace("ruido(u * vec2(60.0, 40.0))", "ruido(u * vec2(420.0, 280.0))")
 	var q := PlaneMesh.new()
 	q.orientation = PlaneMesh.FACE_Z
 	q.size = Vector2(ancho, ancho * .667)
@@ -260,7 +273,101 @@ static func carta() -> ArrayMesh:
 		p.bola(.013, Color("9c1c16"), Vector3(0, .003, .008), Vector3(1, 1, .45), 12))
 
 
+## Carpa de lona a dos aguas, vencida por el peso, con la entrada abierta y las estacas.
+static func carpa_rica() -> ArrayMesh:
+	var a := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ruido := FastNoiseLite.new()
+	ruido.seed = 4
+	ruido.frequency = 1.6
+	const NX := 22
+	const NY := 16
+	# Los dos paños: x a lo largo de la cumbrera, y de la cumbrera al suelo
+	for s: float in [-1.0, 1.0]:
+		var q := 0 if s < 0 else (NX + 1) * (NY + 1)
+		for j in NY + 1:
+			for i in NX + 1:
+				var u := float(i) / NX
+				var w := float(j) / NY
+				var z := lerpf(.6, -.6, u)
+				var comba := sin(u * PI) * .045 * (1 - w)  # la cumbrera cede en el medio
+				var panza := sin(w * PI) * .05 * (.6 + .4 * absf(cos(u * PI * 3)))
+				var p := Vector3(s * (.62 * w + .008), .92 * (1 - w) - comba, z)
+				p += Vector3(-s * .8, -.6, 0) * panza + Vector3(s * .7, .7, 0) * ruido.get_noise_2d(u * 3 + s, w * 2.4) * .035 * sin(w * PI)
+				p.z += (.5 - u) * .10 * w
+				st.set_uv(Vector2(u * 1.2, w * 1.1))
+				st.add_vertex(p)
+		for j in NY:
+			for i in NX:
+				var e := q + j * (NX + 1) + i
+				for k in ([e, e + 1, e + NX + 1, e + 1, e + NX + 2, e + NX + 1] if s > 0 else [e, e + NX + 1, e + 1, e + 1, e + NX + 1, e + NX + 2]):
+					st.add_index(k)
+	st.generate_normals()
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = LONA
+	m.set_shader_parameter("trama", load("res://imagenes/terreno/lona.webp"))
+	a = st.commit()
+	a.surface_set_material(0, m)
+	# El fondo y las dos hojas de la entrada, recogidas
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t: Array in [[Vector3(-.6, 0, -.6), Vector3(.6, 0, -.6), Vector3(0, .88, -.58)],
+			[Vector3(-.62, 0, .6), Vector3(-.36, 0, .52), Vector3(-.01, .9, .59)], [Vector3(.62, 0, .6), Vector3(.01, .9, .59), Vector3(.36, 0, .52)]]:
+		for v: Vector3 in t:
+			st.set_uv(Vector2(v.x, 1 - v.y))
+			st.add_vertex(v)
+	st.generate_normals()
+	st.set_material(m)
+	st.commit(a)
+	var p := Figuras.Pieza.new()
+	for z: float in [-.6, .6]:
+		p.palo(Vector3(0, 0, z), Vector3(0, .95, z), .011, .009, Color("5a3d24"), 7)
+		p.palo(Vector3(0, .93, z), Vector3(0, .02, z * 1.75), .0035, .0035, Color("8d7a58"), 4)
+		for s: float in [-1.0, 1.0]:
+			p.palo(Vector3(s * .6, .03, z), Vector3(s * .74, 0, z * 1.08), .0035, .0035, Color("8d7a58"), 4)
+			p.palo(Vector3(s * .72, -.03, z * 1.08), Vector3(s * .76, .06, z * 1.1), .012, .009, Color("5a3d24"), 5)
+	a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, p.malla().surface_get_arrays(0))
+	a.surface_set_material(a.get_surface_count() - 1, Figuras.material())
+	return a
+
+
+const LONA := "
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D trama : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+float azar(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(azar(i), azar(i + vec2(1.0, 0.0)), f.x), mix(azar(i + vec2(0.0, 1.0)), azar(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+varying float y;
+void vertex() { y = VERTEX.y; }
+void fragment() {
+	float a = ruido(UV * 4.0) * 0.5 + ruido(UV * 11.0) * 0.3 + ruido(UV * 37.0) * 0.2;
+	float chorrea = ruido(vec2(UV.x * 26.0, UV.y * 2.0));
+	vec3 c = mix(vec3(0.27, 0.225, 0.15), vec3(0.44, 0.39, 0.29), a);
+	c *= 0.8 + 0.26 * chorrea;
+	// Costuras cada tanto y barro abajo
+	float costura = abs(fract(UV.x * 3.4) - 0.5);
+	c *= 1.0 - 0.4 * smoothstep(0.018, 0.006, costura);
+	c = mix(c, vec3(0.17, 0.115, 0.07), smoothstep(0.30, 0.0, y + (a - 0.5) * 0.35) * 0.75);
+	ALBEDO = c;
+	ROUGHNESS = 0.96;
+	SPECULAR = 0.1;
+	BACKLIGHT = c * 0.8;
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+	vec2 t = texture(trama, UV * 7.0).rg * 2.0 - 1.0;
+	NORMAL = normalize(NORMAL + vec3(t, 0.0) * 0.35);
+}"
+
+
 static func carpa() -> ArrayMesh:
+	if Figuras.Cuerpos.rico():
+		if not Figuras._hechas.has("carpa_rica"):
+			Figuras._hechas["carpa_rica"] = carpa_rica()
+		return Figuras._hechas["carpa_rica"]
 	return Figuras.pedir("carpa", func(p: Figuras.Pieza):
 		var tela := Color("d9cbaa")
 		for s: float in [-1.0, 1.0]:
