@@ -53,14 +53,12 @@ func ascenso(x: Dictionary) -> void:
 	c.contar("%s te saluda desde el palco" % x.jefe)
 	c.mirar(2.6, Vector3(-2.0, .72, -.35), Vector3(-.2, .6, -1.3), Vector3(-2.05, .74, -.45), Vector3(.05, .6, -.95), 33)
 	await c.esperar(.5)
-	c.posar(yo, "venia")
-	c.girar(yo, -24, .4)
+	c.posar(yo, "venia_paso")
 	await c.esperar(.5)
 	c.posar(jefe, "venia")
 	await c.esperar(1.6)
 	await c.plano(2.2, Vector3(-.55, .52, .1), Vector3(-1.45, .5, -.85), Vector3(-.65, .52, -.02), Vector3(-1.45, .5, -.84), 32)
 	c.posar(yo, "paso")
-	yo.m.rotation.y = 0
 	# De arriba: todo el desfile, y el grado nuevo
 	c.cabeza = minf(largo * .5 + .6, 2.4)
 	c.contar("")
@@ -429,7 +427,7 @@ func campo(x: Dictionary) -> void:
 	c.contar("")
 	c.mirar(4.6, Vector3(-.95, .62, .35), Vector3(-1.55, .75, -.9), Vector3(-.3, 1.5, 2.6), Vector3(-.6, .5, -1.6), 42)
 	await c.esperar(.9)
-	c.posar(yo, "venia")
+	c.posar(yo, "venia_alto")
 	await c.esperar(3.6)
 
 
@@ -495,7 +493,7 @@ func cierre(x: Dictionary) -> void:
 	c.mirar(tarda, Vector3(-.85, .5, -.5), Vector3(.1, .6, 5), Vector3(-1.0, .62, -.3), Vector3(.05, .72, .9), 40)
 	await c.esperar(tarda)
 	c.apagar("galope", .2)
-	c.posar(ch, "venia")
+	c.posar(ch, "venia_alto")
 	await c.esperar(.9)
 	# La carta, de cerca
 	var m := c.cosa(Utileria.carta(), 0, -.2)
@@ -522,7 +520,7 @@ func cierre(x: Dictionary) -> void:
 	c.contar("Tus mejores hombres marchan a Cuyo")
 	c.mirar(3.8, Vector3(-1.9, 1.05, 1.5), Vector3(.1, .6, 2.6), Vector3(-1.95, 1.1, 1.3), Vector3(.1, .55, 3.2), 44)
 	await c.esperar(1.2)
-	c.posar(queda, "venia")
+	c.posar(queda, "venia_alto")
 	await c.esperar(2.6)
 	c.cabeza = minf(largo * .5 + 1, 4.5)
 	c.contar("")

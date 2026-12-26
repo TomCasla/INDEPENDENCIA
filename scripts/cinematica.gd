@@ -30,7 +30,7 @@ const LARGO := 26  # de la plaza
 const BORDE := 86.0  # las franjas negras de arriba y abajo
 ## Ciclos por segundo de cada pose, o lo que dura si es de una sola vez.
 const VEL := {"quieto": .13, "marcha": 2.0, "carga": 2.6, "festejo": 1.5, "saluda": .8, "aplaude": 2.4, "desfila": PASO_VEL, "porta_anda": PASO_VEL, "paso": PASO_VEL, "redobla": 1.05,
-	"habla": .22, "escucha": .16, "herido": .9, "ayuda": .9, "pelea": 1.6, "huida": 3.0, "porta": .13, "inclina": .3, "alza": 1.1, "encabrita": 1.1}
+	"habla": .22, "escucha": .16, "herido": .9, "ayuda": .9, "pelea": 1.6, "huida": 3.0, "porta": .13, "inclina": .3, "alza": 1.1, "encabrita": 1.1, "venia_paso": PASO_VEL, "venia_alto": .13}
 const UNA_VEZ := ["alza", "encabrita"]
 
 static var prisa := 1.0  # la usan las pruebas
@@ -351,9 +351,9 @@ func _process(delta: float) -> void:
 				posar(g, "quieto")
 		elif ciclo > 0 and avanza > 0 and avanza < .5:
 			g.pasos = g.get("pasos", 0.0) + avanza / ciclo
-			k = fposmod(g.pasos + (g.fase * .035 if g.has("atras") and g.pose != "paso" else g.fase), 1)
-		elif g.has("atras") and g.pose in ["desfila", "porta_anda", "paso"]:
-			k = fposmod(_t * PASO_VEL + (g.fase if g.pose == "paso" else g.fase * .035), 1)  # la infantería, toda con el mismo pie
+			k = fposmod(g.pasos + (g.fase * .035 if g.has("atras") and not g.pose in ["paso", "venia_paso"] else g.fase), 1)
+		elif g.has("atras") and g.pose in ["desfila", "porta_anda", "paso", "venia_paso"]:
+			k = fposmod(_t * PASO_VEL + (g.fase if g.pose in ["paso", "venia_paso"] else g.fase * .035), 1)  # la infantería, toda con el mismo pie
 		else:
 			k = fposmod(_t * VEL.get(g.pose, 1.0) * g.vel + g.fase, 1)
 		Figuras.posar(g.m, g.pose, k, g.llega)
