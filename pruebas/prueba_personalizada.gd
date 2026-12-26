@@ -112,6 +112,7 @@ func foto(nombre: String) -> void:
 	for i in 3: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 
 
 func clic(p: Vector2) -> void:
