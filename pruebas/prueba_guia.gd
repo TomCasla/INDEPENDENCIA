@@ -50,7 +50,8 @@ func boton(t: String) -> void:
 
 
 func escena(nombre: String) -> Node:
-	for i in 900:
+	var limite := Time.get_ticks_msec() + 120000  # carga en segundo plano: tarda segundos, no cuadros
+	while Time.get_ticks_msec() < limite:
 		if current_scene and current_scene.name == nombre: break
 		await process_frame
 	ver(current_scene != null and current_scene.name == nombre, "no llegó a " + nombre)
