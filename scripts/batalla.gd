@@ -1099,7 +1099,8 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	await ra.encarar(hacia)
 	if choque:
 		ra.pose("carga")
-		ra.ir(de.lerp(hacia, .3 if b.forma == "cuadro" else .42), .55)
+		# Frenan con las bayonetas entre los de enfrente, sin meterse unos adentro de los otros
+		ra.ir(de.lerp(hacia, .2 if b.forma == "cuadro" else .27), .5)
 		if r.respuesta:
 			await rb.encarar(de, .2)
 		await _espera(.56 if not r.respuesta else .36)

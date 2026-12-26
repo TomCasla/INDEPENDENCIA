@@ -56,7 +56,7 @@ def torno(nombre, perfil, material, origen, eje, lados=48):
     """perfil: (distancia a lo largo del eje, radio)."""
     e = eje.normalized()
     if JUEGO:
-        lados = max(5, lados // 4) if lados < 40 else 14
+        lados = max(6, lados // 3) if lados < 40 else 24
     u = e.orthogonal().normalized()
     w = e.cross(u)
     vs, fs = [], []
@@ -93,7 +93,7 @@ for s in (1, -1):
     # llanta de madera en seis pinas y aro de hierro
     for k in range(6):
         vs, fs = [], []
-        n = 4 if JUEGO else 12
+        n = 6 if JUEGO else 12
         for i in range(n + 1):
             a = math.tau * (k + .012 + .976 * i / n) / 6
             for dx, rr in ((-.042, R - .085), (.042, R - .085), (.042, R - .012), (-.042, R - .012)):
@@ -105,7 +105,7 @@ for s in (1, -1):
         fs += [[0, 3, 2, 1], [n * 4 + j for j in range(4)]]
         objeto("pina", vs, fs, PINTURA, .006, False)
     vs, fs = [], []
-    n = 28 if JUEGO else 96
+    n = 36 if JUEGO else 96
     for i in range(n):
         a = math.tau * i / n
         for dx, rr in ((-.047, R - .014), (.047, R - .014), (.047, R), (-.047, R)):
@@ -141,6 +141,16 @@ palo(Vector((-.62, 0, R)), Vector((.62, 0, R)), .045, HIERRO)
 prisma("cubre_eje", [(-.09, .555), (.09, .555), (.09, .66), (-.09, .66)], -.5, .5, PINTURA)
 for y, z in ((-.34, .62), (.42, .50), (1.38, .09)):
     prisma("teleron", [(y - .07, z - .05), (y + .07, z - .07), (y + .07, z + .05), (y - .07, z + .07)], -.136, .136, PINTURA)
+# palancas para mover la cola, a los costados, y el balde colgado del eje
+for s in (1, -1):
+    palo(Vector((s * .245, .16, .66)), Vector((s * .245, 1.12, .25)), .02, MADERA, 18)
+    for y in (.34, .92):
+        prisma("grampa", [(y - .02, .56 - (y - .3) * .43 - .035), (y + .02, .56 - (y - .3) * .43 - .035), (y + .02, .56 - (y - .3) * .43 + .05), (y - .02, .56 - (y - .3) * .43 + .05)], s * .21, s * .27, HIERRO)
+cb_ = Vector((.36, .10, .25))
+torno("balde_colgado", [(0, .085), (.02, .09), (.19, .108), (.2, .1)], MADERA, cb_, Vector((0, 0, 1)), 30)
+torno("zuncho_colgado", [(.15, .107), (.175, .11)], HIERRO, cb_, Vector((0, 0, 1)), 30)
+for t in (-1, 1):
+    palo(cb_ + Vector((0, t * .1, .19)), cb_ + Vector((0, 0, .36)), .007, HIERRO, 15)
 # argolla y contera de la cola
 vs = [Vector((math.cos(a) * .085, 1.60 + math.sin(a) * .07, .07)) for a in [math.tau * i / (8 if JUEGO else 24) for i in range(9 if JUEGO else 25)]]
 for a, b in zip(vs, vs[1:]):
@@ -228,7 +238,11 @@ if JUEGO:
         m_ = me.materials[0]
         base = next(nd for nd in m_.node_tree.nodes if nd.type == "MIX").inputs[6].default_value
         metal = m_.name in ("bronce", "hierro")
-        lista = partes.setdefault(("canon_metal" if metal else "canon_mate", False), ([], [], [], [], []))
+        # Las ruedas van aparte, para que giren: alcanza con una, centrada en su eje
+        es_rueda = ob.name.split(".")[0] in ("pina", "aro", "rayo", "maza", "suncho")
+        if es_rueda and ob.matrix_world.translation.x + sum(v.co.x for v in me.vertices) < 0:
+            continue
+        lista = partes.setdefault((("rueda" if es_rueda else "canon") + ("_metal" if metal else "_mate"), False), ([], [], [], [], []))
         verts, normales, colores, datos, indices = lista
         mw = ob.matrix_world
         nm = mw.to_3x3().inverted().transposed()
@@ -243,6 +257,8 @@ if JUEGO:
                     p = mw @ me.vertices[vi].co
                     c = tinte[vi].color
                     hechos[clave] = len(verts)
+                    if es_rueda:
+                        p = p - Vector((.56, 0, R))
                     verts.append((p.x * .379, p.z * .379, -p.y * .379))
                     normales.append((n.x, n.z, -n.y))
                     colores.append((base[0] * c[0], base[1] * c[1], base[2] * c[2], 0))

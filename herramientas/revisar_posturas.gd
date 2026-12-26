@@ -4,7 +4,7 @@ extends SceneTree
 ## Cada fila es una postura; las columnas, los ángulos (por defecto de frente, tres cuartos, de costado y de espaldas).
 ## foco: cuerpo (todo), manos (del pecho a la cintura), pies o cara. Los ángulos van en grados, separados por comas.
 const FOCOS := {"cuerpo": [Vector3(0, .72, 0), 1.75], "manos": [Vector3(0, .68, .1), .72], "pies": [Vector3(0, .16, 0), .7], "cara": [Vector3(0, .93, 0), .45],
-	"jinete": [Vector3(0, .85, .05), 2.15], "montado": [Vector3(0, 1.1, .1), 1.0], "patas": [Vector3(0, .35, 0), 1.3]}
+	"jinete": [Vector3(0, .85, .05), 2.15], "montado": [Vector3(0, 1.1, .1), 1.0], "bandera": [Vector3(0, 1.2, 0), 2.9], "patas": [Vector3(0, .35, 0), 1.3]}
 
 func _init() -> void:
 	_ir()
@@ -16,7 +16,7 @@ func _ir() -> void:
 	var poses := a[2].split(",")
 	var bando := int(a[3]) if a.size() > 3 else 0
 	var cat := int(a[4]) if a.size() > 4 else 1
-	var foco: Array = FOCOS[a[5] if a.size() > 5 else ("jinete" if tipo in ["C", "K"] else "cuerpo")]
+	var foco: Array = FOCOS[a[5] if a.size() > 5 else ("jinete" if tipo in ["C", "K", "L"] else "cuerpo")]
 	var giros := (a[6] if a.size() > 6 else "0,43,90,145").split(",")
 	var cuadro := SubViewport.new()
 	const LADO := 520
@@ -39,6 +39,8 @@ func _ir() -> void:
 	var f := MeshInstance3D.new(); m.add_child(f)
 	F.vestir(f, tipo, bando, 10 if tipo in ["J", "K"] else 0, cat)
 	f.extra_cull_margin = 9
+	if tipo in ["N", "L"]:
+		F.Cuerpos.llevar_asta(f, load("res://scripts/utileria.gd").bandera(bando, 2.1, .84))
 	var hoja := Image.create(LADO * giros.size(), LADO * poses.size(), false, Image.FORMAT_RGB8)
 	for fila in poses.size():
 		var p := poses[fila].split("@")

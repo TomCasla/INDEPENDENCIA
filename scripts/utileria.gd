@@ -11,20 +11,29 @@ render_mode cull_disabled;
 uniform bool realista = false;
 uniform float quema = 0.0;
 uniform float viento = 1.0;
+uniform vec2 tam = vec2(0.8, 0.53);
 varying vec2 u;
 float azar(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float ruido(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(azar(i), azar(i + vec2(1.0, 0.0)), f.x), mix(azar(i + vec2(0.0, 1.0)), azar(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+// Dónde está cada punto de la tela: una onda larga que nace en el asta y crece hacia la punta, otra más corta que la
+// cruza, y el peso del paño. Sin viento se cae y se junta contra el asta.
+vec3 pano(vec2 q) {
+	float a = q.x * 7.0 - TIME * 5.0 * viento + q.y * 1.3;
+	float b = q.x * 11.5 - TIME * 7.1 * viento - q.y * 3.4 + 1.7;
+	float s = smoothstep(0.0, 0.4, q.x);
+	float cae = (1.0 - viento) * q.x;
+	vec3 p = vec3(q.x * tam.x * (1.0 - 0.6 * cae - 0.05 * q.x * viento), (0.5 - q.y) * tam.y, 0.0);
+	p.z = (sin(a) * 0.055 * q.x + sin(b) * 0.016 * s + sin(q.y * 4.6 - q.x * 3.0 + TIME * 1.7) * 0.014 * s) * viento + sin(q.x * 16.0) * 0.03 * cae;
+	p.y += (sin(a * 0.7 + 1.0) * 0.018 * viento - 0.055 * q.x) * q.x - cae * 0.34;
+	return p;
+}
 void vertex() {
 	u = UV;
-	float a = UV.x * 7.0 - TIME * 5.0 * viento + UV.y * 1.3;
-	float cae = (1.0 - viento) * UV.x;
-	VERTEX.z += sin(a) * 0.055 * UV.x * viento + sin(UV.x * 16.0) * 0.03 * cae;
-	VERTEX.y += sin(a * 0.7 + 1.0) * 0.018 * UV.x * viento - UV.x * UV.x * 0.03 - cae * 0.34;
-	VERTEX.x *= 1.0 - 0.6 * cae;
-	NORMAL = normalize(vec3(-cos(a) * 0.6 * UV.x * viento, 0.0, 1.0));
+	VERTEX = pano(UV);
+	NORMAL = normalize(cross(pano(UV + vec2(0.01, 0.0)) - VERTEX, pano(UV - vec2(0.0, 0.01)) - VERTEX));
 }
 void fragment() {
 	vec3 c;
@@ -141,16 +150,26 @@ static func tela(bando: int, ancho := .8) -> MeshInstance3D:
 	var q := PlaneMesh.new()
 	q.orientation = PlaneMesh.FACE_Z
 	q.size = Vector2(ancho, ancho * .667)
-	q.subdivide_width = 22
-	q.subdivide_depth = 6
+	q.subdivide_width = 30
+	q.subdivide_depth = 10
 	q.center_offset = Vector3(ancho / 2, 0, 0)
 	var m := MeshInstance3D.new()
 	m.mesh = q
 	var mat := ShaderMaterial.new()
 	mat.shader = _tela
 	mat.set_shader_parameter("realista", bando == 1)
+	mat.set_shader_parameter("tam", q.size)
 	m.material_override = mat
 	return m
+
+
+## Acomoda la tela al asta, que puede ir inclinada, y al viento que le llega.
+static func flamear(t: Node3D, viento: Vector3) -> void:
+	var asta := (t.get_parent() as Node3D).global_basis
+	var y := asta.y.normalized()
+	var x := viento - y * viento.dot(y)
+	x = x.normalized() if x.length() > .05 else asta.x.normalized()
+	t.global_basis = Basis(x, y, x.cross(y)).scaled_local(Vector3.ONE * asta.y.length())
 
 
 ## El cabildo: dos plantas de arcos y la torre en el medio. Mira hacia +Z y mide 5 de ancho.

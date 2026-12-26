@@ -32,6 +32,8 @@ uniform sampler2D poses : filter_nearest, repeat_disable;
 instance uniform vec4 cuadro = vec4(0.0);
 // Cuánto se corre (x, y, z) sin mover el nodo, y qué tan apagado está
 instance uniform vec4 corrido = vec4(0.0);
+// La pendiente del suelo: cuánto sube hacia x y hacia z, y si se acomoda todo el cuerpo (el caballo) o solo los pies
+instance uniform vec4 ladera = vec4(0.0);
 varying vec4 col;
 varying float brillo;
 varying vec3 tela;
@@ -51,14 +53,15 @@ mat4 mover(int h) {
 void vertex() {
 	mat4 m = mover(int(CUSTOM0.x + 0.5));
 	if (CUSTOM0.z > 0.001) m = m * (1.0 - CUSTOM0.z) + mover(int(CUSTOM0.y + 0.5)) * CUSTOM0.z;
-	VERTEX = (m * vec4(VERTEX, 1.0)).xyz + corrido.xyz;
+	tela = VERTEX;  // la trama y las manchas van fijas sobre el cuerpo en reposo
+	VERTEX = (m * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y += dot(VERTEX.xz, ladera.xy) * max(ladera.z, 1.0 - smoothstep(0.1, 0.5, VERTEX.y));
+	VERTEX += corrido.xyz;
 	vec3 NR = NORMAL;
 	NORMAL = normalize(mat3(m) * NORMAL + vec3(0.0, 1e-5, 0.0));
 	float s = cuadro.w;
 	col = COLOR;
 	float k = COLOR.a;
-	// Trama y manchas de la tela y el cuero, fijas sobre el cuerpo en reposo
-	tela = VERTEX;
 	es_tela = k > 0.4 && k < 0.6 ? 1.0 : 0.0;
 	if (k > 0.65 && k < 0.85) col.rgb *= mix(vec3(0.74, 0.66, 0.6), vec3(1.12, 1.1, 1.08), fract(s * 7.31));
 	else if (k > 0.4 && k < 0.6) col.rgb *= 0.84 + 0.26 * fract(s * 3.77);
@@ -168,6 +171,7 @@ static var _mallas := {}
 static var _material: ShaderMaterial
 static var _filas := {}  # grupo/pose -> [primera fila, cuadros, si da la vuelta]
 static var _azar := 0
+static var _astas := {}  # fila -> cómo queda el asta del abanderado
 
 
 class Cuerpo:
@@ -362,6 +366,7 @@ static func _grupo(tipo: String) -> String:
 
 
 ## Le pone el cuerpo a un nodo. tipo: I infantería, F fusilero, J general, S artillero, T tambor, C jinete, K general a caballo,
+## N abanderado a pie, L abanderado a caballo (el asta y la tela van aparte: ver llevar_asta),
 ## y para las cinemáticas, D soldado sin fusil, V vecino y M vecina (pelaje: cómo van vestidos).
 ## pelaje: el del caballo; en J y K, sumarle 10 por cada lugar en PERSONAJES.
 ## cat: la categoría (ver categorias.gd). La milicia va de poncho y sombrero; los enlistados, de uniforme sin adornos;
@@ -391,6 +396,10 @@ static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> vo
 	# No todos festejan igual
 	if pose == "festejo" and m.get_meta("grupo") == "I":
 		pose = ["festejo", "festejo_gorro", "festejo", "festejo_dos"][int(m.get_meta("propio") * 4)]
+	elif pose == "quieto" and m.get_meta("grupo") == "I" and m.get_meta("propio") < .36:
+		pose = "quieto_dos"
+	elif pose == "pelea" and m.get_meta("grupo") == "I" and fmod(m.get_meta("propio") * 7, 1) < .45:
+		pose = "pelea_dos"
 	var f: Array = _filas.get(m.get_meta("grupo") + pose, [])
 	if f.is_empty():
 		f = _filas[m.get_meta("grupo") + "quieto"]
@@ -411,10 +420,30 @@ static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> vo
 	else:
 		m.set_meta("fila", f[0] + (b if x > .5 else a))
 	m.set_instance_shader_parameter("cuadro", Vector4(f[0] + a, f[0] + b, x, m.get_meta("propio")))
+	if m.has_meta("asta"):
+		var t: Transform3D = (_astas[f[0] + a] as Transform3D).interpolate_with(_astas[f[0] + b], x)
+		var l: Vector3 = m.get_meta("ladera", Vector3.ZERO)
+		t.origin += m.get_meta("corrido", Vector3.ZERO) + Vector3(0, (t.origin.x * l.x + t.origin.z * l.y) * maxf(l.z, 1 - smoothstep(.1, .5, t.origin.y)), 0)
+		m.get_meta("asta").transform = t
+
+
+## Le da a un abanderado (N o L) su bandera, que sigue a la mano en cada pose.
+static func llevar_asta(m: MeshInstance3D, asta: Node3D) -> void:
+	m.add_child(asta)
+	m.set_meta("asta", asta)
+	asta.transform = _astas[m.get_meta("fila")]
+
+
+## Cómo es el suelo donde pisa, en sus propios ejes: cuánto sube hacia +X y hacia +Z. Los pies siguen la pendiente y el
+## cuerpo queda derecho; el caballo (todo) se acomoda entero.
+static func pisar(m: MeshInstance3D, x: float, z: float, todo := false) -> void:
+	m.set_meta("ladera", Vector3(x, z, float(todo)))
+	m.set_instance_shader_parameter("ladera", Vector4(x, z, float(todo), 0))
 
 
 ## Corre el dibujo sin mover el nodo, y lo apaga si está caído.
 static func correr(m: MeshInstance3D, d: Vector3, apagado := 0.0) -> void:
+	m.set_meta("corrido", d)
 	m.set_instance_shader_parameter("corrido", Vector4(d.x, d.y, d.z, apagado))
 
 
@@ -437,23 +466,29 @@ static func material() -> ShaderMaterial:
 static func _textura() -> ImageTexture:
 	var datos := PackedFloat32Array()
 	var fila := 0
-	for g: String in ["I", "J", "S", "T", "C", "V"]:
+	for g: String in ["I", "N", "J", "S", "T", "C", "L", "V"]:
 		for pose: String in Poses.CUADROS:
 			if pose == "alza" and not g in ["J", "C"]:
 				continue
-			if Poses.DE_ESCENA.has(pose):
+			if g in ["N", "L"]:
+				if not pose in Poses.CON_BANDERA or (pose == "paso" and g == "N"):
+					continue
+			elif Poses.DE_ESCENA.has(pose):
 				if not g in Poses.DE_ESCENA[pose]:
 					continue
 			elif g == "V" and not pose in Poses.GENTE:
 				continue
-			if (pose == "encabrita") != (g == "C") and pose == "encabrita" or (pose == "redobla" and g != "T") or (g == "C" and pose in ["muere2", "muere3", "muere4", "muere5", "recarga", "rodilla", "rodilla_tira"]):
+			if (pose == "encabrita") != (g in ["C", "L"]) and pose == "encabrita" or (pose == "redobla" and g != "T") or (g in ["C", "L"] and pose in ["muere2", "muere3", "muere4", "muere5", "recarga", "rodilla", "rodilla_tira"]):
 				continue
 			var cuadros: int = Poses.CUADROS[pose]
 			var vuelta := not pose in Poses.UNA_VEZ
 			_filas[g + pose] = [fila, cuadros, vuelta]
 			for i in cuadros:
 				var k := float(i) / (cuadros if vuelta else maxi(1, cuadros - 1))
-				for t in Poses.huesos(Poses.armar(g, pose, k), g in ["C", "L"], g == "I"):
+				var huesos := Poses.huesos(Poses.armar(g, pose, k), g in ["C", "L"], g == "I")
+				if g in ["N", "L"]:
+					_astas[fila] = huesos[Poses.ARMA].orthonormalized()
+				for t in huesos:
 					var b := t.basis
 					datos.append_array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z])
 				fila += 1
@@ -466,7 +501,7 @@ static func _armar(tipo: String, bando: int, pelaje: int, cat: int, fino: bool, 
 	var p := Cuerpo.new()
 	p.fino = fino
 	p.primer_plano = tipo in ["J", "K"]
-	if tipo in ["C", "K"]:
+	if tipo in ["C", "K", "L"]:
 		_caballo(p, bando, PELAJES[pelaje % 10 % PELAJES.size()])
 	_quien = PERSONAJES[pelaje / 10] if tipo in ["J", "K"] else {}
 	if tipo in ["V", "M"]:
@@ -518,7 +553,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	const T := Poses.TORSO
 	var jefe := tipo in ["J", "K"]
 	var poncho := bando == 2 or (cat == 0 and not jefe)
-	var montado := tipo in ["C", "K"]
+	var montado := tipo in ["C", "K", "L"]
 	var elite := cat == 3 and not poncho and not jefe
 	var casaca: Color = (CASACA_RICA if rico() else CASACA)[bando]
 	var vivo: Color = (VIVO_RICO if rico() else VIVO)[("F" if tipo == "F" else "I") + str(bando)]
@@ -579,12 +614,15 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 			p.parte("mochila", paleta)
 			p.parte("cartuchera", paleta)
 	# Lo que lleva en la cabeza
-	var fondo := [1.0, .054, .062, -.004]
+	var fondo := [1.0, .056, .06, .016]
 	if persona == 2:
+		fondo = [.955, .05, .05, .014]
 		p.parte("sombrero_alzado", paleta)
 	elif jefe:
+		fondo = [.955, .05, .034, .022]
 		p.parte("bicornio", paleta)
 	elif poncho:
+		fondo = [.955, .05, .05, .014]
 		p.parte("sombrero", paleta)
 	else:
 		p.parte("morrion", paleta)
@@ -592,10 +630,11 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 			const G := Poses.GORRO
 			p.tubo([[Vector3(0, 1.09, .045), .008, .008, ORO, G], [Vector3(0, 1.12, .045), .022, .022, vivo, G], [Vector3(0, 1.165, .04), .02, .02, vivo, G], [Vector3(0, 1.19, .035), .006, .006, vivo, G]], 7)
 	# El fondo oscuro del sombrero, que se ve cuando se cae
-	if fondo:
-		p.tubo([[Vector3(0, fondo[0], fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO], [Vector3(0, fondo[0] + .03, fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO]], 12, false)
+	p.tubo([[Vector3(0, fondo[0], fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO], [Vector3(0, fondo[0] + .03, fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO]], 12, false)
 	# Lo que lleva en la mano
-	if tipo in ["I", "F"]:
+	if tipo == "L":
+		pass
+	elif tipo in ["I", "F"]:
 		_fusil(p)
 	elif jefe or montado:
 		_sable(p)
@@ -604,6 +643,8 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 			p.tubo([[Vector3(.1, .47, -.02), .012, .016, NEGRO, P, Poses.MUSLO_I, .2], [Vector3(.13, .2, -.16), .009, .012, NEGRO, P, Poses.MUSLO_I, .4]], 6)
 		p.filo = 0
 	elif tipo == "S":
+		# El botafuego, con la mecha encendida en la punta
+		p.tubo([[Vector3(0, 0, 0), .008, .008, MADERA, Poses.BAQUETA], [Vector3(0, .5, 0), .007, .007, MADERA, Poses.BAQUETA], [Vector3(0, .5, 0), .011, .011, Color("b9a888"), Poses.BAQUETA], [Vector3(0, .56, .004), .009, .009, Color("b9a888"), Poses.BAQUETA], [Vector3(0, .575, .012), .006, .006, Color("ff7a2a"), Poses.BAQUETA]], 6)
 		p.tubo([[Vector3(0, 0, 0), .011, .011, MADERA, Poses.ARMA], [Vector3(0, .95, 0), .011, .011, MADERA, Poses.ARMA]], 6)
 		p.tubo([[Vector3(0, .93, 0), .02, .02, Color("7a6d58"), Poses.ARMA], [Vector3(0, .95, 0), .036, .036, Color("7a6d58"), Poses.ARMA], [Vector3(0, 1.05, 0), .036, .036, Color("7a6d58"), Poses.ARMA], [Vector3(0, 1.065, 0), .02, .02, Color("7a6d58"), Poses.ARMA]], 8)
 	elif tipo == "T":
