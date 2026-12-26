@@ -17,6 +17,10 @@ mapa.jpg, mapa-norte.webp y regiones.png: dibujados con herramientas/dibujar_map
 
 terreno/: armadas con herramientas/armar_texturas.py a partir de texturas de Poly Haven (polyhaven.com), licencia CC0:
 forrest_ground_01, dry_ground_rocks, rock_face_03 y bark_brown_02. Las hojas y el humo son propios.
+Para la estética realista (herramientas/armar_realista.py, en prueba y apagada):
+- cerros-*: alturas reales de Terrain Tiles, de Mapzen (SRTM, cortesía del U.S. Geological Survey).
+- ramas.png, pasto-seco.png, lana.webp, lona.webp y cielo-*.webp: Poly Haven (CC0), de island_tree_02, searsia_lucida,
+  grass_medium_02, caban, hessian_230, table_mountain_1_puresky y kloppenheim_06_puresky.
 
 historia/: escenas del juego (herramientas/sacar_historia.gd) y retirada.webp, un recorte de mapa.jpg con la ruta aproximada
 (herramientas/dibujar_ruta.py). El recorrido es orientativo.

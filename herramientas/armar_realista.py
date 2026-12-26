@@ -3,8 +3,9 @@
 - cerros-*.png: cerros de verdad, para el fondo. Alturas de Terrain Tiles (Mapzen; SRTM, dominio público), bajadas de
   s3.amazonaws.com/elevation-tiles-prod. R y G son la altura en 16 bits. cerros-*-relieve.png: hacia dónde mira cada
   ladera (R, G) y cuánto cielo ve (B), para que las quebradas queden en sombra.
-- ramas.png, matas-secas.png: ramas y pastos armados con hojas de Poly Haven (CC0): island_tree_02, searsia_lucida, grass_medium_02.
+- ramas.png, pasto-seco.png: ramas y pastos armados con hojas de Poly Haven (CC0): island_tree_02, searsia_lucida, grass_medium_02.
 - lana.webp y lona.webp: relieve de caban y hessian_230 (Poly Haven, CC0).
+- cielo-*.webp: table_mountain_1_puresky y kloppenheim_06_puresky (Poly Haven, CC0).
 En <carpeta> van las originales en 1k: arb/*.png, mod/grass_medium_02/textures/*, tex/*.jpg.
 """
 import io, math, random, sys, urllib.request
