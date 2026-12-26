@@ -1109,6 +1109,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if Reglas.a_caballo(a) and b.forma == "cuadro":
 			ra.pose("encabrita", .25)
 		else:
+			ra.emparejar(rb, r.respuesta > 0)
 			ra.pose("pelea")
 		if r.respuesta:
 			rb.pose("pelea")
@@ -1290,6 +1291,20 @@ func _detallar(cuerpos: Array) -> void:
 		Cuerpos.detallar(m, _de_cerca)
 
 
+## Con la cámara cerca, solo llevan el modelo completo los que están cerca de ella; el resto, que apenas se distingue, el simple.
+func _ajustar_detalle() -> void:
+	var cerca := distancia < 9.5
+	if cerca == _de_cerca and (not cerca or Engine.get_process_frames() % 12):
+		return
+	_de_cerca = cerca
+	for m: MeshInstance3D in get_tree().get_nodes_in_group("cuerpos"):
+		var fino: bool = m.get_meta("fino", true)
+		# El margen evita que uno que está en el borde cambie a cada rato
+		var va := cerca and cam.global_position.distance_to(m.global_position) < (10.2 if fino else 9.5)
+		if va != fino:
+			Cuerpos.detallar(m, va)
+
+
 func _numero(p: Vector3, n: int) -> void:
 	_texto(p, "-%d" % n, Color("ffd0b8"))
 
@@ -1452,9 +1467,7 @@ func _process(delta: float) -> void:
 	if _cierre:
 		esc.ralear([], Vector2i.ZERO, delta / Engine.time_scale)
 		return
-	if (distancia < 9.5) != _de_cerca:
-		_de_cerca = distancia < 9.5
-		_detallar(get_tree().get_nodes_in_group("cuerpos"))
+	_ajustar_detalle()
 	var inclina := deg_to_rad(clampf(lerpf(26, 43, clampf((distancia - 6) / 9, 0, 1)) + inclinar, 12, 72))
 	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
 	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)
