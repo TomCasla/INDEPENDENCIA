@@ -8,7 +8,7 @@ const Poses := preload("res://scripts/poses.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Utileria := preload("res://scripts/utileria.gd")
 const ESCALA := 0.5
-const PASA := .16  # lo que tarda en pasar de una pose a la otra
+const PASA := .2  # lo que tarda en pasar de una pose a la otra
 const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
 ## Jinetes con su caballo entero: los de atrás van en los huecos de los de adelante.
 const JINETES := [Vector2(0, .27), Vector2(-.32, .22), Vector2(.32, .22), Vector2(-.16, -.32), Vector2(.17, -.32)]
@@ -185,7 +185,7 @@ func _lugares(cual: String, n: int, porta := false) -> Array[Dictionary]:
 			_:
 				# De a cuatro, con lugar para los codos, y cada fila corrida para asomar entre los de adelante
 				var en_fila := mini(4, n - (i / 4) * 4)
-				var corre := .045 if (i / 4) % 2 else -.045
+				var corre := .0575 if (i / 4) % 2 else -.0575
 				r.append({p = Vector2((i % 4 - (en_fila - 1) / 2.0) * .23 + corre, .27 - (i / 4) * .25), r = 0.0, rodilla = false})
 	if porta and r:
 		r[mini(1, n - 1)].porta = true

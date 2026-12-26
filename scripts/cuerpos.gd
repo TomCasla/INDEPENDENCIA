@@ -49,7 +49,18 @@ mat4 hueso(int fila, int h) {
 mat4 mover(int h) {
 	mat4 a = hueso(int(cuadro.x), h);
 	mat4 b = hueso(int(cuadro.y), h);
-	return a * (1.0 - cuadro.z) + b * cuadro.z;
+	mat4 m = a * (1.0 - cuadro.z) + b * cuadro.z;
+	if (h >= 13 && h <= 15) {
+		// El arma y el gorro son rígidos: al pasar de una pose a otra giran alrededor de la mano, sin achicarse
+		vec3 pivote = vec3(0.0, h == 14 ? 1.0 : 0.25, 0.0);
+		vec3 en = (m * vec4(pivote, 1.0)).xyz;
+		float largo = mix(length(a[1].xyz), length(b[1].xyz), cuadro.z);
+		vec3 y = normalize(m[1].xyz + vec3(1e-5, 0.0, 0.0));
+		vec3 x = normalize(m[0].xyz - y * dot(m[0].xyz, y) + vec3(0.0, 0.0, 1e-5));
+		mat3 g = mat3(x, y, cross(x, y)) * largo;
+		m = mat4(vec4(g[0], 0.0), vec4(g[1], 0.0), vec4(g[2], 0.0), vec4(en - g * pivote, 1.0));
+	}
+	return m;
 }
 void vertex() {
 	mat4 m = mover(int(CUSTOM0.x + 0.5));
