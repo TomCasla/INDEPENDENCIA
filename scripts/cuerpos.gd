@@ -301,6 +301,9 @@ static func detallar(m: MeshInstance3D, fino: bool) -> void:
 
 ## Pone a un hombre en un momento (de 0 a 1) de una animación. llega: cuánto terminó de pasar desde la pose anterior.
 static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> void:
+	# No todos festejan igual
+	if pose == "festejo" and m.get_meta("grupo") == "I":
+		pose = ["festejo", "festejo_gorro", "festejo", "festejo_dos"][int(m.get_meta("propio") * 4)]
 	var f: Array = _filas.get(m.get_meta("grupo") + pose, [])
 	if f.is_empty():
 		f = _filas[m.get_meta("grupo") + "quieto"]
