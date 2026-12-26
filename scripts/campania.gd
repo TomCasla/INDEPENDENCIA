@@ -107,7 +107,20 @@ const GRADOS := [
 ]
 ## Contratos con un general: ganar unas batallas contra GRANDE hombres o más antes de que venza el plazo.
 ## Cada uno cumplido es un ascenso, hasta coronel.
-const ADELANTO := 600  # pesos al firmar, salvo que el anterior haya vencido
+## Lo que da cada general al firmar, salvo que el contrato anterior haya vencido: pesos y gente (C caballería, I infantería).
+const PAGA_GENERAL := {"Güemes": {adelanto = 450, tipo = "C", hombres = 20}, "Belgrano": {adelanto = 600, tipo = "I", hombres = 30}}
+const ADELANTO := 600  # lo que daban todos en las partidas viejas
+const NOMBRE_MAX := 24
+## Ofensivas patriotas: cada tanto un general ataca un pueblo del rey (nunca los del objetivo). Se puede ir con él:
+## hay que marchar sobre el pueblo antes de que venza el plazo, y sus hombres pelean en el asalto.
+const PRIMERA_OFENSIVA := 50  # días desde que firmás por primera vez
+const ENTRE_OFENSIVAS := [60, 90]
+const PLAZO_OFENSIVA := 15
+const CHANCE_OFENSIVA := .45  # de que lo tomen sin vos
+const ALIADOS := {
+	"Güemes": [{tipo = "C", hombres = 24, cat = 1, nombre = "Infernales de Güemes"}, {tipo = "I", hombres = 24, cat = 0, nombre = "Gauchos de Salta"}],
+	"Belgrano": [{tipo = "I", hombres = 30, cat = 1, nombre = "Cazadores de Belgrano"}, {tipo = "F", hombres = 20, cat = 1, nombre = "Pardos y Morenos"}],
+}
 const CONTRATO := {victorias = 3, dias = 120, premio = 300}
 const SEGUNDA := 100  # hasta cuántos hombres completa la tropa si el anterior venció: sin plata ni gente no se sale más del pozo
 const FICHA_MIN := 5
@@ -242,9 +255,9 @@ static var dado := RandomNumberGenerator.new()
 
 # --- Partida ---
 
-static func nueva(nivel: String) -> void:
+static func nueva(nivel: String, nombre_ := "") -> void:
 	e = {
-		version = VERSION, nivel = nivel, dia = 0, lugar = INICIO, plata = PLATA,
+		version = VERSION, nivel = nivel, nombre = limpiar_nombre(nombre_), ofensiva = {}, proxima_ofensiva = PRIMERA_OFENSIVA, dia = 0, lugar = INICIO, plata = PLATA,
 		ejercito = [{tipo = "G", hombres = FUERZA}, {tipo = "I", hombres = FUERZA, cat = 0, exp = 0.0}, {tipo = "F", hombres = FUERZA, cat = 0, exp = 0.0}],
 		peleas = 0.0, sin_descanso = 0, voluntarios = {}, repone = {}, partidas = [], victorias = 0, derrotas = 0, jefe = "",
 		grado = 0, expedicion = {}, ayuda = -REPONE, contrato = {}, cumplidos = 0, vencido = false, carta = "",
@@ -281,7 +294,7 @@ static func resumen(n: int) -> String:
 	var total := 0
 	for f: Dictionary in d.ejercito:
 		total += de_ficha(f)
-	return "%s, %s, %d hombres%s" % [LUGARES[d.lugar].nombre, fecha(d.dia), total, ", capítulo 1 cumplido" if d.cerrado else ""]
+	return "%s%s, %s, %d hombres%s" % [d.nombre + ": " if d.get("nombre", "") else "", LUGARES[d.lugar].nombre, fecha(d.dia), total, ", capítulo 1 cumplido" if d.cerrado else ""]
 
 
 static func hay_guardada() -> bool:
@@ -323,6 +336,8 @@ static func _leer(n: int) -> Dictionary:
 		# De antes de los asedios
 		d.merge({ciudades = {}, sitio = {}, ataque = d.dia + PRIMER_SITIO, noticias = [], espiado = -99, perdida = false, columna = 0})
 	_fundar(d)  # los lugares que no estaban cuando se guardó
+	if not d.has("ofensiva"):
+		d.merge({ofensiva = {}, proxima_ofensiva = d.dia + PRIMERA_OFENSIVA})
 	if not d.has("experiencia"):
 		# De antes de las habilidades: algo por lo que ya peleó
 		d.merge({experiencia = d.victorias * Habilidades.POR_VICTORIA_VIEJA, habilidades = []})
@@ -357,6 +372,42 @@ static func _fundar(d: Dictionary) -> void:
 			# Una aldea que no existía cuando se guardó es del bando que tenga el lugar del que depende
 			var de: String = LUGARES[k].get("sigue", "")
 			d.ciudades[k] = {bando = int(d.ciudades[de].bando if d.ciudades.has(de) else LUGARES[k].has("realista")), guarnicion = LUGARES[k].guarnicion, barricada = 1 if LUGARES[k].has("realista") else 0, canon = 0, viveres = 0}
+
+
+# --- El nombre ---
+
+static func limpiar_nombre(t: String) -> String:
+	return t.replace("[", "").replace("]", "").strip_edges().left(NOMBRE_MAX)
+
+
+## El nombre que eligió el jugador, o "".
+static func nombre() -> String:
+	return e.get("nombre", "")
+
+
+## Cómo se lo nombra: "Capitán Paz", "Paz" si todavía no tiene grado, o "Vos".
+static func tratamiento() -> String:
+	var g: String = GRADOS[e.grado].nombre if e.get("grado", 0) else ""
+	return " ".join([g, nombre()].filter(func(x: String): return x != "")) if g or nombre() else "Vos"
+
+
+# --- La pelea guardada (en Difícil no se la puede deshacer saliendo) ---
+
+static func guardar_pelea(estado: Dictionary) -> void:
+	var p := pelea.duplicate()
+	p.erase("reanudar")
+	e.batalla = {pelea = p, viaje = viaje, estado = estado}
+	guardar()
+
+
+## Deja lista la pelea que quedó a medias. Devuelve si había.
+static func reanudar() -> bool:
+	if not e.has("batalla"):
+		return false
+	pelea = e.batalla.pelea.duplicate(true)
+	viaje = e.batalla.viaje.duplicate(true)
+	pelea.reanudar = e.batalla.estado
+	return true
 
 
 # --- Cuentas ---
@@ -1016,6 +1067,55 @@ static func _guerra() -> void:
 			_resolver_solo()
 	elif e.dia >= e.ataque:
 		_empezar_sitio()
+	if e.ofensiva:
+		# Si vas en camino, te esperan
+		if e.dia >= e.ofensiva.vence and e.expedicion.get("objetivo") != e.ofensiva.lugar:
+			_resolver_ofensiva()
+	elif e.dia >= e.proxima_ofensiva:
+		_empezar_ofensiva()
+
+
+# --- Las ofensivas patriotas ---
+
+static func blancos_de_ofensiva() -> Array:
+	return LUGARES.keys().filter(func(k: String): return not propia(k) and not k in OBJETIVO and e.expedicion.get("objetivo") != k and caminos_de(k).any(func(s): return propia(s[1])))
+
+
+static func _empezar_ofensiva() -> void:
+	var l := blancos_de_ofensiva()
+	if l.is_empty():
+		e.proxima_ofensiva = e.dia + REINTENTA
+		return
+	var otro: String = "Belgrano" if e.jefe == "Güemes" else "Güemes"
+	var cual: String = l[dado.randi() % l.size()]
+	e.ofensiva = {jefe = e.jefe if dado.randf() < .65 else otro, lugar = cual, vence = e.dia + PLAZO_OFENSIVA}
+	e.noticias.append({clase = "ofensiva", lugar = cual})
+
+
+static func _terminar_ofensiva() -> void:
+	e.ofensiva = {}
+	e.proxima_ofensiva = e.dia + dado.randi_range(ENTRE_OFENSIVAS[0], ENTRE_OFENSIVAS[1])
+
+
+## El asalto del general sin el jugador.
+static func _resolver_ofensiva() -> void:
+	var l: String = e.ofensiva.lugar
+	var jefe: String = e.ofensiva.jefe
+	_terminar_ofensiva()
+	if propia(l):
+		return
+	if dado.randf() < CHANCE_OFENSIVA:
+		_tomar(l)
+		e.noticias.append({clase = "ofensiva_gana", lugar = l, jefe = jefe})
+	else:
+		e.ciudades[l].guarnicion = maxi(20, roundi(e.ciudades[l].guarnicion * .7))
+		e.noticias.append({clase = "ofensiva_pierde", lugar = l, jefe = jefe})
+
+
+## Qué general está atacando ese pueblo ahora, o "".
+static func ofensiva_en(l: String) -> String:
+	var o: Dictionary = e.get("ofensiva", {})
+	return o.jefe if o and o.lugar == l else ""
 
 
 ## Los lugares que empezaron patriotas y ahora son realistas, sin contar las aldeas.
@@ -1098,6 +1198,8 @@ static func _cae(l: String, quedan_: int) -> void:
 
 ## Una ciudad realista pasa a manos patriotas.
 static func _tomar(l: String) -> void:
+	if ofensiva_en(l):
+		_terminar_ofensiva()
 	e.ciudades[l] = {bando = 0, guarnicion = RECIEN_TOMADA, barricada = 0, canon = 0, viveres = 0}
 	if LUGARES[l].has("realista"):
 		e.ciudades[l].tomada = true
@@ -1363,6 +1465,10 @@ static func preparar_pelea(esperar := false) -> void:
 		propias.append_array(_guarnicion_en_fichas(ciudad))
 	elif ev.clase == "asalto":
 		ciudad = e.expedicion.objetivo
+		var jefe_amigo := ofensiva_en(ciudad)
+		if jefe_amigo:
+			for f: Dictionary in ALIADOS[jefe_amigo]:
+				propias.append(f.merged({aliado = true}))
 	var moral: int = r.get("moral", 1)
 	if ev.clase == "asalto" and e.expedicion.sitiando >= QUIEBRA:
 		moral = 0
@@ -1429,8 +1535,8 @@ static func _sortear_campo(terreno: String, medida := "chico", seco := false) ->
 	return campo
 
 
-static func preparar_prologo(nivel: String) -> void:
-	pelea = {prologo = true, nivel = nivel}
+static func preparar_prologo(nivel: String, nombre_ := "") -> void:
+	pelea = {prologo = true, nivel = nivel, nombre = nombre_}
 
 
 ## como: gana, pierde o retirada. filas: por cada ficha propia que peleó, en orden, {pie, huidos, caidos}.
@@ -1519,7 +1625,7 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 			t += "\n\n" + _sumar_victoria()
 	else:
 		destino = viaje.desde
-		e.derrotas += int(como == "pierde")
+		e.derrotas += 1  # la retirada también cuenta
 		if como == "pierde" and e.jefe:
 			destino = base()
 			if destino != viaje.desde:
@@ -1544,6 +1650,7 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 	if ciudad:
 		destino = _cerrar_ciudad(como, ev.clase, ciudad, quedan_rival, milicia, destino)
 	e.expedicion.erase("socorro")
+	e.erase("batalla")
 	# En el camino a una ciudad sitiada: al volver al mapa se elige cómo entrar
 	var cerco := como == "gana" and ciudad == "" and viaje.has("camino") and not sitio_en(destino).is_empty()
 	if cerco:
@@ -1586,6 +1693,8 @@ static func _cerrar_ciudad(como: String, clase: String, l: String, quedan_rival:
 			_tomar(l)
 			viaje.dias = 0
 			return l
+		if ofensiva_en(l):
+			_terminar_ofensiva()
 		e.ciudades[l].guarnicion = clampi(quedan_rival, 20, 320)
 		return destino
 	if como == "gana":
@@ -1675,8 +1784,27 @@ static func puede_firmar() -> String:
 
 
 ## Lo que se cobra al firmar: nada si el contrato anterior venció sin cumplirse.
-static func adelanto() -> int:
-	return 0 if e.vencido else ADELANTO
+static func adelanto(con: String) -> int:
+	return 0 if e.vencido else PAGA_GENERAL[con].adelanto
+
+
+## La gente que regala un general al firmar: {C, I} con cuántos entraron de cada tipo.
+static func regalar(tipo: String, n: int) -> Dictionary:
+	var r := {C = 0, I = 0}
+	n = clampi(n, 0, tope() - hombres())
+	if tipo == "C" and n:
+		for f: Dictionary in e.ejercito:
+			var entran := mini(n, FICHA_MAX - de_ficha(f)) if f.tipo == "C" else 0
+			if entran > 0:
+				_sumar(f, entran, Categorias.ENLISTADOS, Categorias.DESDE[Categorias.ENLISTADOS])
+				r.C += entran
+				n -= entran
+		if n >= FICHA_MIN and e.ejercito.size() < max_fichas() and cuantas("C") < CUPO.C:
+			e.ejercito.append({tipo = "C", hombres = n, cat = Categorias.ENLISTADOS, exp = Categorias.DESDE[Categorias.ENLISTADOS]})
+			r.C += n
+			n = 0
+	r.I = sumar_gente(n, Categorias.ENLISTADOS)
+	return r
 
 
 ## Los hombres de infantería que da el general al firmar de nuevo después de un contrato vencido.
@@ -1691,10 +1819,12 @@ static func firmar() -> void:
 		return
 	if e.grado == 0:
 		e.ataque = e.dia + PRIMER_SITIO
+		e.proxima_ofensiva = e.dia + PRIMERA_OFENSIVA
 	e.jefe = con
 	e.grado = maxi(e.grado, 1)
-	e.plata += adelanto()
+	e.plata += adelanto(con)
 	sumar_gente(refuerzo(), Categorias.ENLISTADOS)
+	e.regalo = {} if e.vencido else regalar(PAGA_GENERAL[con].tipo, PAGA_GENERAL[con].hombres)
 	e.contrato = _contrato(con, e.dia)
 	guardar()
 
@@ -1707,6 +1837,30 @@ static func quedan() -> int:
 ## conquistas, salvo las de aldeas con poca guarnición.
 static func cuenta(ev: Dictionary) -> bool:
 	return not e.contrato.is_empty() and (ev.get("hombres", 0) >= GRANDE or ev.clase in ["sitio", "defensa"] or (ev.clase == "asalto" and not ev.get("aldea", false)))
+
+
+## Lo que se gana en un encuentro del camino: {plata} o {hombres}. Devuelve qué decir, o "".
+static func premiar(p: Dictionary) -> String:
+	if p.has("plata"):
+		e.plata += p.plata
+		return "Recibís %d pesos" % p.plata
+	var n := sumar_gente(p.hombres)
+	return ("Se te suma 1 hombre" if n == 1 else "Se te suman %d hombres" % n) if n else "Ya llevás todos los hombres que podés mandar"
+
+
+## Una línea sobre cómo va la guerra, para lo que cuentan los generales.
+static func parte_de_guerra() -> String:
+	if e.sitio:
+		return "Los del rey tienen rodeada %s. Si no llega nadie, la perdemos." % LUGARES[e.sitio.lugar].nombre
+	var perdidos := ocupados()
+	if perdidos:
+		return "%s sigue en manos del rey, y la gente de ahí nos escribe todas las semanas." % LUGARES[perdidos[0]].nombre
+	var faltan := OBJETIVO.filter(func(k: String): return not propia(k))
+	if faltan.size() == 2:
+		return "Mientras Tupiza y Potosí sean del rey, van a seguir bajando por la Quebrada."
+	if faltan:
+		return "Ya falta poco: queda %s. Con esa ciudad, el camino al Alto Perú es nuestro." % LUGARES[faltan[0]].nombre
+	return "El camino al Alto Perú está abierto. Ahora hay que cuidarlo."
 
 
 ## Anota una victoria del contrato y, si era la última, da el premio y el ascenso. Devuelve qué decir.

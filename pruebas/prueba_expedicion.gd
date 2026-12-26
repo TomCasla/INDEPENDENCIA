@@ -114,8 +114,15 @@ func _init() -> void:
 	await escena("Campania")
 	root.msaa_3d = Viewport.MSAA_DISABLED
 	await boton("Presentarte")
+	await boton("Seguir")  # el nombre
+	await boton("Firmar")
 	await foto("x-1-capitan")
 	await boton("Seguir")
+	# Para las cuentas que siguen, sin los jinetes que regala Güemes y con 600 pesos más
+	Campania.e.ejercito = Campania.e.ejercito.filter(func(f): return f.tipo != "C")
+	Campania.e.plata = 620
+	Campania.e.proxima_ofensiva = 99999
+	current_scene.actualizar()
 	await boton("Tu tropa")
 	for t in ["TipoC", "TipoA"]:
 		for n in ["Nueva", t, "Formar"]:

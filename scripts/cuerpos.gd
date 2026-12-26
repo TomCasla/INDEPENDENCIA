@@ -342,6 +342,7 @@ const PERSONAJES := [
 	{pelo = Color("1c1512"), patillas = true},  # Olañeta
 	{pelo = Color("9a948c"), afeitado = true},  # La Serna
 	{pelo = Color("5a3a22"), barba = true},  # Valdés
+	{pelo = Color("2c1d14"), patillas = true, afeitado = true, faja = Color("b0241f")},  # el jugador
 ]
 static var _quien := {}
 
@@ -421,7 +422,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int) -> void:
 	p.tubo([[Vector3(0, .805, -.004), .058, .05, vivo, T], [Vector3(0, .85, .0), .05, .048, vivo, T], [Vector3(0, .855, .0), .044, .042, NEGRO, T]], 10, false, false)
 	p.tubo([[Vector3(0, .84, 0), .038, .038, PIEL, T, H, .3, DE_PIEL], [Vector3(0, .88, .004), .037, .04, PIEL, H, H, 0.0, DE_PIEL]], 8, false, false)
 	if not poncho:
-		var faja := Color("7db4dc") if jefe and bando == 0 else (Color("b0241f") if jefe else BLANCO)
+		var faja: Color = _quien.get("faja", Color("7db4dc") if jefe and bando == 0 else (Color("b0241f") if jefe else BLANCO))
 		p.tubo([[Vector3(0, .505, -.002), .095, .079, faja, P, T, .1], [Vector3(0, .53, 0), .091, .076, faja, P, T, .5]], 16, false, false, 2.3)
 	if not jefe and not poncho:
 		# Correaje cruzado, por adelante y por atrás

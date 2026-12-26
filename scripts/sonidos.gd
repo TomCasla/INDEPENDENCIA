@@ -15,6 +15,8 @@ const EFECTOS := {
 	"campanas": [preload("res://sonidos/campanas.ogg")],
 	"fuego": [preload("res://sonidos/fuego.ogg")],
 	"galope": [preload("res://sonidos/galope.ogg")],
+	"campo": [preload("res://sonidos/campo.ogg")],
+	"pluma": [preload("res://sonidos/pluma.ogg")],
 }
 const TEMAS := {
 	"menu": [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")],
@@ -65,9 +67,9 @@ func volumen(bus: String, v: float) -> void:
 
 
 ## Baja la música mientras dura una cinemática.
-func callar(si: bool) -> void:
+func callar(si: bool, db := -60.0) -> void:
 	if is_inside_tree():
-		create_tween().tween_property(_musica, "volume_db", -60.0 if si else 0.0, .8)
+		create_tween().tween_property(_musica, "volume_db", db if si else 0.0, .8)
 
 
 ## Un toque entero, con la música más baja mientras suena.

@@ -189,7 +189,10 @@ func expediciones() -> void:
 	e.lugar = "salta"
 	e.ejercito[1].hombres = 30
 	Campania.firmar()
-	ok(e.grado == 1 and e.plata == 620 and Campania.tope() == 170, "ascenso a capitán")
+	ok(e.grado == 1 and e.plata == 470 and Campania.tope() == 170 and e.regalo.C == 20, "ascenso a capitán")
+	# Para las cuentas que siguen, sin los jinetes que regala Güemes y con 600 pesos
+	e.ejercito = e.ejercito.filter(func(f): return f.tipo != "C")
+	e.plata = 620
 	Campania.formar("A")
 	ok(e.plata == 350 and e.ejercito[-1].tipo == "A", "batería: %d" % e.plata)
 	ok(Campania.traba_formar("A") != "" and not Campania.puede_dividir(3), "una sola batería")
@@ -434,9 +437,10 @@ func contratos() -> void:
 	e.ejercito[1].hombres = 40
 	Campania.firmar()
 	e.ataque = 99999  # sin sitios, que se prueban en prueba_guerra
-	ok(e.contrato == {jefe = "Güemes", victorias = 0, vence = 120} and e.grado == 1 and e.plata == 620, "primer contrato: %s" % e.contrato)
+	e.proxima_ofensiva = 99999  # ni ofensivas, que corren la frontera
+	ok(e.contrato == {jefe = "Güemes", victorias = 0, vence = 120} and e.grado == 1 and e.plata == 470, "primer contrato: %s" % e.contrato)
 	Campania.firmar()
-	ok(e.plata == 620 and Campania.puede_firmar() == "", "no se firma dos veces")
+	ok(e.plata == 470 and Campania.puede_firmar() == "", "no se firma dos veces")
 	e.lugar = "tucuman"
 	ok(Campania.puede_firmar() == "", "no se cambia de jefe con un contrato en curso")
 	# Solo cuentan las victorias contra 80 o más, también las de resistir
@@ -465,6 +469,8 @@ func contratos() -> void:
 	Campania.pasar(1, true)
 	ok(e.contrato.is_empty() and e.grado == 2 and Campania.leer_carta() == "vencido", "vencido")
 	antes = e.plata
+	# Sin lo que regalaron los generales, que quedan menos de 100 hombres
+	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40, cat = 0, exp = 0.0}, {tipo = "F", hombres = 30, cat = 0, exp = 0.0}]
 	Campania.firmar()
 	ok(e.plata == antes and not e.contrato.is_empty() and Campania.hombres() == 100, "después de vencido no hay adelanto, pero sí gente")
 	for vez in 3:
@@ -475,7 +481,7 @@ func contratos() -> void:
 		e.lugar = "salta"
 		antes = e.plata
 		Campania.firmar()
-		ok(e.plata == antes + 600, "cumplir devuelve el adelanto")
+		ok(e.plata == antes + 450, "cumplir devuelve el adelanto")
 	ok(Campania.GRADOS[e.grado].nombre == "Coronel" and Campania.tope() == 320, "coronel")
 	# Los rivales crecen con el grado y entran en sus unidades
 	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "F", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "A", hombres = 20, cat = 1, exp = 3.0}]

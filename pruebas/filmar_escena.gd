@@ -17,6 +17,9 @@ const ESCENAS := {
 	"defendida-cerco": {clase = "defendida", tablero = "monte", lugar = "Orán", cerco = true, hora = "mediodía"},
 	"presentarse": {cual = "primera"},
 	"presentarse-belgrano": {clase = "presentarse", jefe = "Belgrano", cual = "primera"},
+	"presentarse-cambia": {clase = "presentarse", jefe = "Belgrano", lugar = "Tucumán", cual = "cambia"},
+	"informe": {motivo = 2},
+	"informe-belgrano": {clase = "informe", jefe = "Belgrano", lugar = "Tucumán", motivo = "contrato"},
 	"jefe-escapa": {clase = "jefe_vencido", jefe = "Olañeta", escapa = true},
 	"jefe-rinde": {clase = "jefe_vencido", jefe = "La Serna", escapa = false, terreno = "lomas", hora = "tarde"},
 	"campo-heridos": {clase = "campo", que = "heridos", hora = "tarde"},
@@ -32,6 +35,11 @@ static func datos(cual: String) -> Dictionary:
 	var x: Dictionary = COMUN.merged(ESCENAS[cual], true)
 	x.clase = x.get("clase", cual)
 	x.titulo = "%s, %s" % [x.lugar, x.fecha]
+	x.salida = {}
+	if x.clase in ["presentarse", "informe"]:
+		var paga: Dictionary = Campania.PAGA_GENERAL[x.jefe]
+		x.datos = {nombre = "Paz", pesos = paga.adelanto, hombres = paga.hombres, guerra = "Mientras Potosí sea del rey, van a seguir bajando.",
+			valle = Charlas.DEL_VALLE[x.jefe][0]}
 	if x.has("charla"):
 		x.charla = Charlas.CAMINO.filter(func(c): return c.id == x.charla)[0]
 	return x

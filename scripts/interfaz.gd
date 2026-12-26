@@ -888,6 +888,30 @@ func con(foto: String, alto := 210.0) -> Variant:
 	return self
 
 
+## Pregunta cómo se llama el jugador. listo(nombre) recibe lo escrito, que puede quedar vacío.
+func pedir_nombre(actual: String, largo: int, listo: Callable, volver: Callable) -> void:
+	var v := _columna(16)
+	var r := _rico(560)
+	r.text = "[center]Así te van a llamar los generales y tu tropa.[/center]"
+	v.add_child(r)
+	var n := LineEdit.new()
+	n.name = "Nombre"
+	n.text = actual
+	n.placeholder_text = "Tu nombre o apellido"
+	n.max_length = largo
+	n.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.custom_minimum_size.x = 440
+	n.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	n.add_theme_font_size_override("font_size", 30)
+	v.add_child(n)
+	con("general", 110).cartel("¿Cómo te llamás?", v, [["Seguir", func(): listo.call(n.text)], ["Volver", volver]], 640)
+	n.text_submitted.connect(func(t: String):
+		_cartel.queue_free()
+		_cartel = null
+		listo.call(t))
+	n.grab_focus.call_deferred()
+
+
 ## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos y uno sin acción válida queda apagado.
 func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false, pie := "") -> void:
 	if _cartel:

@@ -40,7 +40,7 @@ func _init() -> void:
 				hablo = true
 				c._toque.emit(c._respuestas.get_child_count() - 1 if c._respuestas.visible else -1)
 		_ver_que(fin[0], "%s termina" % cual)
-		_ver_que(hablo == (cual.begins_with("camino") or cual.begins_with("presentarse") or cual in ["jefe-rinde", "cierre"]), "%s: diálogo %s" % [cual, hablo])
+		_ver_que(hablo == (cual.begins_with("camino") or cual.begins_with("presentarse") or cual.begins_with("informe") or cual in ["jefe-rinde", "cierre"]), "%s: diálogo %s" % [cual, hablo])
 		await process_frame
 		_ver_que(_escena(n) == null and not root.disable_3d, "%s deja todo como estaba" % cual)
 	# Y salteadas, con Esc y con un clic
@@ -69,7 +69,7 @@ func _init() -> void:
 
 	# Las charlas
 	for x: Dictionary in Charlas.CAMINO:
-		_ver_que(x.dice.size() > 0 and x.respuestas.size() in [2, 3] and x.respuestas.all(func(r): return r.size() == 2), "charla %s" % x.id)
+		_ver_que(x.dice.size() > 0 and x.respuestas.size() in [2, 3] and x.respuestas.all(func(r): return r.size() in [2, 3]), "charla %s" % x.id)
 	Campania.nueva("normal")
 	var usadas := []
 	for i in 40:

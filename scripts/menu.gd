@@ -214,12 +214,16 @@ func _nueva() -> void:
 	var t := "¿Qué tan bien piensan los rivales en las peleas?\nSus tropas valen siempre lo mismo que las tuyas."
 	if Campania.hay_guardada():
 		t += "\n\n[b]Reemplaza a la partida automática.[/b] Las que guardaste aparte quedan como están."
-	ui.con("general", 170).cartel("Capítulo 1: Campaña del Norte", "[center]%s[/center]" % t, [["Fácil", _prologo.bind("facil")], ["Normal", _prologo.bind("normal")], ["Difícil", _prologo.bind("dificil")], [], ["Volver", _capitulos]], 640, true)
+	ui.con("general", 170).cartel("Capítulo 1: Campaña del Norte", "[center]%s[/center]" % t, [["Fácil", _nombrar.bind("facil")], ["Normal", _nombrar.bind("normal")], ["Difícil", _nombrar.bind("dificil")], [], ["Volver", _capitulos]], 640, true)
+
+
+func _nombrar(nivel: String) -> void:
+	ui.pedir_nombre("", Campania.NOMBRE_MAX, _prologo.bind(nivel), _nueva)
 
 
 ## La campaña arranca con la batalla del valle, que se puede saltear.
-func _prologo(nivel: String) -> void:
-	Campania.preparar_prologo(nivel)
+func _prologo(nombre: String, nivel: String) -> void:
+	Campania.preparar_prologo(nivel, nombre)
 	_ir_a(BATALLA)
 
 
