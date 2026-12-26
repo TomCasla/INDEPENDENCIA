@@ -46,6 +46,7 @@ uniform sampler2D tierra : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D roca : source_color, repeat_enable, filter_linear_mipmap;
 uniform float cerca = 1.0;
 uniform float marco = 0.0;
+uniform vec3 fondo = vec3(0.034, 0.026, 0.019);
 varying vec3 p;
 float alto(vec2 w) { return textureLod(alturas, ((w - esquina) / paso + 0.5) / puntos, 0.0).r; }
 void vertex() {
@@ -88,7 +89,11 @@ void fragment() {
 	float f = abs(b.r - 0.5) / max(fwidth(b.r), 1e-5);
 	float corte = step(0.42, fract((p.x + p.z * 0.6) * 1.6));
 	col = mix(col, vec3(0.42, 0.035, 0.02), smoothstep(2.4, 1.2, f) * corte * smoothstep(0.6, 0.95, b.g) * 0.75);
-	ALBEDO = col * vec3(0.84, 0.85, 0.9);
+	// El borde de la hoja se pierde en el fondo oscuro, sin un corte
+	vec2 q = p.xz / tam_todo;
+	float hoja = smoothstep(0.0, 0.1, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
+	ALBEDO = col * vec3(0.84, 0.85, 0.9) * hoja;
+	EMISSION = fondo * (1.0 - hoja);
 	ROUGHNESS = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }"
@@ -470,6 +475,8 @@ func _suelo() -> void:
 		m.subdivide_width = cel.x - 1
 		m.subdivide_depth = cel.y - 1
 		var mat := _mat(SUELO)
+		if not Cuerpos.rico():
+			mat.set_shader_parameter("fondo", Vector3(.10, .092, .083))
 		mat.set_shader_parameter("alturas", x[0])
 		mat.set_shader_parameter("esquina", x[3])
 		mat.set_shader_parameter("puntos", Vector2(x[1]))
