@@ -56,6 +56,7 @@ uniform vec3 piedra;
 uniform float seco;
 uniform float cuadricula = 1.0;
 uniform float meandro = 0.0;
+uniform float sombra_nubes = 0.0;
 varying vec3 p;
 varying vec3 n;
 void vertex() { p = VERTEX; n = NORMAL; }
@@ -109,6 +110,8 @@ void fragment() {
 	vec2 orla = min(abs(g), abs(g - medio * 2.0));
 	float marco = 1.0 - smoothstep(ancho, ancho * 2.4, min(orla.x, orla.y));
 	col *= 1.0 - (0.13 * linea + 0.2 * marco) * dentro.x * dentro.y * cuadricula;
+	// La sombra de las nubes, que cruza el campo
+	col *= 1.0 - sombra_nubes * smoothstep(0.48, 0.62, texture(ruido, (p.xz + TIME * vec2(0.55, 0.2)) * 0.011).r);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	vec3 rel = mix(texture(pasto_n, p.xz * 0.42).rgb, texture(tierra_n, p.xz * 0.42).rgb, t);
@@ -171,6 +174,7 @@ uniform vec3 horizonte : source_color;
 uniform vec3 suelo : source_color;
 uniform vec3 gris : source_color;
 uniform float nubes = 0.0;
+uniform float cumulos = 0.0;
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 void sky() {
 	float y = EYEDIR.y;
@@ -180,6 +184,15 @@ void sky() {
 		float n = texture(ruido, u).r * 0.65 + texture(ruido, u * 3.1 + 0.3).r * 0.35;
 		float nube = smoothstep(0.50, 0.72, n) * smoothstep(0.01, 0.16, y);
 		c = mix(c, mix(vec3(0.96, 0.95, 0.93), horizonte * 0.86, smoothstep(0.6, 0.85, n)), nube * 0.85);
+	}
+	if (cumulos > 0.0 && y > 0.01) {
+		// Nubes gordas, con la panza en sombra, que se mueven
+		vec2 u = EYEDIR.xz / (y + 0.16) * 0.16 + TIME * vec2(0.0022, 0.0006);
+		float n = texture(ruido, u).r * 0.6 + texture(ruido, u * 2.6 + 0.3).r * 0.28 + texture(ruido, u * 7.0).r * 0.12;
+		float arriba_n = texture(ruido, u * 0.985).r * 0.6 + texture(ruido, u * 2.56 + 0.3).r * 0.28 + texture(ruido, u * 6.9).r * 0.12;
+		float nube = smoothstep(0.52, 0.64, n) * smoothstep(0.0, 0.09, y);
+		vec3 blanco = mix(vec3(0.55, 0.62, 0.74), vec3(1.12, 1.07, 0.98), clamp(0.55 + (n - arriba_n) * 9.0 - (n - 0.64) * 1.6, 0.0, 1.0));
+		c = mix(c, blanco, nube);
 	}
 	if (LIGHT0_ENABLED) c += LIGHT0_COLOR * pow(max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0), 350.0) * 0.8;
 	if (nubes > 0.0) {
@@ -219,6 +232,7 @@ const HORAS := {
 }
 
 static var hora := "valle"
+static var rico := false  # la muestra del campo nuevo (terreno, luz, texturas); ver herramientas/muestra
 static var clima := "sol"  # uno de Clima.CLIMAS
 static var _de: Array = []  # de qué tablero son las alturas
 static var _cauces: Array[Vector2] = []  # por dónde sale el río del tablero: el lado (-1 o 1) y la z
@@ -428,6 +442,11 @@ static func _relieve(x: float, z: float) -> float:
 		if lejos > 0:
 			var cumbre := .5 + .5 * _cumbres.get_noise_2d(x, z)
 			h += lejos * cerros * (3 + 30 * cumbre * cumbre) * lerpf(al_rio, 1, smoothstep(90, 170, fuera))
+			if rico:
+				# Filos y quebradas en las laderas
+				var filo := 1.0 - absf(_cumbres.get_noise_2d(x * 4.3 + 40, z * 4.3))
+				var chico := 1.0 - absf(_cumbres.get_noise_2d(x * 11.0, z * 11.0 + 70))
+				h += lejos * cerros * cumbre * (filo * filo * 6.5 + chico * chico * 2.2 - 4.5) * al_rio
 	return h - smoothstep(.28, .8, agua) * (.24 - .13 * minf(1, vado * 1.3))
 
 
@@ -458,6 +477,8 @@ func _ready() -> void:
 	if Reglas.MAPA.any(func(f: String): return "W" in f):
 		_agua()
 	_casillas()
+	if rico:
+		add_child(preload("res://scripts/paisaje_rico.gd").new(self))
 	_claros = Image.create(Reglas.ANCHO, Reglas.ALTO, false, Image.FORMAT_RF)
 	_claros_tex = ImageTexture.create_from_image(_claros)
 	Naturaleza.ralear(_claros_tex, Vector2(Reglas.ANCHO, Reglas.ALTO))
@@ -633,6 +654,8 @@ func _suelo() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = SUELO.replace("#GOTAS", GOTAS)
+	if rico:
+		m.set_shader_parameter("sombra_nubes", .42)
 	var gris: Color = Clima.CLIMAS[clima].get("gris", Color.BLACK).srgb_to_linear()
 	m.set_shader_parameter("reflejo", Vector3(gris.r, gris.g, gris.b))
 	m.set_shader_parameter("ruido", _ruido)

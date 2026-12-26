@@ -36,6 +36,7 @@ varying vec4 col;
 varying float brillo;
 varying vec3 tela;
 varying float es_tela;
+uniform float relieve = 0.0;
 mat4 hueso(int fila, int h) {
 	vec4 a = texelFetch(poses, ivec2(h * 3, fila), 0);
 	vec4 b = texelFetch(poses, ivec2(h * 3 + 1, fila), 0);
@@ -75,6 +76,16 @@ void fragment() {
 	ROUGHNESS = mix(0.92, 0.38, brillo);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.15, 0.7, brillo);
+	if (relieve > 0.0) {
+		// Arrugas y trama que se ven con la luz; el cuero y el metal, con su brillo
+		vec3 q = tela * 38.0;
+		vec3 arruga = vec3(sin(q.y * 1.7 + sin(q.x * 1.3) * 2.0), sin(q.x * 1.9 + q.z), sin(q.z * 1.6 + q.y * 0.7));
+		NORMAL = normalize(NORMAL + arruga * 0.13 * es_tela + (vec3(azar3(floor(tela * 420.0)), azar3(floor(tela.yzx * 420.0)), 0.5) - 0.5) * 0.12 * detalle);
+		ROUGHNESS = mix(0.86, 0.22, brillo);
+		METALLIC = smoothstep(0.7, 0.9, brillo) * 0.75;
+		RIM = 0.35 * es_tela;
+		RIM_TINT = 0.6;
+	}
 }"
 
 static var _mallas := {}
@@ -337,6 +348,8 @@ static func material() -> ShaderMaterial:
 		_material.shader = Shader.new()
 		_material.shader.code = HUESOS_GPU
 		_material.set_shader_parameter("poses", _textura())
+		if Engine.get_meta("campo_rico", false):
+			_material.set_shader_parameter("relieve", 1.0)
 	return _material
 
 
