@@ -8,6 +8,7 @@ const Clima := preload("res://scripts/clima.gd")
 const TEX := "res://imagenes/terreno/"
 const ALTURA_LOMA := 0.36  # un soldado mide 0.6: la loma se nota, pero no tapa a la tropa
 const PASO := 0.2  # distancia entre puntos del suelo cerca del tablero
+const Opciones := preload("res://scripts/opciones.gd")
 const MARGEN := 5  # casillas alrededor del tablero con el mismo detalle
 const LEJOS := 230.0  # hasta dónde sigue el terreno, para que el campo no termine en el borde
 const AGUA_Y := -0.075
@@ -107,7 +108,7 @@ void fragment() {
 	float linea = 1.0 - smoothstep(ancho * 0.6, ancho * 1.6, min(f.x, f.y));
 	vec2 orla = min(abs(g), abs(g - medio * 2.0));
 	float marco = 1.0 - smoothstep(ancho, ancho * 2.4, min(orla.x, orla.y));
-	col *= 1.0 - (0.24 * linea + 0.26 * marco) * dentro.x * dentro.y * cuadricula;
+	col *= 1.0 - (0.13 * linea + 0.2 * marco) * dentro.x * dentro.y * cuadricula;
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	vec3 rel = mix(texture(pasto_n, p.xz * 0.42).rgb, texture(tierra_n, p.xz * 0.42).rgb, t);
@@ -489,6 +490,10 @@ func _luz() -> void:
 	s.directional_shadow_max_distance = 45
 	s.shadow_blur = 1.2
 	s.shadow_opacity = cl.get("sombra", 1.0)
+	if Opciones.alta():
+		# Sombras más nítidas, repartidas en cuatro tramos
+		s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		s.directional_shadow_blend_splits = true
 	add_child(s)
 	var cielo := ShaderMaterial.new()
 	cielo.shader = Shader.new()
@@ -513,6 +518,22 @@ func _luz() -> void:
 	e.fog_sky_affect = 0
 	e.adjustment_enabled = true
 	e.adjustment_saturation = cl.get("satura", 1.0)
+	if Opciones.alta():
+		# Sombra de contacto al pie de hombres, matas y piedras, y un resplandor en lo más brillante
+		e.ssao_enabled = true
+		e.ssao_radius = .35
+		e.ssao_intensity = 2.2
+		e.ssao_light_affect = .15
+		e.glow_enabled = true
+		e.glow_intensity = .45
+		e.glow_bloom = .02
+		e.glow_hdr_threshold = 1.1
+		# El motor nuevo lava los colores y espesa la bruma: se compensa para que no quede pálido
+		e.ambient_light_energy *= .68
+		e.fog_density *= .4
+		e.adjustment_contrast = 1.12
+		e.adjustment_saturation *= 1.2
+		s.light_energy *= 1.08
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)
@@ -747,7 +768,7 @@ func _vegetacion() -> void:
 	var verdes := PackedColorArray()
 	var c1: Color = paisaje.pasto1
 	var c2: Color = paisaje.pasto2
-	for i in int(14000 * ralo):
+	for i in int((24000 if Opciones.alta() else 12000) * ralo):
 		var x := r.randf_range(-medio().x - 5, medio().x + 5)
 		var z := r.randf_range(-medio().y - 6, medio().y + 5)
 		if not _crece(x, z) or _ondas.get_noise_2d(x * 5, z * 5) < r.randf_range(-.5, .1):

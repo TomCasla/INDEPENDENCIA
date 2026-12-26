@@ -30,8 +30,11 @@ func _init() -> void:
 					var lejos: float = {8: 10.5, 10: 12.6, 12: 14.8, 14: 17.0}[Reglas.ANCHO]
 					cam.position = Vector3(0, sin(.95), cos(.95)) * lejos + Vector3(0, 0, .3)
 					cam.look_at(Vector3(0, 0, .3))
+					RenderingServer.render_loop_enabled = false  # sin dibujar mientras tanto: en una máquina sin placa tarda muchísimo
 					for i in 6: await process_frame  # el ruido del suelo se arma en otro hilo
 					await create_timer(.3).timeout
+					RenderingServer.render_loop_enabled = true
+					for i in 3: await process_frame
 					await RenderingServer.frame_post_draw
 					var foto := root.get_texture().get_image()
 					foto.resize(640, 360, Image.INTERPOLATE_LANCZOS)
