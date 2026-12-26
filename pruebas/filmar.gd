@@ -18,6 +18,7 @@ func _init() -> void:
 	b.ui.raiz.visible = false
 	b.distancia = float(a[2]) if a.size() > 2 else 5.0
 	b.pivote = Vector3(0, 0, .2)
+	b.asentar_camara()
 	while b._por_armar: await process_frame
 	var u := {}
 	for f in b.est.fichas:

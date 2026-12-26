@@ -76,6 +76,7 @@ func _init() -> void:
 	b.ui.raiz.visible = false
 	b.esc.limpiar_marcas()
 	b.distancia = 15.5
+	b.asentar_camara()
 	b.pivote.z = -.5
 	await foto("ciudad", Rect2i(0, 110, 1600, 733))
 	quit()

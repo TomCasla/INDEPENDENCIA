@@ -180,6 +180,7 @@ func pantalla() -> void:
 	b._empezar_batalla()
 	b.distancia = 9.0
 	b.pivote = Vector3(0, 0, 2)
+	b.asentar_camara()
 	for k in 3: await process_frame
 	var u := {}
 	for f in b.est.fichas:

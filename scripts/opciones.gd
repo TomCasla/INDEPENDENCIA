@@ -7,7 +7,7 @@ const Sonidos := preload("res://scripts/sonidos.gd")
 ## La estética realista (paisaje_rico.gd, y lo de rico() en cuerpos.gd, naturaleza.gd y utileria.gd) va con el motor de Alta.
 ## Se decide al abrir el juego: si se cambia la calidad, vale desde el próximo arranque.
 static var rico := RenderingServer.get_current_rendering_method() == "forward_plus"
-static var valores := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true, detalle = true, escenas = true, calidad = true, cuadros = false}
+static var valores := {musica = .5, efectos = .8, rapido = false, avisar = true, completa = true, detalle = true, escenas = true, seguir = true, calidad = true, cuadros = false}
 ## Godot lo lee antes de abrir la ventana (project.godot, project_settings_override): así Baja cambia de motor de dibujo.
 const MOTOR := "user://calidad.cfg"
 

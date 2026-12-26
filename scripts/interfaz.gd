@@ -1213,7 +1213,7 @@ func opciones(op: Dictionary, cambiar: Callable, volver: Callable) -> void:
 	aire.custom_minimum_size.y = 22
 	v.add_child(aire)
 	v.add_child(_titulo("La partida", 31))
-	for x: Array in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["escenas", "Cinemáticas en la campaña"]]:
+	for x: Array in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["seguir", "Cámara que acompaña los ataques"], ["escenas", "Cinemáticas en la campaña"]]:
 		_renglon(v, x[1], "", [_dos(op, x[0], "No", "Sí", cambiar)])
 	v = lados[1]
 	v.add_child(_titulo("Imagen", 31))
