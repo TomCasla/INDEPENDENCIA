@@ -262,7 +262,7 @@ class Cuerpo:
 		for q in range(desde, v.size()):
 			n[q] = n[q].normalized() if n[q].length_squared() > 1e-16 else (v[q] - medio).normalized()
 
-	const MODELOS := "res://modelos/tropa.bin"
+	const MODELOS := ["res://modelos/tropa.bin", "res://modelos/pueblo.bin"]  # el segundo lo arma herramientas/armar_pueblo.py
 	const JUNTA := .078
 	const LADO_PIERNA := {Poses.MUSLO_D: -1, Poses.PIERNA_D: -1, Poses.PIE_D: -1, Poses.MUSLO_I: 1, Poses.PIERNA_I: 1, Poses.PIE_I: 1}
 	static var _partes := {}  # "nombre/lejos" -> [vértices, normales, colores, huesos, índices]
@@ -270,32 +270,37 @@ class Cuerpo:
 	## El archivo: largo del índice, largo de los datos, índice en JSON y los datos comprimidos.
 	static func _parte(nombre: String, lejos: bool) -> Array:
 		if _partes.is_empty():
-			var f := FileAccess.open(MODELOS, FileAccess.READ)
-			var largo := f.get_32()
-			var total := f.get_32()
-			var indice: Array = JSON.parse_string(f.get_buffer(largo).get_string_from_utf8())
-			var datos := f.get_buffer(f.get_length() - f.get_position()).decompress(total, FileAccess.COMPRESSION_DEFLATE)
-			for x: Dictionary in indice:
-				var nv := int(x.v)
-				var en := int(x.desde)
-				var verts := PackedVector3Array()
-				var normales := PackedVector3Array()
-				var xyz := datos.slice(en, en + nv * 24).to_float32_array()
-				for i in nv:
-					verts.append(Vector3(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]))
-					normales.append(Vector3(xyz[nv * 3 + i * 3], xyz[nv * 3 + i * 3 + 1], xyz[nv * 3 + i * 3 + 2]))
-				en += nv * 24
-				var colores := datos.slice(en, en + nv * 16).to_float32_array()
-				var huesos := datos.slice(en + nv * 16, en + nv * 32).to_float32_array()
-				# Las piernas vienen modeladas más abiertas que los huesos: se juntan de la cadera al pie
+			for archivo: String in MODELOS:
+				_leer(archivo)
+		return _partes.get("%s/%s" % [nombre, lejos], [])
+
+	static func _leer(archivo: String) -> void:
+		var f := FileAccess.open(archivo, FileAccess.READ)
+		var largo := f.get_32()
+		var total := f.get_32()
+		var indice: Array = JSON.parse_string(f.get_buffer(largo).get_string_from_utf8())
+		var datos := f.get_buffer(f.get_length() - f.get_position()).decompress(total, FileAccess.COMPRESSION_DEFLATE)
+		for x: Dictionary in indice:
+			var nv := int(x.v)
+			var en := int(x.desde)
+			var verts := PackedVector3Array()
+			var normales := PackedVector3Array()
+			var xyz := datos.slice(en, en + nv * 24).to_float32_array()
+			for i in nv:
+				verts.append(Vector3(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]))
+				normales.append(Vector3(xyz[nv * 3 + i * 3], xyz[nv * 3 + i * 3 + 1], xyz[nv * 3 + i * 3 + 2]))
+			en += nv * 24
+			var colores := datos.slice(en, en + nv * 16).to_float32_array()
+			var huesos := datos.slice(en + nv * 16, en + nv * 32).to_float32_array()
+			# Las piernas de tropa.bin vienen modeladas más abiertas que los huesos: se juntan de la cadera al pie
+			if archivo == MODELOS[0]:
 				for i in nv:
 					var corre := 0.0
 					for q: Array in [[huesos[i * 4], 1 - huesos[i * 4 + 2]], [huesos[i * 4 + 1], huesos[i * 4 + 2]]]:
 						corre += float(LADO_PIERNA.get(roundi(q[0]), 0)) * q[1]
 					verts[i].x -= corre * JUNTA * clampf((Poses.CADERA.y - verts[i].y) / .43, 0, 1)
-				en += nv * 32
-				_partes["%s/%s" % [x.n, x.lejos]] = [verts, normales, colores, huesos, datos.slice(en, en + int(x.i) * 4).to_int32_array()]
-		return _partes.get("%s/%s" % [nombre, lejos], [])
+			en += nv * 32
+			_partes["%s/%s" % [x.n, x.lejos]] = [verts, normales, colores, huesos, datos.slice(en, en + int(x.i) * 4).to_int32_array()]
 
 	## Una pieza modelada (ver herramientas/armar_modelos.py). Cada vértice dice qué es: lo que no tiene número
 	## trae su color; el resto toma el de la paleta (número -> [color, qué es]), sombreado por su desgaste.
@@ -679,111 +684,81 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 		p.filo = 0
 
 
-static func _cabeza(p: Cuerpo) -> void:
-	const H := Poses.CABEZA
-	var pelo: Color = _quien.get("pelo", PELO_COMUN)
-	var de_pelo := FIJO if _quien.has("pelo") else DE_PELO_COMUN
-	if _quien.has("barba"):
-		p.tubo([[Vector3(0, .848, .03), .014, .018, pelo, H, H, 0.0, de_pelo], [Vector3(0, .866, .026), .036, .044, pelo, H, H, 0.0, de_pelo], [Vector3(0, .892, .016), .054, .063, pelo, H, H, 0.0, de_pelo], [Vector3(0, .915, .004), .06, .062, pelo, H, H, 0.0, de_pelo], [Vector3(0, .94, -.01), .062, .05, pelo, H, H, 0.0, de_pelo]], 12, false)
-	if _quien.has("patillas"):
-		for s: float in [-1.0, 1.0]:
-			p.bola(Vector3(s * .05, .912, .03), Vector3(.014, .035, .03), pelo, H, de_pelo, 6, 4)
-	# Del mentón a la coronilla
-	p.tubo([[Vector3(0, .868, .03), .018, .022, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .88, .022), .038, .045, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .905, .012), .052, .062, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .935, .006), .058, .068, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .965, .002), .06, .07, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, 1.0, -.002), .056, .066, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, 1.025, -.004), .035, .042, pelo, H, H, 0.0, de_pelo]], 14, false)
-	# Pelo: la nuca y las patillas
-	p.tubo([[Vector3(0, .885, -.022), .042, .042, pelo, H, H, 0.0, de_pelo], [Vector3(0, .92, -.02), .058, .056, pelo, H, H, 0.0, de_pelo], [Vector3(0, .97, -.014), .064, .062, pelo, H, H, 0.0, de_pelo], [Vector3(0, 1.01, -.008), .058, .062, pelo, H, H, 0.0, de_pelo], [Vector3(0, 1.03, -.006), .03, .034, pelo, H, H, 0.0, de_pelo]], 12, false)
-	# Nariz, bigote, cejas, ojos y orejas
-	p.tubo([[Vector3(0, .955, .068), .007, .006, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .935, .077), .009, .012, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .925, .078), .013, .012, PIEL, H, H, 0.0, DE_PIEL], [Vector3(0, .92, .07), .009, .008, PIEL, H, H, 0.0, DE_PIEL]], 7, false)
-	for s: float in [-1.0, 1.0]:
-		if not _quien.has("afeitado"):
-			p.caja(Vector3(.024, .008, .009), Vector3(s * .013, .912, .07), pelo, H, Vector3(0, s * .3, -s * .25), de_pelo)
-		p.caja(Vector3(.022, .006, .006), Vector3(s * .025, .963, .066), pelo, H, Vector3(0, s * .35, -s * .08), de_pelo)
-		p.bola(Vector3(s * .024, .95, .0635), Vector3(.009, .006, .005), Color("eee6da"), H, FIJO, 6, 3)
-		p.bola(Vector3(s * .024, .95, .068), Vector3(.0045, .005, .003), Color("1d1512"), H, FIJO, 5, 3)
-		p.bola(Vector3(s * .06, .94, .0), Vector3(.008, .018, .012), PIEL, H, DE_PIEL, 6, 4)
-		p.caja(Vector3(.008, .04, .02), Vector3(s * .056, .925, .022), pelo, H, Vector3.ZERO, de_pelo)
-	p.caja(Vector3(.026, .004, .004), Vector3(0, .899, .0705), Color("8f5444"), H)
+## La gente del pueblo, con la ropa modelada en herramientas/muestra/vecinos.py. cual cambia la cara, los colores y lo
+## que llevan puesto; de 100 en adelante son chicos: la misma ropa y la cabeza más grande para su cuerpo.
+const TELAS := [Color("8c3b2e"), Color("b08a42"), Color("4f6b8f"), Color("6d7f4a"), Color("a7683c"), Color("7b4a6b"), Color("b9ab8c"), Color("35586b")]
+const TELAS_RICAS := [Color("6e2c23"), Color("8a6a34"), Color("3c5069"), Color("525f3a"), Color("7d4e30"), Color("573950"), Color("8d8168"), Color("2b4452")]
+const PELOS := [Color("33241a"), Color("1c130d"), Color("4a3220"), Color("2a1c12")]
 
 
-## Morrión: más ancho arriba, con chapa, cordón, escarapela y pompón.
-static func _sombrero(p: Cuerpo, cinta: Color) -> void:
-	const G := Poses.GORRO
-	var c := Color("3d2c1e")
-	p.tubo([[Vector3(0, .992, 0), .064, .07, c, G], [Vector3(0, .985, 0), .15, .155, c, G], [Vector3(0, .994, 0), .152, .157, c, G], [Vector3(0, 1.0, 0), .072, .08, c, G], [Vector3(0, 1.015, 0), .07, .078, cinta, G], [Vector3(0, 1.03, 0), .069, .076, c, G], [Vector3(0, 1.085, 0), .06, .066, c, G], [Vector3(0, 1.1, 0), .035, .04, c, G]], 14, false)
-
-
-static func _poncho(p: Cuerpo, vivo: Color, claro := Color("cdbd96")) -> void:
-	const P := Poses.PELVIS
-	const T := Poses.TORSO
-	p.tubo([[Vector3(0, .45, 0), .185, .15, vivo, P, T, .35, DE_TELA], [Vector3(0, .5, 0), .18, .143, vivo, P, T, .5, DE_TELA], [Vector3(0, .505, 0), .179, .142, claro, P, T, .5, DE_TELA], [Vector3(0, .54, 0), .176, .138, claro, P, T, .7, DE_TELA], [Vector3(0, .545, 0), .176, .138, vivo, P, T, .7, DE_TELA], [Vector3(0, .66, 0), .172, .124, vivo, T, T, 0.0, DE_TELA], [Vector3(0, .77, 0), .155, .1, vivo, T, T, 0.0, DE_TELA], [Vector3(0, .815, 0), .1, .072, vivo, T, T, 0.0, DE_TELA], [Vector3(0, .84, 0), .052, .05, vivo.darkened(.2), T, T, 0.0, DE_TELA]], 16, false, false, 2.2)
-
-
-## La gente del pueblo. cual cambia los colores y lo que llevan en la cabeza.
 static func _vecino(p: Cuerpo, mujer: bool, cual: int) -> void:
-	const P := Poses.PELVIS
-	const T := Poses.TORSO
-	const H := Poses.CABEZA
-	const G := Poses.GORRO
-	var telas := [Color("8c3b2e"), Color("c9a34a"), Color("4f6b8f"), Color("6d7f4a"), Color("a7683c"), Color("7b4a6b"), Color("d8cdb4"), Color("35586b")]
+	var chico := cual >= 100
+	cual %= 100
+	var telas: Array = TELAS_RICAS if rico() else TELAS
 	var tela: Color = telas[cual % 8]
 	var otra: Color = telas[(cual * 3 + 2) % 8]
-	var camisa := Color("e2d8c2")
-	var pantalon := Color("cfc3a5") if cual % 2 else Color("5b4d3c")
-	for s: float in [-1.0, 1.0]:
-		var ms := Poses.MUSLO_D if s < 0 else Poses.MUSLO_I
-		var pr := Poses.PIERNA_D if s < 0 else Poses.PIERNA_I
-		var pie := Poses.PIE_D if s < 0 else Poses.PIE_I
-		var x := .058 * s
-		var de := pantalon if not mujer else PIEL
-		var que := DE_TELA if not mujer else DE_PIEL
-		p.tubo([[Vector3(x * .9, .5, 0), .05, .06, de, P, ms, .1, que], [Vector3(x, .44, -.002), .058, .064, de, P, ms, .7, que], [Vector3(x, .32, .006), .049, .052, de, ms, ms, 0.0, que], [Vector3(x, .25, .004), .045, .047, de, ms, pr, .6, que], [Vector3(x, .14, -.004), .042, .045, de, pr, pr, 0.0, que], [Vector3(x, .09, -.004), .036, .038, PIEL, pr, pr, 0.0, DE_PIEL], [Vector3(x, .035, .0), .03, .034, PIEL, pr, pie, .6, DE_PIEL]], 9, false)
-		p.tubo([[Vector3(x, .022, -.036), .023, .022, CUERO, pie], [Vector3(x, .024, .0), .031, .024, CUERO, pie], [Vector3(x, .02, .05), .032, .02, CUERO, pie], [Vector3(x, .016, .085), .022, .013, CUERO, pie]], 8, true, true, 2.6)
-	var l := []
-	for x: Array in TALLE:
-		var ancho := .93 if mujer else 1.0
-		l.append([Vector3(0, x[0], x[3]), x[1] * ancho, x[2] * ancho, otra if mujer else camisa, P, T, _dobla(x[0]), DE_TELA])
-	p.tubo(l, 14, false, false, 2.3)
-	for s: float in [-1.0, 1.0]:
-		p.bola(Vector3(s * .11, .775, -.002), Vector3(.047, .04, .046), otra if mujer else camisa, T, DE_TELA)
+	var tercera: Color = telas[(cual * 5 + 4) % 8]
+	var lienzo := Color("b3a78c") if rico() else Color("e2d8c2")
+	var crudo := Color("93876c") if rico() else Color("cfc3a5")
+	var viejo := not chico and cual % 8 == 5
+	var pelo: Color = Color("a39c92") if viejo else PELOS[cual / 2 % 4]
+	var paleta := {
+		1: [[lienzo, otra.lightened(.15), lienzo][cual % 3] if mujer else (lienzo if cual % 5 else otra.lightened(.2)), DE_TELA], 2: [otra, DE_TELA],
+		3: [crudo if cual % 2 else (Color("4b4032") if rico() else Color("5b4d3c")), DE_TELA], 4: [Color("b48462") if rico() else PIEL, DE_PIEL], 5: [pelo, FIJO],
+		6: [tela, DE_TELA], 7: [tercera.lightened(.25), DE_TELA], 8: [[Color("4a3424"), Color("2b2320"), Color("6b553a")][cual / 3 % 3], FIJO], 9: [otra, DE_TELA],
+		14: [tercera, DE_TELA], 15: [Color("6a4f35"), FIJO],
+		20: [otra if otra != tela else tercera, DE_TELA], 21: [tela, DE_TELA], 22: [tercera.lightened(.2), DE_TELA], 23: [[lienzo, tercera, Color("3a3230")][cual / 2 % 3], DE_TELA],
+		24: [lienzo, DE_TELA], 25: [tercera, DE_TELA],
+	}
+	var cabeza := ("cabeza_m2" if viejo else "cabeza_m%d" % (cual / 2 % 2)) if mujer else ("cabeza_viejo" if viejo else ("cabeza_4" if chico else "cabeza_%d" % (cual / 2 % CARAS)))
+	var desde := p.v.size()
+	p.parte(cabeza, paleta)
+	var sombrero := false
 	if mujer:
-		# Pollera larga que acompaña a las piernas, con una guarda abajo
-		p.tubo([[Vector3(0, .57, 0), .084, .07, tela, P, T, .5, DE_TELA], [Vector3(0, .5, -.004), .115, .1, tela, P, P, 0.0, DE_TELA], [Vector3(0, .38, -.004), .15, .14, tela, P, P, 0.0, DE_TELA], [Vector3(0, .2, 0), .18, .175, tela, P, P, 0.0, DE_TELA], [Vector3(0, .12, 0), .193, .19, tela, P, P, 0.0, DE_TELA], [Vector3(0, .115, 0), .195, .192, otra, P, P, 0.0, DE_TELA], [Vector3(0, .07, 0), .2, .198, otra, P, P, 0.0, DE_TELA]], 16, false, false)
-		if cual % 3 != 1:
-			# Rebozo cruzado
-			p.tubo([[Vector3(0, .62, .0), .125, .105, camisa, T, T, 0.0, DE_TELA], [Vector3(0, .7, .0), .148, .108, camisa, T, T, 0.0, DE_TELA], [Vector3(0, .78, -.002), .14, .088, camisa, T, T, 0.0, DE_TELA], [Vector3(0, .83, -.004), .07, .06, camisa, T, T, 0.0, DE_TELA]], 14, false, false)
-	elif cual % 3 == 0:
-		_poncho(p, tela, telas[(cual + 3) % 8])
+		match cual % 5 if not chico else 1:
+			0: p.parte("rebozo_cabeza", paleta)
+			1: p.parte("trenzas", paleta)
+			2: p.parte("rodete", paleta)
+			3: p.parte("trenza", paleta)
+			4: p.parte("trenzas", paleta); sombrero = true
 	else:
-		# Chaleco y faja
-		p.tubo([[Vector3(0, .535, 0), .092, .076, tela, P, T, .6, DE_TELA], [Vector3(0, .65, .006), .113, .085, tela, T, T, 0.0, DE_TELA], [Vector3(0, .77, .0), .127, .08, tela, T, T, 0.0, DE_TELA]], 14, false, false, 2.3)
-		p.tubo([[Vector3(0, .49, -.002), .098, .082, otra, P, T, .1, DE_TELA], [Vector3(0, .535, 0), .094, .078, otra, P, T, .5, DE_TELA]], 14, false, false, 2.3)
-	p.tubo([[Vector3(0, .82, 0), .04, .04, PIEL, T, H, .2, DE_PIEL], [Vector3(0, .88, .004), .036, .039, PIEL, H, H, 0.0, DE_PIEL]], 8, false, false)
-	for s: float in [-1.0, 1.0]:
-		var br := Poses.BRAZO_D if s < 0 else Poses.BRAZO_I
-		var an := Poses.ANTE_D if s < 0 else Poses.ANTE_I
-		var q := Poses.reposo()
-		var h: Vector3 = q[br].origin
-		var codo: Vector3 = q[an].origin
-		var mano: Vector3 = codo + q[an].basis.y * Poses.BRAZO[1]
-		var manga := otra if mujer else camisa
-		p.tubo([[h + Vector3(-s * .01, .012, 0), .036, .04, manga, br, T, .4, DE_TELA], [h.lerp(codo, .4), .041, .043, manga, br, br, 0.0, DE_TELA], [h.lerp(codo, .93), .034, .036, manga, br, an, .3, DE_TELA], [codo.lerp(mano, .1), .034, .036, manga, br, an, .75, DE_TELA], [codo.lerp(mano, .5), .033, .035, manga, an, an, 0.0, DE_TELA], [codo.lerp(mano, .55), .024, .026, PIEL, an, an, 0.0, DE_PIEL], [codo.lerp(mano, .85), .021, .023, PIEL, an, an, 0.0, DE_PIEL]], 8, true, false)
-		var d := (mano - codo).normalized()
-		p.tubo([[mano - d * .022, .017, .02, PIEL, an, an, 0.0, DE_PIEL], [mano + d * .008, .021, .028, PIEL, an, an, 0.0, DE_PIEL], [mano + d * .05, .009, .014, PIEL, an, an, 0.0, DE_PIEL]], 7)
-	if mujer or cual % 4 == 1:
-		_quien = {afeitado = true}
-	_cabeza(p)
+		sombrero = not chico and cual % 4 != 1
+	if sombrero:
+		p.parte("sombrero", paleta)
+	if chico:
+		const CUELLO := Vector3(0, .85, 0)
+		for i in range(desde, p.v.size()):
+			p.v[i] = CUELLO + (p.v[i] - CUELLO) * (1.0 + .24 * smoothstep(.84, .9, p.v[i].y))
 	if mujer:
-		if cual % 3 == 0:
-			# El rebozo le cubre la cabeza
-			p.tubo([[Vector3(0, .84, -.03), .085, .06, camisa, H, T, .5, DE_TELA], [Vector3(0, .92, -.03), .077, .07, camisa, H, H, 0.0, DE_TELA], [Vector3(0, 1.0, -.018), .073, .076, camisa, H, H, 0.0, DE_TELA], [Vector3(0, 1.045, -.008), .045, .05, camisa, H, H, 0.0, DE_TELA]], 12, false)
+		for q: String in ["blusa", "manos_m", "pollera", "faja_m"]:
+			p.parte(q, paleta)
+		# Las piernas doblan la mitad la rodilla, así al caminar los pies no atraviesan la pollera
+		desde = p.v.size()
+		p.parte("piernas_m", paleta)
+		for i in range(desde, p.v.size()):
+			var izq := p.h[i * 4] in [float(Poses.MUSLO_I), float(Poses.PIERNA_I), float(Poses.PIE_I)]
+			if p.h[i * 4 + 2] > .5:
+				p.h[i * 4] = p.h[i * 4 + 1]
+			p.h[i * 4 + 1] = Poses.MUSLO_I if izq else Poses.MUSLO_D
+			p.h[i * 4 + 2] = .55
+		if cual % 4 < 2:
+			p.parte("corpino", paleta)
+		if cual % 3 == 1 and not chico:
+			p.parte("delantal", paleta)
+		if cual % 5 == 0 or cual % 3 == 0:
+			p.parte("rebozo", paleta)
+	else:
+		for q: String in ["camisa", "piernas_v", "manos_v", "faja_v"]:
+			p.parte(q, paleta)
+		if cual % 3 == 0 and not chico:
+			p.parte("poncho", paleta)
 		else:
-			# Trenza
-			p.tubo([[Vector3(0, .97, -.07), .03, .03, PELO_COMUN, H, H, 0.0, DE_PELO_COMUN], [Vector3(0, .87, -.085), .025, .022, PELO_COMUN, H, T, .4, DE_PELO_COMUN], [Vector3(0, .74, -.1), .022, .02, PELO_COMUN, T, T, 0.0, DE_PELO_COMUN], [Vector3(0, .62, -.1), .008, .008, otra, T]], 7, false)
-	elif cual % 4 != 1:
-		_sombrero(p, otra)
+			if cual % 3 == 1:
+				p.parte("chaleco", paleta)
+			if cual % 2 and not chico:
+				p.parte("panuelo", paleta)
 
 
-## Fusil de chispa con bayoneta, parado sobre el eje Y desde la culata. El caño va hacia +Z y la llave, a la derecha (-X).
 static func _fusil(p: Cuerpo) -> void:
 	const A := Poses.ARMA
 	var oscura := MADERA.darkened(.22)

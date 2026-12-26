@@ -209,23 +209,6 @@ void fragment() {
 	ALBEDO = vec3(0.86, 0.84, 0.80);
 	ALPHA = t.a * smoothstep(0.0, 0.12, k) * smoothstep(1.0, 0.45, k) * 0.5;
 }"
-## Vacas, llamas y mulas sueltas: caminan apenas, cada una a su ritmo.
-const ANIMAL := "
-shader_type spatial;
-varying vec3 c;
-void vertex() {
-	float s = INSTANCE_CUSTOM.x * 40.0;
-	float t = TIME * 0.12 + s;
-	VERTEX.z += 0.22 * sin(t) / max(length(MODEL_MATRIX[2].xyz), 0.01) * 0.6;
-	if (VERTEX.z > 0.36) VERTEX.y -= 0.16 * smoothstep(0.0, 0.5, sin(TIME * 0.35 + s * 1.7)) * smoothstep(0.36, 0.6, VERTEX.z);
-	c = COLOR.rgb * (0.75 + 0.5 * fract(INSTANCE_CUSTOM.y * 7.0));
-}
-void fragment() {
-	ALBEDO = c;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.1;
-}"
-
 ## Los trajes de cada tipo de pueblo: paredes, techos y qué hay alrededor.
 const ESTILOS := {
 	"ciudad": {pared = ["efe5cf", "e8d8b8", "f3ecda"], techo = ["a9502f", "b55d38", "96472b"], piso = "b99f77"},
@@ -1076,60 +1059,6 @@ func _naturaleza() -> void:
 		_de_cerca.add_child(n)
 
 
-## Un cuadrúpedo de juguete, mirando a +Z: vaca, mula o llama.
-static func _bicho(cual: String) -> ArrayMesh:
-	return Figuras.pedir("bicho-" + cual, func(p: Figuras.Pieza):
-		var col: Color = {"vaca": Color("7a4a2c"), "mula": Color("5b4636"), "llama": Color("d8c7a4"), "buey": Color("b59a78")}[cual]
-		var a := .5 if cual != "llama" else .55
-		p.bola(.2, col, Vector3(0, a, 0), Vector3(.85, .9, 1.65), 8)
-		for x: float in [-.1, .1]:
-			for z: float in [-.22, .22]:
-				p.palo(Vector3(x, 0, z), Vector3(x, a, z), .03, .045, col.darkened(.25), 5)
-		var cuello := Vector3(0, a + .5, .42) if cual == "llama" else (Vector3(0, a + .28, .52) if cual == "mula" else Vector3(0, a + .1, .5))
-		p.palo(Vector3(0, a + .06, .22), cuello, .1, .07, col, 6)
-		p.bola(.09, col.darkened(.1), cuello + Vector3(0, .02, .07), Vector3(.8, .85, 1.5), 7)
-		for x: float in [-.05, .05]:
-			if cual in ["vaca", "buey"]:
-				p.palo(cuello + Vector3(x, .07, .02), cuello + Vector3(x * 3.6, .15, .04), .018, .008, Color("e6dcc4"), 4)
-			else:
-				p.palo(cuello + Vector3(x, .06, -.01), cuello + Vector3(x * 1.3, .18, -.02), .025, .008, col.darkened(.15), 4)
-		p.palo(Vector3(0, a + .1, -.31), Vector3(0, a - .25, -.38), .018, .02, col.darkened(.3), 4)
-		if cual == "vaca":
-			p.bola(.12, Color("ece4d2"), Vector3(.08, a + .04, -.08), Vector3(.9, .9, 1.1), 6)
-		if cual == "mula":
-			for x: float in [-.2, .2]:
-				p.bola(.13, Color("a5895c"), Vector3(x, a + .08, 0), Vector3(.7, 1, 1.4), 7)
-			p.caja(.3, .04, .3, Color("8f3a2a"), Vector3(0, a + .2, 0)))
-
-
-## Carreta tucumana: dos ruedas enormes, techo de cuero y una yunta de bueyes.
-static func _carreta() -> ArrayMesh:
-	return Figuras.pedir("carreta", func(p: Figuras.Pieza):
-		var madera := Color("70492a")
-		p.caja(.5, .05, 1.0, madera, Vector3(0, .46, -.4))
-		for s: float in [-1.0, 1.0]:
-			p.caja(.03, .2, 1.0, madera.lightened(.08), Vector3(s * .25, .57, -.4))
-			var t := TorusMesh.new()
-			t.inner_radius = .34; t.outer_radius = .41; t.rings = 16; t.ring_segments = 5
-			p.sumar(t, Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(s * .33, .41, -.4)), madera.darkened(.25))
-			for i in 6:
-				var g := i * PI / 6
-				p.palo(Vector3(s * .33, .41 - cos(g) * .36, -.4 - sin(g) * .36), Vector3(s * .33, .41 + cos(g) * .36, -.4 + sin(g) * .36), .018, .018, madera, 4)
-		for i in 8:
-			var g := PI * (i + .5) / 8
-			p.caja(.11, .03, 1.1, Color("d2bd8e").darkened(.08 * (i % 2)), Vector3(cos(g) * .27, .66 + sin(g) * .27, -.4), Vector3(0, 0, g + PI / 2))
-		p.palo(Vector3(0, .46, .1), Vector3(0, .55, 1.15), .025, .02, madera, 5)
-		p.caja(.62, .04, .05, madera, Vector3(0, .62, 1.12))
-		var buey := _bicho("buey")
-		var a := buey.surface_get_arrays(0)
-		for x: float in [-.2, .2]:
-			var primero := p.v.size()
-			for q: Vector3 in a[Mesh.ARRAY_VERTEX]: p.v.append(q * .95 + Vector3(x, 0, .85))
-			p.n.append_array(a[Mesh.ARRAY_NORMAL])
-			p.c.append_array(a[Mesh.ARRAY_COLOR])
-			for q: int in a[Mesh.ARRAY_INDEX]: p.idx.append(primero + q))
-
-
 func _animar_vida() -> void:
 	_vida = Node3D.new()
 	_de_cerca.add_child(_vida)
@@ -1157,13 +1086,15 @@ func _animar_vida() -> void:
 			var j := _celda(p)
 			if j < 0 or _ocupado[j]:
 				continue
-			tropas[cual].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.24, .3)), en(p)))
+			tropas[cual].append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.2, .25)), en(p)))
 			datos[cual].append(Color(r.randf(), r.randf(), 0))
+	var pastando := Figuras.animal().duplicate() as ShaderMaterial
+	pastando.set_shader_parameter("camina", 1.0)
 	for cual: String in tropas:
 		var blancos := PackedColorArray()
 		blancos.resize(tropas[cual].size())
 		blancos.fill(Color.WHITE)
-		_vida.add_child(_multi(_bicho(cual), tropas[cual], blancos, datos[cual], _mat(ANIMAL)))
+		_vida.add_child(_multi(Figuras.bicho(cual, true), tropas[cual], blancos, datos[cual], pastando))
 	# Carretas en el llano y recuas de mulas en la sierra
 	for i in 11:
 		var ruta := (i * 5 + 1) % _rutas.size()
@@ -1171,14 +1102,14 @@ func _animar_vida() -> void:
 		_vida.add_child(n)
 		if Campania.CAMINOS[ruta].terreno in ["llano", "monte", "lomas"]:
 			var c := MeshInstance3D.new()
-			c.mesh = _carreta()
-			c.scale = Vector3.ONE * .32
+			c.mesh = Figuras.carreta(true, true)
+			c.scale = Vector3.ONE * .24
 			n.add_child(c)
 		else:
 			for k in 3:
 				var m := MeshInstance3D.new()
-				m.mesh = _bicho("mula")
-				m.scale = Vector3.ONE * .3
+				m.mesh = Figuras.bicho("mula", true)
+				m.scale = Vector3.ONE * .25
 				m.set_meta("atras", k * 3.2 + 2.4)
 				n.add_child(m)
 			var f := _figura("I", 2, .48)

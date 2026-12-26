@@ -89,7 +89,7 @@ func mostrar_a(tipo: String, bando: int, pelaje: int, cat: int, propio: float) -
 	pose = "quieto"
 	Figuras.vestir(_figura, tipo, bando, pelaje, cat)
 	_figura.set_meta("propio", propio)  # el mismo color de piel
-	var mira := Vector3(0, .93, 0)
+	var mira := Vector3(0, 1.37 if tipo == "C" else .93, 0)  # el montado tiene la cara más arriba
 	_cam.look_at_from_position(mira + Vector3(0, .06, 1.15), mira)
 
 

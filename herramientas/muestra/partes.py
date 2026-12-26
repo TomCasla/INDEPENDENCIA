@@ -5,6 +5,10 @@ import pickle
 PEDIDAS = sys.argv[4].split(",")   # partes que hay que sacar de este hombre
 CABEZA_N = next((q for q in PEDIDAS if q.startswith("cabeza_")), "cabeza_x")
 
+PARTE_PUEBLO = {}
+if V["pueblo"]:
+    exec(open(__file__.replace("soldado.py", "vecinos.py")).read())
+
 # ---- casco de pelo y barba: la piel de esa zona, un poco inflada ----
 def cascara(nombre, quiero, grosor):
     o = cuerpo.copy()
@@ -17,6 +21,9 @@ def cascara(nombre, quiero, grosor):
     bm.from_mesh(o.data)
     bm.normal_update()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if not quiero(f.calc_center_median())], context="FACES")
+    if V["pueblo"]:  # el borde del pelo, parejo
+        for _ in range(8):
+            bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     no = {v: v.normal.copy() for v in bm.verts}
     for v in bm.verts:
         v.co += no[v] * (grosor * (.35 if v.is_boundary else 1))
@@ -27,11 +34,11 @@ def cascara(nombre, quiero, grosor):
 
 def es_pelo(co):
     patilla = abs(co.x) > .058 and boca.z - .005 < co.z < ojo_l.z + .02 and co.y > ojo_l.y + .045
-    oreja = abs(co.x) > .064 and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
-    return (co.z > ojo_l.z + .052 or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla or (abs(co.x) > .052 and co.z > ojo_l.z + .012 and co.y > ojo_l.y + .03)) and not oreja and co.z > cuello_z
+    oreja = abs(co.x) > (.071 if V["mujer"] else .064) and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
+    return (co.z > ojo_l.z + (.052 if not V["mujer"] else .05 + .45 * max(0, .06 - abs(co.x))) or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla or (abs(co.x) > .052 and co.z > ojo_l.z + .012 and co.y > ojo_l.y + .03) or (V["mujer"] and co.z > boca.z + .02 and co.y > ojo_l.y + .045)) and not oreja and co.z > cuello_z
 
 
-largo_pelo = {"belgrano": .013, "guemes": .019}.get(V["peinado"], .008)
+largo_pelo = {"belgrano": .013, "guemes": .019}.get(V["peinado"], .012 if V["mujer"] else .008)
 cascara("casco_pelo", es_pelo, largo_pelo)
 if V["barba"] >= 1:
     cascara("casco_barba", lambda c: c.z < boca.z - .006 + max(0, abs(c.x) - .026) * (1.6 if V.get("pelo_barba") else .8) and c.z > boca.z - .075 and c.y < boca.y + .1 and abs(c.x) < .085 and c.z > J["neck"].z - .01, .013 if V["peinado"] else .007)
@@ -61,6 +68,13 @@ for o, quiero in ((manos, lambda c: c.z < escote - .06 and abs(c.x) > .3), (cuer
 
 def parte_de(n):
     n = n.split(".")[0]
+    if n == "manos" and V["pueblo"]:
+        return "manos_m" if V["mujer"] else "manos_v"
+    if V["pueblo"]:
+        for pref, p in PARTE_PUEBLO.items():
+            if n.startswith(pref):
+                return p
+        return CABEZA_N if n.startswith(("cuerpo", "helper", "iris", "nina", "casco_")) else None
     for pref, p in (("casaca", "torso"), ("punos", "torso"), ("cuello", "torso"), ("corbatin", "torso"), ("vivo", "torso"), ("boton", "botones"),
                     ("pantalon", "piernas"), ("botas", "piernas"), ("pie", "piernas"), ("manos", "manos"), ("cuerpo", CABEZA_N), ("helper", CABEZA_N),
                     ("iris", CABEZA_N), ("nina", CABEZA_N), ("casco_", CABEZA_N), ("correa", "correaje"), ("placa", "correaje"), ("cinto", "cinturon"),
@@ -89,7 +103,7 @@ for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
     if p == CABEZA_N and o.name.startswith("casco_"):
         p = CABEZA_N + "+pelo"   # se le sacan triángulos aparte: junto con la piel se la tragaba
     if p and p.split("+")[0] in PEDIDAS:
-        desgaste(o) if o.name.split(".")[0] not in ("manos", "cuerpo") else pintar(o, tinte_piel)
+        desgaste(o) if o.name.split(".")[0] not in ("manos", "cuerpo", "botas" if V["pueblo"] else "manos") else pintar(o, tinte_piel)
         grupos.setdefault(p, []).append(o)
 
 # ---- a las proporciones y la postura del juego (x a un lado, y arriba, z adelante) ----
@@ -106,6 +120,12 @@ def tramo(t, x):
 
 def a_juego(v):  # el tronco, la cabeza y las piernas
     k = tramo(ANCHOS, v.z)
+    if V["pueblo"] and v.z < J["l-upper-leg"].z:  # las piernas derechas, debajo de la cadera
+        cad, rod, tob = J["l-upper-leg"], J["l-knee"], J["l-ankle"]
+        a_, b_ = (cad, rod) if v.z > rod.z else (rod, tob)
+        jx = a_.x + (b_.x - a_.x) * min(1, (a_.z - v.z) / (a_.z - b_.z))
+        corre = max(0, k * jx - .06) * min(1, (cad.z - v.z) / .12) * min(1, abs(v.x) / .04)
+        return Vector((v.x * k - math.copysign(corre, v.x), tramo(ALTOS, v.z), -(v.y - J["l-shoulder"].y) * k * .9))
     return Vector((v.x * k, tramo(ALTOS, v.z), -(v.y - J["l-shoulder"].y) * k * (.95 if v.z > 1.0 else .9)))
 
 
@@ -157,7 +177,7 @@ def hueso_de(g):
 
 # ---- los dedos se cierran antes de acomodar, falange por falange, como agarrando un caño ----
 DEDOS = {"index": 2, "middle": 3, "ring": 4, "pinky": 5}
-CIERRA = (52, 72, 50)     # cuánto dobla cada falange, en grados
+CIERRA = (52, 72, 50) if not V["pueblo"] else (16, 24, 16)     # cuánto dobla cada falange, en grados
 def cerrar_mano(o):
     nombres = [g.name for g in o.vertex_groups]
     for l, s in (("l", 1), ("r", -1)):
@@ -199,16 +219,18 @@ def cerrar_mano(o):
             c = sum(pts, Vector()) / len(pts)
             PUNOS[l] = [tuple(tramo_brazo(x, l, 1)) for x in (c - costado * .02, c + costado * .02, jt(3, 1) - palma * .0, jt(3, 1) + palma * .02)]
         o.data.update()
-PULGAR = (18, 38, 40)
+PULGAR = (18, 38, 40) if not V["pueblo"] else (6, 10, 10)
 PUNOS = {}
 
 
 SALIDA_PARTES = {}
-ROLES = {"pano_casaca": 1, "pano_rojo": 2, "lienzo": 3, "piel": 4, "pelo": 5, "poncho": 6, "poncho_banda": 7, "sombrero": 8, "faja": 9, "pano_chiripa": 14, "cuero_bota": 15, "escarapela1": 10, "escarapela2": 11}
+ROLES = {"pano_casaca": 1, "pano_rojo": 2, "lienzo": 3, "piel": 4, "pelo": 5, "poncho": 6, "poncho_banda": 7, "sombrero": 8, "faja": 9, "pano_chiripa": 14, "cuero_bota": 15, "escarapela1": 10, "escarapela2": 11,
+         "p_chaleco": 20, "p_pollera": 21, "p_guarda": 22, "p_rebozo": 23, "p_delantal": 24, "p_faja": 25}
 BRILLO = {"bronce": .8, "hierro": .85, "oro": .85, "cuero_negro": .4, "cuero_bota": .35, "ojo": .6, "iris": .6, "nina": .6}
 CUAL = {"torso": 1500, "piernas": 900, "manos": 1000, "correaje": 640, "cinturon": 90, "faldon": 520, "chiripa": 220, "charreteras": 140, "flecos": 220,
         "morrion": 330, "sombrero": 300, "sombrero_alzado": 300, "bicornio": 300, "mochila": 320, "cartuchera": 90, "vaina": 80, "cantimplora": 100,
-        "poncho": 4000, "faja": 130}
+        "poncho": 4000, "faja": 130, "camisa": 1300, "blusa": 1400, "piernas_v": 800, "piernas_m": 700, "manos_v": 800, "manos_m": 800, "chaleco": 500,
+        "corpino": 420, "faja_v": 400, "faja_m": 400, "pollera": 4000, "delantal": 400, "rebozo": 4000, "rebozo_cabeza": 1200, "trenza": 420, "trenzas": 640, "rodete": 200, "panuelo": 160}
 LIN = lambda c: ((c / 12.92) if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
 
 for nombre, obs in grupos.items():
@@ -225,11 +247,11 @@ for nombre, obs in grupos.items():
     niveles = [(nombre, False, 1.0), (nombre, True, .26)]
     if nombre.endswith("+pelo"):
         meta = 700
-    if nombre.startswith("cabeza") or nombre in ("manos", "bicornio", "sombrero_alzado"):
+    if nombre.startswith("cabeza") or nombre in ("manos", "manos_v", "manos_m", "bicornio", "sombrero_alzado"):
         niveles.append((nombre + "_fino", False, 5.0))  # la de los primeros planos: generales y diálogos
     for como, lejos, k in niveles:
         o = junto.copy(); o.data = junto.data.copy(); esc.collection.objects.link(o)
-        if nombre == "manos":
+        if nombre.startswith("manos"):
             cerrar_mano(o)
         tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
         if tris > meta * k:

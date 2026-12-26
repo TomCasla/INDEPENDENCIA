@@ -90,12 +90,14 @@ const CUADROS := {
 	desfila = 20, paso = 24, venia = 1, escucha = 24, habla = 40, mano = 1, entrega = 1, saluda = 20, aplaude = 14,
 	porta = 24, porta_anda = 20, inclina = 24, herido = 20, ayuda = 20,
 	quieto_dos = 24, pelea_dos = 26, ataca = 24, prende = 1, empuja = 24, espera = 24, botafuego = 24, anda = 24,
+	venia_paso = 24, venia_alto = 24,
 }
 ## Las poses de las cinemáticas, y quiénes las tienen. La gente del pueblo (V) solo tiene lo de GENTE.
 const DE_ESCENA := {
 	"desfila": ["I", "J", "S", "T"], "paso": ["C"], "venia": ["J", "C"], "escucha": ["J", "V"], "habla": ["J", "V", "C"], "mano": ["J", "V"], "entrega": ["J"],
 	"quieto_dos": ["I"], "pelea_dos": ["I"], "ataca": ["S"], "prende": ["S"], "empuja": ["S"], "espera": ["S"], "botafuego": ["S"], "anda": ["S"],
 	"saluda": ["V", "J", "C"], "festejo_gorro": ["I"], "festejo_dos": ["I"], "aplaude": ["V"], "porta": ["V"], "porta_anda": ["V"], "inclina": ["V"], "herido": ["V"], "ayuda": ["V"],
+	"venia_paso": ["C"], "venia_alto": ["C"],
 }
 const GENTE := ["quieto", "marcha", "carga", "festejo"]
 ## Lo que hacen los abanderados: N va a pie y L a caballo.
@@ -155,7 +157,7 @@ const AL_PASO := [.17, .07, .62]
 static func avance(grupo: String, pose: String) -> float:
 	var p: Array = PASO.get(pose, [])
 	if grupo in ["C", "L"]:
-		p = AL_PASO if pose == "paso" else GALOPE
+		p = AL_PASO if pose in ["paso", "venia_paso"] else GALOPE
 	return 2 * p[0] / p[2] if p else 0.0
 
 
@@ -732,6 +734,13 @@ static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 			p.cola = Vector3(.12, 0, .15 * o)
 			p.c.x += .008 * o
 			p.t = Vector3(-.02 + .03 * sin(k * TAU * 2), 0, .03 * o)
+		"venia_paso", "venia_alto":
+			# El saludo de un general a caballo: el animal sigue al paso y él se da vuelta hacia la derecha; o espera quieto, respirando
+			p = _jinete("paso" if pose == "venia_paso" else "quieto", k)
+			if pose == "venia_paso":
+				p.t.y = -.3
+				p.cab.y = -.45
+			p.md = Vector3(-.09, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.01, .9, .05)
 		"venia":
 			p.md = Vector3(-.09, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.01, .9, .05)
 		"saluda", "habla":

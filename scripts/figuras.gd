@@ -221,7 +221,7 @@ static func canon_rodante() -> Node3D:
 
 
 ## Junta partes del modelo, cada una en su lugar, en una malla con lo mate y lo que brilla por separado.
-static func _de_modelo(clave: String, partes: Array) -> ArrayMesh:
+static func _de_modelo(clave: String, partes: Array, lejos := false) -> ArrayMesh:
 	if not _hechas.has(clave):
 		var malla := ArrayMesh.new()
 		for metal: bool in [false, true]:
@@ -230,7 +230,12 @@ static func _de_modelo(clave: String, partes: Array) -> ArrayMesh:
 			var colores := PackedColorArray()
 			var idx := PackedInt32Array()
 			for parte: Array in partes:
-				var x: Array = Cuerpos.Cuerpo._parte(parte[0] + ("_metal" if metal else "_mate"), false)
+				var nombre: String = parte[0] + ("_metal" if metal else "_mate")
+				var x: Array = Cuerpos.Cuerpo._parte(nombre, lejos)
+				if x.is_empty():
+					x = Cuerpos.Cuerpo._parte(nombre, false)
+				if x.is_empty():
+					continue
 				var t: Transform3D = parte[1]
 				var cols: PackedFloat32Array = x[2]
 				for i: int in x[4]:
@@ -239,6 +244,8 @@ static func _de_modelo(clave: String, partes: Array) -> ArrayMesh:
 					colores.append(Color(cols[i * 4], cols[i * 4 + 1], cols[i * 4 + 2]))
 				v.append_array(t * (x[0] as PackedVector3Array))
 				n.append_array(Transform3D(t.basis) * (x[1] as PackedVector3Array))
+			if v.is_empty():
+				continue
 			var a := []
 			a.resize(Mesh.ARRAY_MAX)
 			a[Mesh.ARRAY_VERTEX] = v
@@ -339,80 +346,70 @@ const ADOBE := [Color("e9dcc0"), Color("dcc7a0"), Color("e3d2c0"), Color("d3b892
 const PISO_CASA := .5  # altura de la azotea, donde se para la tropa
 
 
-## Casa colonial de techo plano, del tamaño de una casilla, con un pretil bajo para tirar desde arriba.
+## Casa colonial de techo plano, del tamaño de una casilla, con un pretil bajo para tirar desde arriba. La puerta va del
+## lado v. El modelo sale de herramientas/muestra/cosas.py.
 static func casa(v: int) -> ArrayMesh:
-	return pedir("casa%d" % v, func(p: Pieza):
-		var c: Color = ADOBE[v % 4]
-		var h := PISO_CASA
-		p.caja(.96, h, .96, c, Vector3(0, h / 2, 0))
-		p.caja(.98, .06, .98, c.darkened(.35), Vector3(0, .03, 0))
-		p.caja(.88, .012, .88, Color("8f553b"), Vector3(0, h + .002, 0))
-		for i in 4:
-			var b := Basis(Vector3.UP, i * PI / 2)
-			p.base = Transform3D(b)
-			p.caja(1.0, .11, .06, c.lightened(.12), Vector3(0, h + .05, .47))
-			# Una puerta al frente y ventanas con reja a los costados
-			if i == v % 4:
-				p.caja(.2, .34, .02, Color("4b2d1a"), Vector3(-.16, .17, .485))
-				p.caja(.26, .03, .03, c.darkened(.25), Vector3(-.16, .355, .485))
-				p.caja(.14, .16, .02, Color("33241a"), Vector3(.24, .28, .485))
-			else:
-				for x: float in [-.22, .22]:
-					p.caja(.13, .17, .02, Color("33241a"), Vector3(x, .28, .485))
-					for k in 3:
-						p.caja(.008, .17, .01, Color("1d1a1c"), Vector3(x - .04 + k * .04, .28, .5))
-			for x: float in [-.3, 0.0, .3]:
-				p.palo(Vector3(x, h - .04, .47), Vector3(x, h - .05, .55), .016, .016, MADERA, 4)
-		p.base = Transform3D.IDENTITY)
+	return _de_modelo("casa%d" % (v % 4), [["casa%d" % (v % 4), Transform3D.IDENTITY]])
 
 
-## La iglesia: la misma azotea, con la torre de la campana en la esquina de atrás.
+## La iglesia: la misma azotea, con las dos torres de atrás.
 static func campanario(atras: int) -> ArrayMesh:
-	return pedir("campanario%d" % atras, func(p: Pieza):
-		var c := Color("f3ead6")
-		var h := PISO_CASA
-		p.caja(.96, h, .96, c, Vector3(0, h / 2, 0))
-		p.caja(.88, .012, .88, Color("8f553b"), Vector3(0, h + .002, 0))
-		for i in 4:
-			p.base = Transform3D(Basis(Vector3.UP, i * PI / 2))
-			p.caja(1.0, .1, .06, c.darkened(.06), Vector3(0, h + .05, .47))
-			p.caja(.22, .36, .02, Color("4b2d1a"), Vector3(0, .18, .485))
-			p.palo(Vector3(0, .36, .47), Vector3(0, .36, .5), .11, .11, Color("4b2d1a"), 10)
-		p.base = Transform3D.IDENTITY
-		for x: float in [-.36, .36]:
-			var o := Vector3(x, 0, .36 * atras)
-			p.caja(.25, 1.15, .25, c, o + Vector3(0, .57, 0))
-			p.caja(.29, .04, .29, c.darkened(.15), o + Vector3(0, 1.15, 0))
-			for sx: float in [-.095, .095]:
-				for sz: float in [-.095, .095]:
-					p.caja(.05, .22, .05, c, o + Vector3(sx, 1.28, sz))
-			p.bola(.06, BRONCE, o + Vector3(0, 1.27, 0), Vector3(1, 1.1, 1), 8)
-			p.caja(.28, .04, .28, c.darkened(.15), o + Vector3(0, 1.4, 0))
-			p.bola(.13, Color("a9502f"), o + Vector3(0, 1.42, 0), Vector3(1, 1.1, 1), 10)
-			p.palo(o + Vector3(0, 1.54, 0), o + Vector3(0, 1.74, 0), .009, .009, NEGRO, 4)
-			p.palo(o + Vector3(-.05, 1.67, 0), o + Vector3(.05, 1.67, 0), .009, .009, NEGRO, 4))
+	return _de_modelo("campanario%d" % atras, [["campanario", Transform3D(Basis(Vector3.UP, PI if atras > 0 else 0.0), Vector3.ZERO)]])
 
 
-## Carretas volcadas, barriles y bolsas que cortan la calle.
+## Vaca, buey, mula cargada o llama, en la medida de los hombres. Van con el material que les mueve la cabeza (animal()).
+static func bicho(cual: String, lejos := false) -> ArrayMesh:
+	return _de_modelo("bicho-%s-%s" % [cual, lejos], [[cual, Transform3D.IDENTITY]], lejos)
+
+
+## Carreta de ruedas altas y toldo de cuero, con el pértigo hacia +Z. uncida: con la yunta de bueyes puesta.
+static func carreta(uncida := false, lejos := false) -> ArrayMesh:
+	var partes := [["carreta", Transform3D.IDENTITY]]
+	if uncida:
+		partes.append(["yugo", Transform3D.IDENTITY])
+		for x: float in [-.30, .30]:
+			partes.append(["buey", Transform3D(Basis.IDENTITY, Vector3(x, 0, YUNTA))])
+	return _de_modelo("carreta-%s-%s" % [uncida, lejos], partes, lejos)
+
+
+const YUNTA := 2.02  # a qué distancia del eje van los bueyes
+## Los animales sueltos: respiran, giran un poco la cabeza y cada tanto la bajan a pastar.
+const ANIMAL := "
+shader_type spatial;
+uniform float camina = 0.0;
+varying vec3 c;
+void vertex() {
+	float s = INSTANCE_CUSTOM.x * 40.0 + dot(MODEL_MATRIX[3].xz, vec2(3.7, 5.3)) * (1.0 - camina);
+	VERTEX.z += camina * 0.13 * sin(TIME * 0.12 + s) / max(length(MODEL_MATRIX[2].xyz), 0.01);
+	VERTEX.x *= 1.0 + 0.02 * sin(TIME * 1.6 + s) * smoothstep(0.35, 0.6, VERTEX.y);
+	// La cabeza y el cuello giran desde la cruz
+	float w = smoothstep(0.26, 0.68, VERTEX.z) * smoothstep(0.42, 0.62, VERTEX.y);
+	float baja = w * (0.92 * smoothstep(0.25, 0.7, sin(TIME * 0.35 + s * 1.7)) + 0.05 * sin(TIME * 0.9 + s));
+	vec2 q = VERTEX.zy - vec2(0.36, 0.72);
+	float co = cos(baja), se = sin(baja);
+	VERTEX.zy = vec2(0.36, 0.72) + vec2(q.x * co + q.y * se, q.y * co - q.x * se);
+	NORMAL.zy = vec2(NORMAL.z * co + NORMAL.y * se, NORMAL.y * co - NORMAL.z * se);
+	c = COLOR.rgb * mix(1.0, 0.75 + 0.5 * fract(INSTANCE_CUSTOM.y * 7.0), camina);
+}
+void fragment() {
+	ALBEDO = c;
+	ROUGHNESS = 0.92;
+	SPECULAR = 0.18;
+}"
+static var _animal: ShaderMaterial
+
+
+static func animal() -> ShaderMaterial:
+	if not _animal:
+		_animal = ShaderMaterial.new()
+		_animal.shader = Shader.new()
+		_animal.shader.code = ANIMAL
+	return _animal
+
+
+## Tablones, ruedas de carreta, barriles y bolsas que cortan la calle.
 static func barricada(v: int) -> ArrayMesh:
-	return pedir("barricada%d" % v, func(p: Pieza):
-		var r := RandomNumberGenerator.new()
-		r.seed = 90 + v
-		for i in 9:
-			var x := -.4 + i * .1
-			p.caja(.09, r.randf_range(.26, .42), .035, MADERA.lerp(Color("8a6238"), r.randf()), Vector3(x, .19, .02), Vector3(r.randf_range(-.25, .25), 0, r.randf_range(-.18, .18)))
-		p.palo(Vector3(-.46, .2, .06), Vector3(.46, .27, .06), .022, .022, Color("4d2f19"), 5)
-		var t := TorusMesh.new()
-		t.inner_radius = .15; t.outer_radius = .19; t.rings = 14; t.ring_segments = 5
-		var lado_ := -.24 if v % 2 else .24
-		p.sumar(t, Transform3D(Basis.from_euler(Vector3(1.25, 0, .15)), Vector3(lado_, .22, .16)), Color("4d2f19"))
-		for i in 4:
-			var a := i * PI / 4 + .2
-			p.palo(Vector3(lado_ - cos(a) * .17, .22 - sin(a) * .17, .16), Vector3(lado_ + cos(a) * .17, .22 + sin(a) * .17, .16), .012, .012, MADERA, 4)
-		for i in 7:
-			p.bola(.1, Color("b7a077").darkened(r.randf() * .15), Vector3(-.36 + i * .12, .05 + .08 * (i % 2), -.14), Vector3(1.1, .6, .8), 7)
-		for z: float in [.1, -.02]:
-			p.palo(Vector3(-lado_, 0, z + .1), Vector3(-lado_, .24, z + .1), .075, .075, Color("7a4f2b"), 9))
+	return _de_modelo("barricada%d" % (v % 3), [["barricada%d" % (v % 3), Transform3D.IDENTITY]])
 
 
 static func escombros(v: int) -> ArrayMesh:

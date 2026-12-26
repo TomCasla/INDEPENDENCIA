@@ -182,7 +182,7 @@ func _cosa(b: Node, c: Array) -> void:
 			Utileria.fuego(b.campo, b.fx, p)
 			return
 		"carpa": m.mesh = Utileria.carpa()
-		"carreta": m.mesh = Utileria.carreta()
+		"carreta": m.mesh = Figuras.carreta()
 	if m.mesh.surface_get_material(0) == null: m.material_override = Figuras.material()
 	Figuras.curtir(m)
 	b.campo.add_child(m)
