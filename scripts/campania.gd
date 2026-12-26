@@ -238,11 +238,13 @@ const ESPIAS := 60
 const ERROR_ESPIAS := .25
 
 ## Probabilidad de lluvia y de nieve según la zona: [en la época, el resto del año]. Llueve sobre todo de noviembre a
-## marzo y nieva de junio a septiembre, y solo en las alturas. El clima no cambia las reglas.
+## marzo. En el norte no nieva: solo en «puna», lo que está pegado a la cordillera, de junio a septiembre. El clima no
+## cambia las reglas.
 const CLIMAS := {
-	"quebrada": {lluvia = [.15, .05], nieve = [.4, .1]}, "monte": {lluvia = [.5, .2]},
+	"quebrada": {lluvia = [.15, .05]}, "puna": {lluvia = [.15, .05], nieve = [.4, .1]}, "monte": {lluvia = [.5, .2]},
 	"lomas": {lluvia = [.4, .12]}, "llano": {lluvia = [.35, .1]},
 }
+const CON_NIEVE := ["potosi"]  # los lugares de la puna; al sumar los Andes, van acá
 const MESES := ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 static var ARCHIVO := "user://campania.sav"  # el guardado automático; las pruebas usan otro
@@ -1532,7 +1534,7 @@ static func clima(terreno: String, azar := randf()) -> String:
 static func _campo_ciudad(l: String) -> Dictionary:
 	return {ciudad = LUGARES[l].tablero, defiende = e.ciudades[l].bando, barricadas = e.ciudades[l].barricada, plus = 2 if LUGARES[l].has("capital") else 1,
 		espejo = dado.randf() < .5, hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3],
-		clima = clima({"quebrada": "quebrada", "capital": "quebrada", "monte": "monte"}.get(LUGARES[l].tablero, "lomas"))}
+		clima = clima("puna" if l in CON_NIEVE else {"quebrada": "quebrada", "capital": "quebrada", "monte": "monte"}.get(LUGARES[l].tablero, "lomas"))}
 
 
 ## Un campo distinto de los dos últimos de ese terreno, a veces en espejo y a cualquier hora del día.
@@ -1553,7 +1555,7 @@ static func _sortear_campo(terreno: String, medida := "chico", seco := false) ->
 	e.campos[terreno] = (usados + [nombre.call(campo)]).slice(-2)
 	campo.espejo = dado.randf() < .5
 	campo.hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]
-	campo.clima = clima(terreno)
+	campo.clima = clima("puna" if viaje.get("hasta", "") in CON_NIEVE and terreno == "quebrada" else terreno)
 	return campo
 
 

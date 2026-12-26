@@ -14,6 +14,7 @@ global uniform float mojado;
 uniform sampler2D claros : hint_default_black, filter_nearest;  // por casilla: 1 si hay algo que ver debajo
 uniform vec2 tablero = vec2(1.0);
 varying vec3 tinte;
+varying float flor;
 varying flat float ralea;
 void vertex() {
 	vec2 en = MODEL_MATRIX[3].xz / tablero + 0.5;
@@ -23,12 +24,14 @@ void vertex() {
 	VERTEX.xz += vec2(0.012, 0.007) * s * VERTEX.y * viento;
 	tinte = COLOR.rgb * (1.0 - 0.28 * mojado);
 	// La nieve queda arriba de las copas
+	flor = 1.0 - COLOR.a;
 	tinte = mix(tinte, vec3(0.31, 0.34, 0.385), nieve * 0.85 * smoothstep(0.15, 0.8, normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y));
 }
 void fragment() {
 	vec4 t = texture(hojas, UV);
 	if (ralea > 0.01 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) < ralea * 0.72) discard;
 	ALBEDO = tinte * (0.12 + 2.3 * t.r);
+	if (flor > 0.5) ALBEDO = vec3(0.42, 0.035, 0.025) * (0.35 + 2.2 * t.g) * tinte;
 	ALPHA = t.a * 1.25;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = 1.0;
@@ -77,6 +80,45 @@ void fragment() {
 	SPECULAR = 0.2 + 0.3 * mojado;
 }"
 
+const CARDON := "
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D ruido : source_color, repeat_enable, filter_linear_mipmap;
+uniform float rico = 0.0;
+global uniform float nieve;
+global uniform float mojado;
+varying vec3 q;
+varying vec3 w;
+varying vec3 nw;
+void vertex() { q = VERTEX; w = MODEL_MATRIX[3].xyz; nw = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	float a = texture(ruido, vec2(q.x + q.z, q.y) * 0.9 + w.xz * 0.37).g;
+	float b = texture(ruido, vec2(q.x - q.z, q.y * 0.6) * 4.0 + w.zx * 0.21).g;
+	float seco = 1.0 - COLOR.a;
+	// De un cardón a otro cambia el verde, y hay manchas amarillas y pardas
+	vec3 col = COLOR.rgb * mix(vec3(0.95, 0.92, 0.80), vec3(0.78, 0.95, 0.86), fract(w.x * 3.7 + w.z * 1.9)) * (0.55 + 2.2 * b);
+	col = mix(col, vec3(0.30, 0.25, 0.10) * (0.5 + 2.0 * b), 0.75 * smoothstep(0.24, 0.36, a));
+	// El pie se hace leña, y los brazos muertos también
+	float pie = smoothstep(0.30, 0.04, q.y + (a - 0.2) * 0.8);
+	vec3 lena = vec3(0.23, 0.175, 0.12) * (0.45 + 2.4 * b);
+	col = mix(col, lena, max(pie * 0.85, seco));
+	// Una fila de espinas sobre cada costilla
+	float filo = 1.0 - smoothstep(0.10, 0.20, abs(fract(UV.x + 0.5) - 0.5));
+	float punto = 1.0 - smoothstep(0.16, 0.34, abs(fract(UV.y * 34.0) - 0.5));
+	float cerca = 1.0 - smoothstep(0.25, 0.7, fwidth(UV.y * 34.0));
+	float espina = filo * mix(0.42, punto, cerca) * smoothstep(0.10, 0.26, b + 0.05);
+	col = mix(col, vec3(0.42, 0.38, 0.27), espina * 0.62);
+	// De canto se ve el borde claro, erizado
+	col = mix(col, vec3(0.42, 0.40, 0.27), 0.45 * pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0));
+	col *= mix(1.0, 0.62, rico) * (1.0 - 0.25 * mojado);
+	// La nieve se junta arriba de los brazos y pegada del lado del viento
+	float arriba = smoothstep(0.25, 0.6, nw.y + (b - 0.2) * 0.5);
+	float lado = smoothstep(0.25, 0.75, -nw.x * 0.8 - nw.z * 0.35 + (a - 0.2) * 1.6 + (b - 0.2) * 1.2) * 0.85;
+	ALBEDO = mix(col, vec3(0.47, 0.51, 0.575), nieve * max(arriba, lado));
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.2;
+}"
+
 static var _hechas := {}
 static var _mat := {}
 
@@ -97,11 +139,14 @@ static func _material(cual: String) -> Material:
 		else:
 			var m := ShaderMaterial.new()
 			m.shader = Shader.new()
-			m.shader.code = {"copa": HOJA, "mata": HOJA, "pasto": PASTO, "roca": PIEDRA}[cual]
+			m.shader.code = {"copa": HOJA, "mata": HOJA, "pasto": PASTO, "roca": PIEDRA, "cardon": CARDON}[cual]
 			if cual in ["copa", "mata"]:
 				if rico():
-					m.shader.code = HOJA.replace("varying vec3 tinte;", "varying vec3 tinte;\nvarying float blanca;").replace("tinte = mix(tinte, vec3(0.31, 0.34, 0.385), nieve * 0.85 * ", "blanca = (nieve * 0.8 * ").replace("	BACKLIGHT", "	ALBEDO = mix(ALBEDO, vec3(0.40, 0.44, 0.50) * (0.6 + 0.8 * t.g), blanca);\n	BACKLIGHT").replace("tinte * (0.12 + 2.3 * t.r)", "mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.72) * vec3(1.02, 0.93, 0.80) * tinte * 0.9").replace("BACKLIGHT = tinte * 0.22", "BACKLIGHT = t.rgb * tinte * 0.5")
+					m.shader.code = HOJA.replace("varying vec3 tinte;", "varying vec3 tinte;\nvarying float blanca;").replace("tinte = mix(tinte, vec3(0.31, 0.34, 0.385), nieve * 0.85 * ", "blanca = (nieve * 0.8 * ").replace("	BACKLIGHT", "	ALBEDO = mix(ALBEDO, vec3(0.40, 0.44, 0.50) * (0.6 + 0.8 * t.g), blanca);\n	BACKLIGHT").replace("tinte * (0.12 + 2.3 * t.r)", "mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.72) * vec3(1.02, 0.93, 0.80) * tinte * 0.9").replace("BACKLIGHT = tinte * 0.22", "BACKLIGHT = t.rgb * tinte * 0.85")
 				m.set_shader_parameter("hojas", load(TEX + ("ramas.png" if rico() else cual + ".webp")))
+			elif cual == "cardon":
+				m.set_shader_parameter("ruido", load(TEX + "roca.webp"))
+				m.set_shader_parameter("rico", 1.0 if rico() else 0.0)
 			elif cual == "roca":
 				m.set_shader_parameter("roca", load(TEX + "roca.webp"))
 			_mat[cual] = m
@@ -184,53 +229,108 @@ static func _pedir(clave: String, armar: Callable) -> ArrayMesh:
 const VERDES := [Color("5b6b3a"), Color("4c5f30"), Color("6c7142"), Color("5f6f3b")]
 
 
-## 0 algarrobo de copa ancha, 1 árbol alto, 2 churqui bajo, 3 el de lejos, con pocos ramos.
+## Cómo crece cada árbol. cruz: a qué altura se abre el tronco. copa: el centro. ancho y chato: su forma. brazos: ramas gruesas;
+## puntas: ramitas que salen de ellas, y las hojas nacen a lo largo de cada una. tono: el color de las hojas.
+## 0 algarrobo de copa ancha, 1 árbol alto, 2 churqui bajo, 3 el de lejos, 4 sauce, 5 seco, 6 ceibo en flor.
+const FORMAS := [
+	{cruz = .27, copa = .68, ancho = .52, chato = .48, tronco = .062, brazos = 5, puntas = 30, tono = Color(.98, 1.0, .84)},
+	{cruz = .40, copa = .86, ancho = .33, chato = 1.0, tronco = .046, brazos = 5, puntas = 28, tono = Color(.86, .97, .78)},
+	{cruz = .07, copa = .36, ancho = .36, chato = .68, tronco = .036, brazos = 6, puntas = 22, tono = Color(1.0, .95, .74)},
+	{cruz = .34, copa = .70, ancho = .38, chato = .72, tronco = .045, brazos = 3, puntas = 9, tono = Color(.95, .98, .82)},
+	{cruz = .40, copa = .84, ancho = .40, chato = .62, tronco = .055, brazos = 5, puntas = 26, tono = Color(1.0, 1.0, .72)},
+	{cruz = .30, copa = .70, ancho = .40, chato = .85, tronco = .048, brazos = 5, puntas = 20, tono = Color.WHITE},
+	{cruz = .24, copa = .60, ancho = .40, chato = .66, tronco = .058, brazos = 5, puntas = 24, tono = Color(.92, 1.0, .80)},
+]
+
+
 static func arbol(k: int) -> ArrayMesh:
 	return _pedir("arbol%d" % k, func():
 		var r := RandomNumberGenerator.new()
 		r.seed = 71 + k
 		var t := Malla.new()
 		var h := Malla.new()
-		var alto: float = [.62, .74, .34, .6][k]
-		var ancho: float = [.46, .33, .34, .38][k]
-		var chato: float = [.5, .95, .62, .8][k]
-		var madera := Color("7a6450")
-		var tuerce := Vector3(r.randf_range(-.07, .07), 0, r.randf_range(-.07, .07))
-		var cruz := Vector3(0, alto * .55, 0) + tuerce
-		t.rama([Vector3(0, -.08, 0), Vector3(0, .02, 0), cruz * .5 + tuerce * .3, cruz], [.075, .05, .038, .032], madera)
-		var centro := Vector3(0, alto + ancho * chato * .35, 0) + tuerce
-		if rico() and k == 3:  # que el tronco llegue a la copa
-			t.rama([cruz, centro], [.032, .014], madera, 5)
-		var bolas: int = [9, 9, 7, 5][k]
-		for i in bolas:
-			var g := i * 2.4 + r.randf() * .5
-			var rad := sqrt((i + .3) / bolas) * ancho * .78
-			var p := centro + Vector3(cos(g) * rad, (r.randf_range(-.3, .35) + .45 * (1 - rad / ancho)) * ancho * chato, sin(g) * rad)
-			if k != 3:
-				t.rama([cruz - Vector3(0, .05, 0), cruz.lerp(p, .5) + Vector3(0, -.02, 0), p], [.024, .015, .006], madera, 5)
-			if rico():
-				# Copa despareja: cada bola tira gajos para afuera y deja huecos
-				var radio := ancho * r.randf_range(.36, .6)
-				for j in [17, 17, 13, 7][k]:
-					var d := Vector3(r.randfn(), r.randfn() * .75 + .25, r.randfn()).normalized()
-					var fuera := (p - centro) * Vector3(1, 1.0 / chato, 1)
-					d = (d + fuera.normalized() * .45).normalized()
-					var en := p + d * radio * r.randf_range(0, .5) * Vector3(1, chato + .2, 1)
-					var luz := clampf(.66 + .55 * (en.y + d.y * radio * .5 - centro.y) / (ancho * chato), .38, 1.12)
-					h.gajo(en, d, radio * r.randf_range(.42, .62) * (1.5 if k == 3 else 1.0), r.randf() * TAU, (fuera.normalized() * .6 + d + Vector3(0, .35, 0)).normalized(), Color(luz, luz, luz * .95), r.randi() % 4)
+		var f: Dictionary = FORMAS[k]
+		var lejos := k == 3
+		var ancho: float = f.ancho
+		var e := Vector3(ancho, ancho * f.chato, ancho)
+		var madera := Color("9c9384") if k == 5 else Color("7d7060")
+		var tuerce := Vector3(r.randf_range(-.06, .06), 0, r.randf_range(-.06, .06))
+		var cruz := Vector3(0, f.cruz, 0) + tuerce
+		var centro := Vector3(0, f.copa, 0) + tuerce * 1.4
+		var g0: float = f.tronco
+		# El tronco se ensancha en las raíces y se tuerce un poco
+		if lejos:
+			t.rama([Vector3(0, -.08, 0), cruz], [g0 * 1.3, g0 * .8], madera, 5)
+		else:
+			t.rama([Vector3(0, -.08, 0), Vector3(0, .0, 0), Vector3(0, .05, 0) + tuerce * .1, cruz * .55 - tuerce * .25, cruz], [g0 * 1.9, g0 * 1.55, g0 * 1.1, g0 * .92, g0 * .88], madera, 8)
+		# Las puntas, repartidas por la copa; de cada una se sabe de qué brazo sale
+		var puntas: Array[Vector3] = []
+		for i in int(f.puntas):
+			var y := lerpf(1.0, -.5, (i + .5) / f.puntas)
+			var g := i * 2.39996 + r.randf() * .6
+			var d := Vector3(cos(g) * sqrt(1 - y * y), y, sin(g) * sqrt(1 - y * y))
+			puntas.append(centro + d * e * r.randf_range(.62, .95))
+		var brazos: Array = []
+		for i in int(f.brazos):
+			var g: float = TAU * i / f.brazos + r.randf_range(-.35, .35) + k
+			var fin := centro + Vector3(cos(g) * .50, r.randf_range(-.30, .22), sin(g) * .50) * e
+			if i == 0 and not lejos:
+				fin = centro + Vector3(r.randf_range(-.1, .1), .38, r.randf_range(-.1, .1)) * e
+			var medio := cruz.lerp(fin, .5) + Vector3(0, -.12 * ancho if i else 0.0, 0) + Vector3(r.randf_range(-.02, .02), 0, r.randf_range(-.02, .02))
+			var gr := g0 * r.randf_range(.5, .66)
+			if lejos:
+				t.rama([cruz - Vector3(0, .02, 0), fin], [gr, gr * .4], madera, 3)
+			else:
+				t.rama([cruz - Vector3(0, .035, 0), medio, fin], [gr, gr * .72, gr * .42], madera, 5)
+			brazos.append([medio, fin, gr])
+		for p in puntas:
+			var b: Array = brazos[0]
+			for x: Array in brazos:
+				if (x[1] as Vector3).distance_to(p) < (b[1] as Vector3).distance_to(p):
+					b = x
+			var de: Vector3 = (b[0] as Vector3).lerp(b[1], 1.0 if lejos else r.randf_range(.45, 1.0))
+			var gr: float = b[2]
+			var codo := de.lerp(p, .5) + Vector3(0, r.randf_range(.0, .05) * (-1 if k == 0 else 1), 0)
+			if lejos:
+				t.rama([de, p], [gr * .35, .004], madera, 3)
+			else:
+				t.rama([de, codo, p], [gr * .40, gr * .24, .0035], madera, 4 if k == 5 else 3)
+			if k == 5:  # el seco: ramitas peladas
+				for j in 3:
+					var q := codo.lerp(p, r.randf())
+					t.rama([q, q + ((p - de).normalized() + Vector3(r.randfn(), r.randfn() * .6 + .3, r.randfn()) * .6).normalized() * r.randf_range(.06, .13)], [.006, .002], madera, 3)
 				continue
-			for j in [12, 12, 10, 6][k]:
-				var d := Vector3(r.randf_range(-1, 1), r.randf_range(-.8, 1), r.randf_range(-1, 1))
-				var en := p + d * ancho * .27
-				var normal := ((en - centro) * Vector3(1, 1.0 / chato, 1)).normalized() + Vector3(0, .35, 0)
-				# Los de abajo y los de adentro quedan en sombra
-				var luz := clampf(.62 + .5 * (en.y - centro.y) / (ancho * chato) + .25 * d.length() - .1, .42, 1.12)
-				var col: Color = VERDES[k].lerp(VERDES[(k + 2) % 4], r.randf() * .6)
-				var giro := Basis.from_euler(Vector3(r.randf_range(-1.3, .5), r.randf() * TAU, r.randf() * TAU))
-				h.ramo(en, ancho * r.randf_range(.24, .36) * (1.35 if k == 3 else 1.0), giro, normal, Color(col.r * luz, col.g * luz, col.b * luz))
+			var va := (p - codo).normalized()
+			# Las hojas nacen de la ramita: a los costados mientras avanza y una más en la punta
+			var cuantas := 3 if lejos else 6
+			for j in cuantas:
+				var s := 1.0 if j == cuantas - 1 else lerpf(-.35, .9, float(j) / maxi(1, cuantas - 1))
+				var en := de.lerp(codo, 1 + s) if s < 0 else codo.lerp(p, s)
+				var abre := Vector3(r.randfn(), r.randfn() * .7 + .2, r.randfn()).normalized()
+				var d := (va + abre * (.25 if s == 1.0 else .95)).normalized()
+				var fuera := (en + d * .06 - centro) / e
+				var luz := clampf(.62 + .34 * fuera.y + .22 * (fuera.length() - .6), .34, 1.12)
+				var normal := (fuera.normalized() * .8 + d * .6 + Vector3(0, .35, 0)).normalized()
+				var lado := ancho * r.randf_range(.17, .27) * (1.9 if lejos else 1.0)
+				var tono: Color = f.tono
+				if rico():
+					if k == 4:
+						h.gajo(en, (d * .5 + Vector3.DOWN).normalized(), lado * 1.25, r.randf() * TAU, normal, Color(luz, luz, luz) * tono, r.randi() % 4)
+						if s > .4:  # el sauce llora: ramos largos que cuelgan
+							h.gajo(en + Vector3(0, -.12, 0) + d * .02, Vector3(d.x * .12, -1, d.z * .12), lado * 1.35, r.randf() * TAU, normal, Color(luz, luz, luz) * tono * .92, r.randi() % 4)
+					else:
+						h.gajo(en, d, lado, r.randf() * TAU, normal, Color(luz * tono.r, luz * tono.g, luz * tono.b), r.randi() % 4)
+						if k == 6 and s > .5 and fuera.y > -.2:  # la flor del ceibo; el alfa en cero le avisa al shader
+							h.gajo(en + d * .05, d, lado * .62, r.randf() * TAU, normal, Color(luz, luz, luz), r.randi() % 4)
+							for q in 4:
+								h.c[h.c.size() - 1 - q].a = 0.0
+				else:
+					var col: Color = VERDES[k % 4].lerp(VERDES[(k + 2) % 4], r.randf() * .6)
+					h.ramo(en + d * lado * .5, lado * .95, Basis.from_euler(Vector3(r.randf_range(-1.3, .5), r.randf() * TAU, r.randf() * TAU)), normal, Color(col.r * luz, col.g * luz, col.b * luz))
 		var m := ArrayMesh.new()
 		t.cerrar(m, _material("corteza"))
-		h.cerrar(m, _material("copa"))
+		if h.v:
+			h.cerrar(m, _material("copa"))
 		return m)
 
 
@@ -258,21 +358,28 @@ static func mata() -> ArrayMesh:
 		return m)
 
 
-## Cactus de la Quebrada, con sus costillas.
+## Cactus de la Quebrada: costillas con espinas, el pie leñoso, manchas y algún brazo seco (el alfa del color).
 static func cardon(k: int) -> ArrayMesh:
 	return _pedir("cardon%d" % k, func():
+		var r := RandomNumberGenerator.new()
+		r.seed = 90 + k
 		var p := Malla.new()
 		var alto: float = [.95, .72, 1.15][k]
-		var tubo := func(pts: Array, radio: float):
-			var lados := 22
+		var tubo := func(pts: Array, radio: float, seco: float):
+			var lados := 26
 			var arriba: Vector3 = pts[-1]
 			var hacia: Vector3 = (arriba - (pts[-2] as Vector3)).normalized()
 			var todos := pts.duplicate()
-			var radios: Array = pts.map(func(_x): return radio)
-			for x: Array in [[.55, .86], [.85, .55], [1.0, .05]]:
+			var radios: Array = []
+			for i in pts.size():  # más fino al pie y con cinturas, como crecen de verdad
+				radios.append(radio * ((.80 if i < 2 else 1.0) + r.randf_range(-.07, .07)))
+			for x: Array in [[.5, .9], [.9, .62], [1.1, .28], [1.13, .02]]:
 				todos.append(arriba + hacia * radio * x[0])
 				radios.append(radio * x[1])
+			var largo := 0.0
 			for i in todos.size():
+				if i > 0:
+					largo += (todos[i] as Vector3).distance_to(todos[i - 1])
 				var d: Vector3 = ((todos[mini(i + 1, todos.size() - 1)] as Vector3) - (todos[maxi(i - 1, 0)] as Vector3)).normalized()
 				var a := d.cross(Vector3.FORWARD).normalized()
 				var b := d.cross(a)
@@ -280,33 +387,27 @@ static func cardon(k: int) -> ArrayMesh:
 					var g := TAU * j / lados
 					var costilla := j % 2 == 0
 					var fuera := a * cos(g) + b * sin(g)
-					p.v.append(todos[i] + fuera * radios[i] * (1.0 if costilla else .8))
+					p.v.append(todos[i] + fuera * radios[i] * (1.0 if costilla else .76))
 					p.n.append((fuera + d * (float(i) / todos.size() if i >= pts.size() else 0.0)).normalized())
-					p.c.append((Color("83945c") if costilla else Color("46562f")).srgb_to_linear())
+					p.c.append(Color((Color("7c8263") if costilla else Color("414932")).srgb_to_linear(), 1.0 - seco))
+					p.u.append(Vector2(j * .5, largo))
 					if i > 0 and j > 0:
 						var q := p.v.size() - 1
 						var w := lados + 1
 						p.idx.append_array([q - 1, q, q - w, q - 1, q - w, q - w - 1])
-		tubo.call([Vector3(0, -.05, 0), Vector3(0, alto * .5, 0), Vector3(0, alto, 0)], .062)
-		for i in [2, 1, 3][k]:
+		var tuerce := Vector3(r.randf_range(-.04, .04), 0, r.randf_range(-.04, .04))
+		tubo.call([Vector3(0, -.05, 0), Vector3(0, .1, 0), Vector3(0, alto * .35, 0) + tuerce, Vector3(0, alto * .7, 0) + tuerce * .4, Vector3(0, alto, 0) + tuerce], .064, 0.0)
+		var n: int = [3, 2, 3][k]
+		for i in n:
 			var a: float = i * 2.3 + k
 			var f := Vector3(cos(a), 0, sin(a))
-			var y: float = alto * (.38 + .1 * i)
-			tubo.call([Vector3(0, y, 0), f * .1 + Vector3(0, y + .01, 0), f * .16 + Vector3(0, y + .05, 0), f * .175 + Vector3(0, y + .13, 0), f * .175 + Vector3(0, y + alto * .38, 0)], .043)
+			var y: float = alto * (.30 + .08 * i)
+			var sube: float = alto * r.randf_range(.14, .36)
+			var sale := r.randf_range(.13, .18)
+			tubo.call([Vector3(0, y, 0), f * sale * .6 + Vector3(0, y + .0, 0), f * sale * .92 + Vector3(0, y + .045, 0), f * sale + Vector3(0, y + .12, 0), f * sale * 1.06 + Vector3(0, y + .12 + sube, 0)], r.randf_range(.036, .046), 1.0 if i == n - 1 and k != 0 else 0.0)
 		var m := ArrayMesh.new()
-		p.cerrar(m, _liso())
+		p.cerrar(m, _material("cardon"))
 		return m)
-
-
-static func _liso() -> Material:
-	if not _mat.has("liso"):
-		var c := StandardMaterial3D.new()
-		c.vertex_color_use_as_albedo = true
-		c.roughness = .9
-		if rico():
-			c.albedo_color = Color(.50, .56, .50)
-		_mat["liso"] = c
-	return _mat["liso"]
 
 
 ## Piedra gastada, medio enterrada.
