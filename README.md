@@ -38,6 +38,8 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/reglas.gd`, `CIUDADES`: los tableros de las ciudades, con casas, barricadas y entradas.
 - `scripts/campania.gd`, desde `PRIMER_SITIO`: cada cuánto hay sitios, tamaño de las columnas, si cae la ciudad, precio de las defensas y premios por conquistar.
 - `scripts/categorias.gd`: las categorías de tropa: puntos, experiencia que pide cada una, precios y ascensos. Qué trae cada rival está en `scripts/campania.gd` (`CALIDAD` y `CALIDAD_JEFE`), y los uniformes, en `scripts/cuerpos.gd`.
+- Los cuerpos, caballos y cañones están en `modelos/tropa.bin`. Se rehacen con `python herramientas/armar_modelos.py <carpeta de mpfb2> modelos/tropa.bin` (pide el módulo `bpy` de Blender y una copia de github.com/makehumancommunity/mpfb2); las formas están en `herramientas/muestra/`.
+- Calidad: «Alta» usa el motor Forward+ (sombras de contacto, resplandor, más pasto) y «Baja», el de compatibilidad. La elección se guarda en `user://calidad.cfg` y vale al reiniciar. Tope de 60 cuadros en `project.godot`.
 - `scripts/habilidades.gd`: el árbol del general: costos, experiencia por combate y textos. Los puntos que da cada orden están en `scripts/reglas.gd` (`B_ORDEN`).
 - `scripts/personalizada.gd`: batalla personalizada: topes, regimientos de cada bando y pantalla. Al cambiar un campo o cómo se ve, rehacer las fotos de `imagenes/campos/` con `herramientas/sacar_campos.gd`.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.

@@ -177,7 +177,7 @@ static func rancho() -> ArrayMesh:
 
 ## Bandera con su asta: celeste y blanca para el bando 0; la cruz de Borgoña para el 1.
 static func bandera(bando: int) -> ArrayMesh:
-	return pedir("bandera%d" % bando, func(p: Pieza):
+	var malla := pedir("bandera%d" % bando, func(p: Pieza):
 		p.palo(Vector3.ZERO, Vector3(0, 1.05, 0), .012, .01, MADERA, 5)
 		var franjas := [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")] if bando == 0 else [Color("f1ead6")]
 		for i in franjas.size():
@@ -186,6 +186,12 @@ static func bandera(bando: int) -> ArrayMesh:
 		if bando == 1:
 			for s in [-1, 1]:
 				p.caja(.5, .035, .014, Color("b0241f"), Vector3(.23, .85, 0), Vector3(0, 0, s * .58)))
+	if malla.surface_get_material(0) == _material:  # el paño sin el grano, que de cerca parecía manchado
+		var lisa: StandardMaterial3D = _material.duplicate()
+		lisa.albedo_texture = null
+		lisa.albedo_color = Color.WHITE
+		malla.surface_set_material(0, lisa)
+	return malla
 
 
 ## Pared baja de piedra, del largo de una casilla, sobre el eje x.

@@ -528,7 +528,12 @@ func _luz() -> void:
 		e.glow_intensity = .45
 		e.glow_bloom = .02
 		e.glow_hdr_threshold = 1.1
-		e.ambient_light_energy *= .9
+		# El motor nuevo lava los colores y espesa la bruma: se compensa para que no quede pálido
+		e.ambient_light_energy *= .68
+		e.fog_density *= .4
+		e.adjustment_contrast = 1.12
+		e.adjustment_saturation *= 1.2
+		s.light_energy *= 1.08
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)

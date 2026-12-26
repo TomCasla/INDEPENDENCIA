@@ -12,7 +12,7 @@ const MADERA := Color("6d4426")
 const ORO := Color("cda04a")
 const ACERO := Color("a9adb3")
 const PELO_COMUN := Color("33241a")
-const CASACA := [Color("263353"), Color("8a2a26"), Color("8f836a")]
+const CASACA := [Color("34487c"), Color("9c2f29"), Color("8f836a")]
 const VIVO := {"F0": Color("e2be46"), "I0": Color("bf3a2c"), "F1": Color("e8d79c"), "I1": Color("e4dcc8"), "F2": Color("8c5a34"), "I2": Color("7a2f22")}
 ## El poncho de los milicianos, según el bando y el arma.
 const PONCHO := {"F0": Color("6f9cc4"), "I0": Color("34588c"), "F1": Color("b0633f"), "I1": Color("8e2f27")}
