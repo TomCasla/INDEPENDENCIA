@@ -53,6 +53,8 @@ VARIANTES = {
         banda=(30, 26, 28), gorro="sombrero", chiripa=True, botas=(112, 82, 54), barba=1.0, cuerpo=(.45, .15, .4)),
 }
 VARIANTE = sys.argv[3] if len(sys.argv) > 3 else "patriota"
+# Modo juego (lo usa herramientas/armar_modelos.py): sin pelo de a uno y con menos detalle; sale en partes
+JUEGO = len(sys.argv) > 4
 V = dict(BASE, **VARIANTES[VARIANTE])
 random.seed(V["semilla"])
 
@@ -310,7 +312,7 @@ def tapada(f):
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if tapada(f)], context="FACES")
 # la cabeza más fina, para pintar pelo, cejas y barba
 es = list({e for f in bm.faces if f.calc_center_median().z > J["neck"].z + .03 for e in f.edges})
-bmesh.ops.subdivide_edges(bm, edges=es, cuts=3, use_grid_fill=True, smooth=1.0 if V["peinado"] else 0.0)
+bmesh.ops.subdivide_edges(bm, edges=es, cuts=1 if JUEGO else 3, use_grid_fill=True, smooth=1.0 if V["peinado"] else 0.0)
 if V["peinado"]:
     for _ in range(4):
         bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if not v.is_boundary and v.co.z > J["neck"].z + .03 and abs(v.co.x) < .07], factor=.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
@@ -369,7 +371,7 @@ def en_cara(x, z, sep):
 
 
 def pelos(x0, x1, zf, largo, n, caida, grueso):
-    for i in range(n):
+    for i in range(0 if JUEGO else n):
         t = random.random()
         x = x0 + (x1 - x0) * t
         z = zf(t) + random.uniform(-grueso, grueso)
@@ -406,7 +408,7 @@ for g in ("helper-l-eye", "helper-r-eye"):
     g2 = o.vertex_groups.new(name="head")
     g2.add(range(len(vs)), 1.0, "REPLACE")
     radio = max((v - centro).length for v in vs)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * (.47 if V["peinado"] else .44), location=Vector((centro.x, min(v.y for v in vs) + .0006, centro.z)), segments=16, ring_count=8)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * (.47 if V["peinado"] else .44), location=Vector((centro.x, min(v.y for v in vs) + .0006, centro.z)), segments=8 if JUEGO else 16, ring_count=4 if JUEGO else 8)
     iris = bpy.context.object
     iris.scale = (1, .22, 1)
     iris.data.materials.append(IRIS)
@@ -479,7 +481,7 @@ def cano(nombre, puntos, radios, material, hueso=None, lados=10, plano=None):
 
 
 def esfera(nombre, centro, r, material, hueso, escala=(1, 1, 1)):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=centro, segments=14, ring_count=8)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=centro, segments=8 if JUEGO else 14, ring_count=5 if JUEGO else 8)
     o = bpy.context.object
     o.scale = escala
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -520,16 +522,16 @@ if V["peinado"]:
         o = objeto("mecha", vs_, fs_, [PELO])
         o.vertex_groups.new(name="head").add(range(len(vs_)), 1.0, "REPLACE")
     largo_p = V["peinado"] == "guemes"
-    for i in range(3200):  # melena: costados y nuca
+    for i in range(0 if JUEGO else 3200):  # melena: costados y nuca
         a_ = random.uniform(math.radians(68), math.radians(292))
         z_ = random.uniform(-.05 if abs(math.cos(a_)) > .3 and math.cos(a_) < 0 else .25, .9)
         d = Vector((math.sin(a_), -math.cos(a_), z_))
         mecha(d, Vector((math.sin(a_) * .2, -math.cos(a_) * .2 - .25, -1)).normalized(), random.uniform(.025, .07 if largo_p else .045), .00115, .28)
-    for i in range(1100):  # flequillo peinado hacia adelante y al costado
+    for i in range(0 if JUEGO else 1100):  # flequillo peinado hacia adelante y al costado
         d = Vector((random.uniform(-.75, .75), -1, random.uniform(.7, 1.15)))
         mecha(d, Vector((math.copysign(.9, d.x), .25, -.3 if largo_p else -.55)).normalized(), random.uniform(.02, .05), .001, .22)
     for sx in (1, -1):
-        for i in range(260):  # patillas largas, hasta la mandíbula
+        for i in range(0 if JUEGO else 260):  # patillas largas, hasta la mandíbula
             z_ = random.uniform(boca.z + (.0 if largo_p else .016), ojo_z + .02)
             y_ = ojo_l.y + random.uniform(.052, .078)
             hit = craneo.ray_cast(Vector((sx * .3, y_, z_)), Vector((-sx, 0, 0)))[0]
@@ -842,7 +844,7 @@ else:  # bicornio atravesado, con galón y escarapela
         esfera("escarapela", Vector((.055, frente_y + dy + .006, base_z + .07)), r, m_, "head", (1, .25, 1))
 if V.get("pelo_barba") or V["barba"] >= 1:
     rostro2 = arbol([cuerpo])
-    for i in range(1700 if V.get("pelo_barba") else 500):
+    for i in range(0 if JUEGO else 1700 if V.get("pelo_barba") else 500):
         x = random.uniform(-.062, .062)
         z = boca.z - random.uniform(.008, .058) + 3.0 * x * x * 2.2
         hit = rostro2.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0]
@@ -850,7 +852,7 @@ if V.get("pelo_barba") or V["barba"] >= 1:
             largo = .016 if V.get("pelo_barba") else .006
             cano("barba", [hit, hit + Vector((x * .05, -largo * .5, -largo * .5)), hit + Vector((x * .1, -largo * .6, -largo * 1.3))], [.0011, .0008, .0002], PELO, "head", 3)
 # Orejas quedan a la vista; mechón de pelo en la nuca
-for i in range(420):
+for i in range(0 if JUEGO else 420):
     a = math.radians(random.uniform(105, 255))
     z = base_z - random.uniform(.0, .055)
     p = Vector((math.sin(a) * rx * .9, cab_y - math.cos(a) * ry * .86, z))
@@ -889,10 +891,14 @@ if not V["jefe"] and not V["montado"]:
 # ---------- poncho, faja y chiripá ----------
 if V["poncho"]:
     lados, filas = 72, 26
+    ts, listas = [j / (filas - 1) for j in range(filas)], (17, 18, 21, filas - 2)
+    if JUEGO:  # menos anillos, con las listas puestas justo, para no tener que decimarlo (se desdibujaban)
+        ts, listas = [0, .12, .26, .42, .56, .66, .71, .76, .81, .86, .91, .95, 1], (5, 7, 10)
+        lados, filas = 32, len(ts)
     vs, fs, idx = [], [], []
     z_alto = cuello_z - .03
     for j in range(filas):
-        t = j / (filas - 1)
+        t = ts[j]
         for k in range(lados):
             a = math.tau * k / lados          # 0 es el frente
             fin = cintura + .14 - .33 * abs(math.cos(a)) ** 1.6
@@ -906,7 +912,7 @@ if V["poncho"]:
         for k in range(lados):
             a, b = j * lados + k, j * lados + (k + 1) % lados
             fs.append([a, a + lados, b + lados, b])
-            idx.append(1 if j in (17, 18, 21, filas - 2) else 0)
+            idx.append(1 if j in listas else 0)
     o = objeto("poncho", vs, fs, [PONCHO, BANDA], idx)
     m = o.modifiers.new("s", "SOLIDIFY")
     m.thickness, m.offset = .007, 0
@@ -960,6 +966,11 @@ for o in mallas:
         pintar(o, tinte_piel)
     else:
         desgaste(o)
+
+# ---------- modo juego ----------
+if JUEGO:
+    exec(open(__file__.replace("soldado.py", "partes.py")).read())
+    sys.exit(0)
 
 # ---------- esqueleto y pose de descanso con el fusil al pie ----------
 def cubo(d):

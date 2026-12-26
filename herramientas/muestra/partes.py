@@ -1,0 +1,248 @@
+"""Se ejecuta al final de soldado.py en modo juego: agrupa las piezas en partes, las acomoda a la postura y las
+proporciones de los soldados del juego (scripts/poses.gd), les saca triángulos y las guarda."""
+import pickle
+
+PEDIDAS = sys.argv[4].split(",")   # partes que hay que sacar de este hombre
+CABEZA_N = next((q for q in PEDIDAS if q.startswith("cabeza_")), "cabeza_x")
+
+# ---- casco de pelo y barba: la piel de esa zona, un poco inflada ----
+def cascara(nombre, quiero, grosor):
+    o = cuerpo.copy()
+    o.data = cuerpo.data.copy()
+    o.name = nombre
+    esc.collection.objects.link(o)
+    o.data.materials.clear()
+    o.data.materials.append(PELO)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.normal_update()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not quiero(f.calc_center_median())], context="FACES")
+    no = {v: v.normal.copy() for v in bm.verts}
+    for v in bm.verts:
+        v.co += no[v] * (grosor * (.35 if v.is_boundary else 1))
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
+def es_pelo(co):
+    patilla = abs(co.x) > .058 and boca.z - .005 < co.z < ojo_l.z + .02 and co.y > ojo_l.y + .045
+    oreja = abs(co.x) > .064 and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
+    return (co.z > ojo_l.z + .052 or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla) and not oreja and co.z > cuello_z
+
+
+largo_pelo = {"belgrano": .011, "guemes": .019}.get(V["peinado"], .006)
+cascara("casco_pelo", es_pelo, largo_pelo)
+if V["barba"] >= 1:
+    cascara("casco_barba", lambda c: c.z < boca.z - .006 and c.z > boca.z - .07 and c.y < boca.y + .065 and abs(c.x) < .07 and c.z > cuello_z + .01, .012 if V["peinado"] else .007)
+
+for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
+    if o.modifiers:
+        bpy.context.view_layer.objects.active = o
+        for m in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+
+# la piel: cabeza y manos aparte
+manos = cuerpo.copy(); manos.data = cuerpo.data.copy(); manos.name = "manos"; esc.collection.objects.link(manos)
+for o, quiero in ((manos, lambda c: c.z < escote - .06 and abs(c.x) > .3), (cuerpo, lambda c: c.z > escote - .06 and abs(c.x) < .2)):
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not quiero(f.calc_center_median())], context="FACES")
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def parte_de(n):
+    n = n.split(".")[0]
+    for pref, p in (("casaca", "torso"), ("punos", "torso"), ("cuello", "torso"), ("corbatin", "torso"), ("vivo", "torso"), ("boton", "botones"),
+                    ("pantalon", "piernas"), ("botas", "piernas"), ("pie", "piernas"), ("manos", "manos"), ("cuerpo", CABEZA_N), ("helper", CABEZA_N),
+                    ("iris", CABEZA_N), ("nina", CABEZA_N), ("casco_", CABEZA_N), ("correa", "correaje"), ("placa", "correaje"), ("cinto", "cinturon"),
+                    ("hebillita", "mochila"), ("hebilla", "cinturon"), ("faldon", "faldon"), ("chiripa", "chiripa"), ("hombrera", "charreteras"),
+                    ("fleco", "flecos"), ("morrion", "morrion"), ("visera", "morrion"), ("chapa", "morrion"), ("pompon", "morrion"), ("cordon", "morrion"),
+                    ("escarapela", "gorro"), ("barbijo", "gorro"), ("copa", "sombrero"), ("cinta_s", "sombrero"), ("ala", "sombrero"),
+                    ("bicornio", "bicornio"), ("galon", "bicornio"), ("mochila", "mochila"), ("tapa", "mochila"), ("manta", "mochila"), ("atadura", "mochila"),
+                    ("tirilla", "mochila"), ("cartuchera", "cartuchera"), ("vaina", "vaina"), ("cantimplora", "cantimplora"), ("zuncho", "cantimplora"),
+                    ("poncho", "poncho"), ("faja", "faja"), ("punta_faja", "faja")):
+        if n.startswith(pref):
+            return p
+    return None
+
+
+# el sombrero que se armó en este hombre
+el_gorro = {"morrion": "morrion", "sombrero": "sombrero_alzado" if V["alzado"] else "sombrero", "bicornio": "bicornio"}[V["gorro"]]
+grupos = {}
+for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
+    p = parte_de(o.name)
+    if p in ("gorro", "sombrero", "morrion", "bicornio"):
+        p = el_gorro
+    if p == "botones":
+        z = sum((v.co.z for v in o.data.vertices), 0.0) / max(1, len(o.data.vertices))
+        x = abs(sum((v.co.x for v in o.data.vertices), 0.0) / max(1, len(o.data.vertices)))
+        p = "charreteras" if x > .12 and z > J["l-shoulder"].z - .05 else "torso"
+    if p in PEDIDAS:
+        desgaste(o) if o.name.split(".")[0] not in ("manos", "cuerpo") else pintar(o, tinte_piel)
+        grupos.setdefault(p, []).append(o)
+
+# ---- a las proporciones y la postura del juego (x a un lado, y arriba, z adelante) ----
+ALTOS = [(0, 0), (J["l-ankle"].z, .05), (J["l-knee"].z, .253), (J["l-upper-leg"].z, .465), (J["l-shoulder"].z, .785), (J["head"].z, .865), (2.0, .865 + (2.0 - J["head"].z) * .68)]
+ANCHOS = [(0, .70), (J["l-knee"].z, .66), (J["l-upper-leg"].z, .62), (J["l-shoulder"].z - .1, .66), (J["l-shoulder"].z, .68), (J["head"].z, .70), (2.0, .70)]
+def tramo(t, x):
+    if x <= t[0][0]:
+        return t[0][1] + (x - t[0][0]) * .5
+    for (a, va), (b, vb) in zip(t, t[1:]):
+        if x <= b:
+            return va + (vb - va) * (x - a) / (b - a)
+    return t[-1][1]
+
+
+def a_juego(v):  # el tronco, la cabeza y las piernas
+    k = tramo(ANCHOS, v.z)
+    return Vector((v.x * k, tramo(ALTOS, v.z), -(v.y - J["l-shoulder"].y) * k * (.95 if v.z > 1.0 else .9)))
+
+
+def en_juego(v):  # un punto de MakeHuman tal cual, para las articulaciones
+    return a_juego(v)
+
+
+BRAZO_JUEGO = {}
+for l, s in (("l", 1), ("r", -1)):
+    BRAZO_JUEGO[l] = (Vector((s * .128, .785, 0)), Vector((s * .1867, .632, -.0197)), Vector((s * .21, .475, 0)))
+
+
+def tramo_brazo(v, l, cual):
+    a, b = (J[l + "-shoulder"], J[l + "-elbow"]) if cual == 0 else (J[l + "-elbow"], J[l + "-hand"])
+    a2, b2 = BRAZO_JUEGO[l][cual], BRAZO_JUEGO[l][cual + 1]
+    d, d2 = b - a, b2 - a2
+    t = (v - a).dot(d) / d.length_squared
+    radial = v - a - d * t
+    dj = Vector((d.x, d.z, -d.y)).normalized()      # el hueso de MakeHuman, en los ejes del juego
+    rj = Vector((radial.x, radial.z, -radial.y))
+    R = dj.rotation_difference(d2.normalized())
+    largo = min(t, 1.0) if cual == 0 else t
+    extra = 0.0
+    if cual == 1 and t > 1:     # la mano no se estira: conserva su largo
+        largo, extra = 1.0, (t - 1) * d.length * .66
+    return a2 + d2 * largo + d2.normalized() * extra + (R @ rj) * .66
+
+
+H = {"PELVIS": 0, "TORSO": 1, "CABEZA": 2, "BRAZO_D": 3, "ANTE_D": 4, "BRAZO_I": 5, "ANTE_I": 6, "MUSLO_D": 7, "PIERNA_D": 8,
+     "MUSLO_I": 9, "PIERNA_I": 10, "PIE_D": 11, "PIE_I": 12, "ARMA": 13, "GORRO": 14}
+
+
+def hueso_de(g):
+    lado = "I" if g.endswith("_l") else "D"
+    if g.startswith("pelvis"): return [("PELVIS", 1)]
+    if g.startswith("spine_01"): return [("PELVIS", .6), ("TORSO", .4)]
+    if g.startswith(("spine", "clavicle", "breast")): return [("TORSO", 1)]
+    if g.startswith("neck"): return [("TORSO", .5), ("CABEZA", .5)]
+    if g.startswith("head"): return [("CABEZA", 1)]
+    if g.startswith("upperarm"): return [("BRAZO_" + lado, 1)]
+    if g.startswith(("lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb")): return [("ANTE_" + lado, 1)]
+    if g.startswith("thigh"): return [("MUSLO_" + lado, 1)]
+    if g.startswith("calf"): return [("PIERNA_" + lado, 1)]
+    if g.startswith(("foot", "ball", "toe")): return [("PIE_" + lado, 1)]
+    return [("PELVIS", 1)]
+
+
+# ---- los dedos se cierran antes de acomodar (como agarrando) ----
+def cerrar_mano(o):
+    nombres = [g.name for g in o.vertex_groups]
+    for l, s in (("l", 1), ("r", -1)):
+        muñeca_, codo_ = J[l + "-hand"], J[l + "-elbow"]
+        eje = (muñeca_ - codo_).normalized()
+        lado_ = eje.cross(Vector((0, 0, 1))).normalized()
+        nudillo = muñeca_ + eje * .085
+        for v in o.data.vertices:
+            t = (v.co - nudillo).dot(eje)
+            if t > 0 and v.co.x * s > .3:
+                ang = min(2.0, t / .045)
+                radio = t / max(ang, 1e-6)
+                v.co += eje * (math.sin(ang) * radio - t) + Vector((-s * (1 - math.cos(ang)) * radio, 0, 0))
+
+
+SALIDA_PARTES = {}
+ROLES = {"pano_casaca": 1, "pano_rojo": 2, "lienzo": 3, "piel": 4, "pelo": 5, "poncho": 6, "poncho_banda": 7, "sombrero": 8, "faja": 9, "pano_chiripa": 14, "cuero_bota": 15, "escarapela1": 10, "escarapela2": 11}
+BRILLO = {"bronce": .8, "hierro": .85, "oro": .85, "cuero_negro": .4, "cuero_bota": .35, "ojo": .6, "iris": .6, "nina": .6}
+CUAL = {"torso": 1500, "piernas": 900, "manos": 420, "correaje": 260, "cinturon": 90, "faldon": 220, "chiripa": 220, "charreteras": 140, "flecos": 220,
+        "morrion": 330, "sombrero": 300, "sombrero_alzado": 300, "bicornio": 300, "mochila": 320, "cartuchera": 90, "vaina": 80, "cantimplora": 100,
+        "poncho": 4000, "faja": 130}
+LIN = lambda c: ((c / 12.92) if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
+
+for nombre, obs in grupos.items():
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in obs:
+        if not o.data.color_attributes.get("tinte"):
+            desgaste(o)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    if len(obs) > 1:
+        bpy.ops.object.join()
+    junto = bpy.context.object
+    meta = CUAL.get(nombre, 1500 if nombre.startswith("cabeza") else 200)
+    for lejos, k in ((False, 1.0), (True, .26)):
+        o = junto.copy(); o.data = junto.data.copy(); esc.collection.objects.link(o)
+        if nombre == "manos":
+            cerrar_mano(o)
+        tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
+        if tris > meta * k:
+            m = o.modifiers.new("d", "DECIMATE")
+            m.ratio = meta * k / tris
+            m.use_collapse_triangulate = True
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier="d")
+        me = o.data
+        me.calc_loop_triangles()
+        grupos_v = [g.name for g in o.vertex_groups]
+        tinte = me.color_attributes["tinte"].data
+        nl = me.corner_normals
+        hechos, verts, normales, colores, datos, indices = {}, [], [], [], [], []
+        for t in me.loop_triangles:
+            mat_ = me.materials[t.material_index] if me.materials else None
+            mn = mat_.name if mat_ else "piel"
+            tri = []
+            for li, vi in zip(t.loops, t.vertices):
+                clave = (vi, mn)
+                if clave not in hechos:
+                    v = me.vertices[vi]
+                    peso = {}
+                    for g in v.groups:
+                        for h, w in hueso_de(grupos_v[g.group]):
+                            peso[h] = peso.get(h, 0) + w * g.weight
+                    if nombre in ("morrion", "sombrero", "sombrero_alzado", "bicornio"):
+                        peso = {"GORRO": 1}
+                    if nombre.startswith("cabeza"):
+                        peso = {"CABEZA": 1} if v.co.z > J["neck"].z + .03 else {"CABEZA": .5, "TORSO": .5}
+                    if not peso:
+                        peso = {"TORSO": 1}
+                    orden = sorted(peso.items(), key=lambda x: -x[1])[:2]
+                    total = sum(w for _, w in orden)
+                    # posición: los huesos del brazo tienen su propia transformación; el resto va con el cuerpo
+                    p = Vector((0, 0, 0))
+                    for h, w in orden:
+                        if h.startswith(("BRAZO", "ANTE")) and not nombre.startswith("cabeza"):
+                            l = "l" if h.endswith("_I") else "r"
+                            q = tramo_brazo(v.co, l, 0 if h.startswith("BRAZO") else 1)
+                        else:
+                            q = a_juego(v.co)
+                        p += q * (w / total)
+                    n = v.normal
+                    rol = ROLES.get(mn, 0)
+                    c = tinte[vi].color
+                    if mat_ and rol == 0:
+                        base = next(nd for nd in mat_.node_tree.nodes if nd.type == "MIX").inputs[6].default_value
+                        col = (base[0] * c[0], base[1] * c[1], base[2] * c[2])
+                    else:
+                        col = (c[0], c[1], c[2])
+                    hechos[clave] = len(verts)
+                    verts.append((p.x, p.y, p.z))
+                    normales.append((n.x, n.z, -n.y))
+                    colores.append((col[0], col[1], col[2], rol))
+                    b = orden[1] if len(orden) > 1 else orden[0]
+                    datos.append((H[orden[0][0]], H[b[0]], (orden[1][1] / total) if len(orden) > 1 else 0.0, BRILLO.get(mn, 0.0)))
+                tri.append(hechos[clave])
+            indices += [tri[0], tri[2], tri[1]]
+        SALIDA_PARTES[(nombre, lejos)] = (verts, normales, colores, datos, indices)
+        bpy.data.objects.remove(o)
+with open(SALIDA, "wb") as f:
+    pickle.dump(SALIDA_PARTES, f)
+print("partes:", " ".join("%s=%d/%d" % (n, len(SALIDA_PARTES[(n, False)][4]) // 3, len(SALIDA_PARTES[(n, True)][4]) // 3) for n in grupos))

@@ -8,6 +8,7 @@ from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 
 SALIDA = sys.argv[1]
+JUEGO = len(sys.argv) > 2  # lo usa herramientas/armar_modelos.py: pocas mechas y gruesas, y sale en partes
 random.seed(11)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 esc = bpy.context.scene
@@ -394,7 +395,7 @@ for s in (1, -1):
             q = bulbo + eje_o * t * .031 + alto_o * signo * abre * (1 - t * t) ** .6
             pts.append(sobre(q, (.001, (1 - t * t) * .75)))
         liso(cano("parpado", pts, [.001] + [grueso * math.sin(math.pi * (i + 1) / 18) ** .5 for i in range(1, 16)] + [.001], PELAJE, 10), tono, .1)
-    for i in range(18):  # pestañas
+    for i in range(0 if JUEGO else 18):  # pestañas
         t = random.uniform(-.7, .6)
         q = bulbo + eje_o * t * .03 + alto_o * .0155 * (1 - t * t) ** .6
         a_ = sobre(q, (.006, (1 - t * t) * .75))
@@ -464,13 +465,13 @@ def cresta(t):  # línea de arriba del cuello, de la cruz a la nuca
     return hit
 
 
-for i in range(1500):
+for i in range(190 if JUEGO else 1500):
     t = random.random()
     p = cresta(t)
     lado = 1 if random.random() < .82 else -1
     p = p + Vector((lado * random.uniform(0, .022), random.uniform(-.008, .008), -.004))
-    mechon(p, Vector((lado * .75, .18, .12 - random.random() * .5)), random.uniform(.16, .36) * (.6 + .4 * math.sin(math.pi * (t * .8 + .1))), .0045, .016)
-for i in range(420):  # flequillo, entre las orejas y caído hacia un lado
+    mechon(p, Vector((lado * .75, .18, .12 - random.random() * .5)), random.uniform(.16, .36) * (.6 + .4 * math.sin(math.pi * (t * .8 + .1))), .019 if JUEGO else .0045, .016)
+for i in range(24 if JUEGO else 420):  # flequillo, entre las orejas y caído hacia un lado
     p = en_piel(H(random.uniform(-.02, .035), .11, random.uniform(-.038, .038)), -.002)
     largo = random.uniform(.11, .24)
     pts = [p]
@@ -482,17 +483,17 @@ for i in range(420):  # flequillo, entre las orejas y caído hacia un lado
         pts.append(q)
     cano("flequillo", pts, [.0026 * (1 - .9 * (j / 7) ** 2) for j in range(8)], CRIN, 4, .45, random.uniform(.25, .65))
 cola_base = bvh.ray_cast(P(-1.3, 1.31), Vector((0, -1, 0)))[0]
-for i in range(1400):
+for i in range(130 if JUEGO else 1400):
     t = random.random()
     a = random.uniform(0, math.tau)
     r = random.random() ** .5
     tronco = cola_base + Vector((0, .02 + .09 * t, -.20 * t))
     p = tronco + Vector((math.cos(a) * r * .035, math.sin(a) * r * .02, random.uniform(-.02, .02)))
-    mechon(p, Vector((math.cos(a) * r * .34, .5 + .25 * math.sin(a), -.45)), random.uniform(.4, .8), .0046, .045, 10)
+    mechon(p, Vector((math.cos(a) * r * .34, .5 + .25 * math.sin(a), -.45)), random.uniform(.4, .8), .022 if JUEGO else .0046, .045, 6 if JUEGO else 10)
 cano("maslo", curva([cola_base + Vector((0, -.04, .02)), cola_base + Vector((0, .05, -.04)), cola_base + Vector((0, .11, -.22))]), [.045, .045, .043, .04, .037, .034, .03, .027, .024, .02, .016, .012, .008], CRIN, 12)
 # cernejas en los menudillos
 for u, x in ((.47, .131), (.47, -.131), (-.665, .14), (-.665, -.14)):
-    for i in range(28):
+    for i in range(0 if JUEGO else 28):
         a = random.uniform(math.pi * .6, math.pi * 1.4)
         p = P(u + math.cos(a) * .042, .155, x + math.sin(a) * .036)
         mechon(p, Vector((0, .5, -.6)), random.uniform(.03, .065), .0028, .004, 5)
@@ -567,7 +568,7 @@ for s in (1, -1):
     cano("basto", pts, [.025] + [.045] * 15 + [.025], CUERO, 16)
 manta("cojinillo", -.14, .26, 1.12, .112, .032, VELLON, 46, 80, rugoso=.020)
 # vellones sueltos
-for i in range(2600):
+for i in range(0 if JUEGO else 2600):
     u, a = random.uniform(-.14, .26), random.uniform(-1.12, 1.12)
     p = punto_lomo(u, a, .128)
     fuera = (p - P(u, eje_z(u))).normalized()
@@ -669,6 +670,11 @@ for s in (1, -1):
         if (p_ - hit).dot(no) < .012:
             pts_r[i_] = hit + no * .012
     cano("rienda", pts_r, [.0065], CUERO, 8)
+
+# ---------- modo juego ----------
+if JUEGO:
+    exec(open(__file__.replace("caballo.py", "partes_caballo.py")).read())
+    sys.exit(0)
 
 # ---------- cierre ----------
 for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
