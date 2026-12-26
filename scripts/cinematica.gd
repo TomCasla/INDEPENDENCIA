@@ -343,7 +343,7 @@ func _process(delta: float) -> void:
 		var aca := Vector2(g.x, g.z)
 		var avanza := aca.distance_to(g.get("aca", aca))
 		g.aca = aca
-		var ciclo := Cuerpos.Poses.avance(g.m.get_meta("grupo"), g.pose) * (TAM if g.has("atras") else g.m.scale.x)
+		var ciclo: float = Cuerpos.Poses.avance(g.m.get_meta("grupo"), g.pose) * (TAM if g.has("atras") else g.m.scale.x)
 		var k: float
 		if g.pose in UNA_VEZ or g.pose.begins_with("muere"):
 			k = clampf((_t - g.desde) / VEL.get(g.pose, 1.2), 0, .999)
