@@ -97,7 +97,7 @@ func actuar(que: String, u: Dictionary) -> void:
 			await espera(1.2)
 			b.regs[u.A0.id].disparar()
 			b.fx.canon(sigue.position + Vector3(0, .42, -.6), Vector3(0, 0, -1))
-			await espera(5.4)
+			await espera(4.8)
 		"choque":
 			sigue = poner(u.I0, Vector2i(5, 6), 0); poner(u.I1, Vector2i(5, 5), 2)
 			desde = Vector3(2.0, .7, -.6)

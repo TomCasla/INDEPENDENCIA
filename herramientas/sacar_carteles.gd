@@ -117,7 +117,9 @@ func _sacar(n: String, x: Dictionary) -> void:
 		r.rotation.y = r.angulo(f.mira)
 		r.apoyar()
 		r._flecha.visible = false
-		if t.size() > 6: r.pose(t[6])
+		if t.size() > 6:
+			r.posando = true
+			r.pose(t[6])
 	for m: MeshInstance3D in b.esc.find_children("*", "MeshInstance3D", true, false):  # la reja del tablero
 		if m.material_override and m.material_override == b.esc._materiales.get("reja"): m.visible = false
 	b.esc.limpiar_marcas()

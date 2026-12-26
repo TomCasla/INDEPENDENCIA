@@ -53,6 +53,7 @@ var montados := false  # van a caballo
 var inicial := 0
 var mostrados := 0
 var marchando := false
+var posando := false  # para las fotos: camina en el lugar
 var figuras: Array[MeshInstance3D] = []
 var _flecha: MeshInstance3D
 var _canon: Node3D
@@ -352,6 +353,8 @@ func _caminar(m: MeshInstance3D, delta: float, mueve: bool) -> float:
 
 ## Con qué aire se mueve el que está cambiando de lugar, según lo rápido que va.
 func _aire(m: MeshInstance3D, que: String, vel: float) -> String:
+	if posando:
+		return que
 	var a_caballo: bool = m.get_meta("grupo") in ["C", "L"]
 	if que in ["marcha", "carga", "huida", "paso"]:
 		if vel < .07 and que != "huida":

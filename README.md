@@ -54,7 +54,8 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/tropa.gd`: la pantalla «Tu tropa». Las estampas de `imagenes/tropa/` se rehacen con `herramientas/sacar_uniformes.gd` si cambian los uniformes.
 - `scripts/cierre.gd`: el final de la batalla (cámara, general, cartel de victoria o derrota). Sus toques de clarín se rehacen con `herramientas/armar_toques.py`.
 - `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
-- `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`).
+- `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`). Las manos se cierran sobre lo que indican `gm` y `gi`; `PASO` y `GALOPE` dicen el largo del paso, y `avance()` cuánto camina el cuerpo en una vuelta, para que los pies no patinen. Después de tocar una pose: `herramientas/revisar_posturas.gd` saca primeros planos, y `herramientas/sacar_huesos.gd` con `python herramientas/revisar_choques.py` avisa si un arma entra en el cuerpo o algo baja del piso.
+- `scripts/regimiento.gd`: cómo se mueve cada unidad. `PIEZA` dice dónde trabaja y qué hace cada artillero; `RETROCEDE`, cuánto recula el cañón.
 - `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
 - `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.
 - `imagenes/terreno/`: texturas; se rehacen con `herramientas/armar_texturas.py`.
@@ -89,6 +90,7 @@ godot --headless --path . --script res://pruebas/prueba_escenarios.gd -- 10 medi
 godot --path . --script res://pruebas/prueba_escenarios.gd -- jugar carpeta puente
 godot --path . --script res://pruebas/prueba_pantalla.gd -- carpeta 4 rapida
 godot --path . --script res://pruebas/prueba_tropa.gd -- carpeta
+godot --path . --fixed-fps 24 --script res://pruebas/filmar_cerca.gd -- carpeta marcha
 godot --path . --script res://pruebas/prueba_cierre.gd -- carpeta gana
 godot --path . --windowed --resolution 480x270 --script res://pruebas/prueba_tirones.gd
 godot --path . --script res://pruebas/prueba_menu.gd -- carpeta
