@@ -104,43 +104,32 @@ static func pendientes() -> Array[Callable]:
 	return [canon]
 
 
-## Cañón de campaña: ruedas de diez rayos, cureña de dos gualderas y tubo de bronce con molduras.
+## Cañón de campaña de a 4: el modelo está en modelos/tropa.bin (lo arma herramientas/armar_modelos.py),
+## en dos partes para que el bronce y el hierro brillen y la madera no.
 static func canon() -> ArrayMesh:
-	return pedir("canon", func(p: Pieza):
-		var gris := Color("5d6b5a")
-		var hierro := Color("2b292b")
-		for s: float in [-1.0, 1.0]:
-			var en := Vector3(s * .2, .235, 0)
-			var gira := Basis(Vector3.BACK, PI / 2)
-			for x: Array in [[.188, .222, gris], [.219, .235, hierro]]:
-				var t := TorusMesh.new()
-				t.inner_radius = x[0]; t.outer_radius = x[1]; t.rings = 28; t.ring_segments = 8
-				p.sumar(t, Transform3D(gira, en), x[2])
-			for i in 10:
-				var g := i * TAU / 10
-				var r := Vector3(0, sin(g), cos(g))
-				p.palo(en + r * .03, en + r * .2, .013, .009, gris, 5)
-			p.palo(en - Vector3(.032, 0, 0), en + Vector3(.032, 0, 0), .04, .04, gris.darkened(.15), 10)
-			p.palo(en + Vector3(s * .03, 0, 0), en + Vector3(s * .045, 0, 0), .022, .018, hierro, 8)
-			# Gualderas
-			p.caja(.032, .1, .4, gris, Vector3(s * .062, .275, -.02), Vector3(-.12, 0, 0))
-			p.caja(.034, .012, .4, hierro, Vector3(s * .062, .328, -.026), Vector3(-.12, 0, 0))
-			# Baldes y cajas de munición sobre el eje
-			p.caja(.07, .06, .09, gris.darkened(.2), Vector3(s * .125, .3, .0))
-		p.palo(Vector3(-.23, .235, 0), Vector3(.23, .235, 0), .02, .02, hierro, 8)
-		# La cola apoya en el suelo
-		p.palo(Vector3(0, .02, -.72), Vector3(0, .27, -.14), .042, .06, gris, 8)
-		p.caja(.09, .03, .1, hierro, Vector3(0, .025, -.72))
-		p.palo(Vector3(-.09, .1, -.64), Vector3(.09, .1, -.64), .009, .009, MADERA, 5)
-		# El tubo
-		var e := Vector3(0, .1, 1).normalized()
-		var o := Vector3(0, .335, -.24)
-		var a := [[-.06, .012], [-.045, .028], [-.02, .028], [-.012, .018], [0.0, .062], [.02, .078], [.05, .074], [.055, .08], [.075, .08], [.08, .071], [.27, .064], [.275, .07], [.3, .07], [.305, .06], [.56, .048], [.6, .046], [.625, .06], [.66, .062], [.668, .05]]
-		for i in range(1, a.size()):
-			p.palo(o + e * a[i - 1][0], o + e * a[i][0], a[i - 1][1], a[i][1], BRONCE, 16)
-		p.palo(o + e * .655, o + e * .67, .034, .034, Color("120f0e"), 12)
-		p.palo(Vector3(-.09, .355, -.02), Vector3(.09, .355, -.02), .02, .02, BRONCE, 8)
-		p.caja(.05, .05, .05, MADERA, Vector3(0, .27, -.23)))
+	if not _hechas.has("canon"):
+		var malla := ArrayMesh.new()
+		for metal: bool in [false, true]:
+			var x: Array = Cuerpos.Cuerpo._parte("canon_metal" if metal else "canon_mate", false)
+			var cols: PackedFloat32Array = x[2]
+			var colores := PackedColorArray()
+			for i in x[0].size():
+				colores.append(Color(cols[i * 4], cols[i * 4 + 1], cols[i * 4 + 2]))
+			var a := []
+			a.resize(Mesh.ARRAY_MAX)
+			a[Mesh.ARRAY_VERTEX] = x[0]
+			a[Mesh.ARRAY_NORMAL] = x[1]
+			a[Mesh.ARRAY_COLOR] = colores
+			a[Mesh.ARRAY_INDEX] = x[4]
+			malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			var mat := material()
+			if metal:
+				mat = mat.duplicate()
+				mat.metallic = 0.45
+				mat.roughness = 0.45
+			malla.surface_set_material(int(metal), mat)
+		_hechas["canon"] = malla
+	return _hechas["canon"]
 
 
 ## Casa de adobe con techo de paja.

@@ -5,6 +5,7 @@ import bpy, bmesh
 from mathutils import Vector, Matrix, noise
 
 SALIDA = sys.argv[1]
+JUEGO = len(sys.argv) > 2  # versión liviana para el juego (ver herramientas/armar_modelos.py)
 random.seed(3)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 esc = bpy.context.scene
@@ -45,7 +46,7 @@ def objeto(nombre, vs, fs, material, ancho_bisel=0.0, suave=True):
     me.materials.append(material)
     for p in me.polygons:
         p.use_smooth = suave
-    if ancho_bisel:
+    if ancho_bisel and not JUEGO:
         m = o.modifiers.new("b", "BEVEL")
         m.width, m.segments, m.limit_method = ancho_bisel, 2, "ANGLE"
     return o
@@ -54,6 +55,8 @@ def objeto(nombre, vs, fs, material, ancho_bisel=0.0, suave=True):
 def torno(nombre, perfil, material, origen, eje, lados=48):
     """perfil: (distancia a lo largo del eje, radio)."""
     e = eje.normalized()
+    if JUEGO:
+        lados = max(5, lados // 4) if lados < 40 else 14
     u = e.orthogonal().normalized()
     w = e.cross(u)
     vs, fs = [], []
@@ -90,7 +93,7 @@ for s in (1, -1):
     # llanta de madera en seis pinas y aro de hierro
     for k in range(6):
         vs, fs = [], []
-        n = 12
+        n = 4 if JUEGO else 12
         for i in range(n + 1):
             a = math.tau * (k + .012 + .976 * i / n) / 6
             for dx, rr in ((-.042, R - .085), (.042, R - .085), (.042, R - .012), (-.042, R - .012)):
@@ -102,7 +105,7 @@ for s in (1, -1):
         fs += [[0, 3, 2, 1], [n * 4 + j for j in range(4)]]
         objeto("pina", vs, fs, PINTURA, .006, False)
     vs, fs = [], []
-    n = 96
+    n = 28 if JUEGO else 96
     for i in range(n):
         a = math.tau * i / n
         for dx, rr in ((-.047, R - .014), (.047, R - .014), (.047, R), (-.047, R)):
@@ -113,7 +116,7 @@ for s in (1, -1):
             r_ = (i + 1) % n * 4
             fs.append([p, q, r_ + (j + 1) % 4, r_ + j])
     objeto("aro", vs, fs, HIERRO, .004, False)
-    for i in range(36):
+    for i in range(0 if JUEGO else 36):
         a = math.tau * (i + .5) / 36
         torno("clavo", [(0, .012), (.006, .008)], HIERRO, c + Vector((0, math.sin(a) * R, math.cos(a) * R)), Vector((0, math.sin(a), math.cos(a))), 8)
     for i in range(12):
@@ -139,7 +142,7 @@ prisma("cubre_eje", [(-.09, .555), (.09, .555), (.09, .66), (-.09, .66)], -.5, .
 for y, z in ((-.34, .62), (.42, .50), (1.38, .09)):
     prisma("teleron", [(y - .07, z - .05), (y + .07, z - .07), (y + .07, z + .05), (y - .07, z + .07)], -.136, .136, PINTURA)
 # argolla y contera de la cola
-vs = [Vector((math.cos(a) * .085, 1.60 + math.sin(a) * .07, .07)) for a in [math.tau * i / 24 for i in range(25)]]
+vs = [Vector((math.cos(a) * .085, 1.60 + math.sin(a) * .07, .07)) for a in [math.tau * i / (8 if JUEGO else 24) for i in range(9 if JUEGO else 25)]]
 for a, b in zip(vs, vs[1:]):
     palo(a, b, .016, HIERRO, 8)
 prisma("contera", [(1.42, .0), (1.56, .0), (1.56, .12), (1.45, .13)], -.22, .22, HIERRO)
@@ -172,23 +175,24 @@ def bala(p, r=.062):
         q.use_smooth = True
 
 base = Vector((-.98, .30, .062))
-for capa, n in enumerate((3, 2, 1)):
+for capa, n in enumerate(() if JUEGO else (3, 2, 1)):
     for i in range(n):
         for j in range(n):
             bala(base + Vector(((i + capa * .5) * .126, (j + capa * .5) * .126, capa * .098)))
-prisma("cajon", [(.95, .0), (1.33, .0), (1.33, .27), (.95, .27)], -1.05, -.48, PINTURA)
-prisma("tapa_cajon", [(.93, .27), (1.35, .27), (1.33, .33), (.95, .33)], -1.07, -.46, PINTURA)
-for x in (-.98, -.55):
-    prisma("fleje", [(.925, -.001), (1.355, -.001), (1.355, .333), (.925, .333)], x - .018, x + .018, HIERRO)
-cb = Vector((.92, .62, 0))
-torno("balde", [(0, .12), (.02, .125), (.28, .15), (.30, .148)], MADERA, cb, Vector((0, 0, 1)), 24)
-torno("agua", [(.295, .135), (.301, .134)], NEGRO, cb, Vector((0, 0, 1)), 24)
-for z, r_ in ((.05, .131), (.24, .148)):
-    torno("zuncho", [(z - .012, r_), (z + .012, r_ + .002)], HIERRO, cb, Vector((0, 0, 1)), 24)
-a, b = Vector((.80, -.35, .03)), Vector((.98, .85, .05))
-palo(a, b, .019, MADERA, 12)
-torno("lana", [(0, .02), (.02, .055), (.17, .055), (.19, .02)], CUERDA, a + Vector((-.03, -.19, 0)), b - a, 20)
-torno("atacador", [(0, .05), (.11, .05)], MADERA, b, b - a, 20)
+if not JUEGO:  # en el juego la dotación no va: la pieza se mueve sola
+    prisma("cajon", [(.95, .0), (1.33, .0), (1.33, .27), (.95, .27)], -1.05, -.48, PINTURA)
+    prisma("tapa_cajon", [(.93, .27), (1.35, .27), (1.33, .33), (.95, .33)], -1.07, -.46, PINTURA)
+    for x in (-.98, -.55):
+        prisma("fleje", [(.925, -.001), (1.355, -.001), (1.355, .333), (.925, .333)], x - .018, x + .018, HIERRO)
+    cb = Vector((.92, .62, 0))
+    torno("balde", [(0, .12), (.02, .125), (.28, .15), (.30, .148)], MADERA, cb, Vector((0, 0, 1)), 24)
+    torno("agua", [(.295, .135), (.301, .134)], NEGRO, cb, Vector((0, 0, 1)), 24)
+    for z, r_ in ((.05, .131), (.24, .148)):
+        torno("zuncho", [(z - .012, r_), (z + .012, r_ + .002)], HIERRO, cb, Vector((0, 0, 1)), 24)
+    a, b = Vector((.80, -.35, .03)), Vector((.98, .85, .05))
+    palo(a, b, .019, MADERA, 12)
+    torno("lana", [(0, .02), (.02, .055), (.17, .055), (.19, .02)], CUERDA, a + Vector((-.03, -.19, 0)), b - a, 20)
+    torno("atacador", [(0, .05), (.11, .05)], MADERA, b, b - a, 20)
 
 # veteado, barro abajo y modificadores
 for ob in [ob for ob in esc.collection.all_objects if ob.type == "MESH"]:
@@ -214,6 +218,41 @@ for ob in [ob for ob in esc.collection.all_objects if ob.type == "MESH"]:
         col.data[i].color = (*k, 1)
     me.color_attributes.active_color_index = 0
     me.color_attributes.render_color_index = 0
+
+if JUEGO:
+    import pickle
+    partes = {}
+    for ob in [ob for ob in esc.collection.all_objects if ob.type == "MESH"]:
+        me = ob.data
+        me.calc_loop_triangles()
+        m_ = me.materials[0]
+        base = next(nd for nd in m_.node_tree.nodes if nd.type == "MIX").inputs[6].default_value
+        metal = m_.name in ("bronce", "hierro")
+        lista = partes.setdefault(("canon_metal" if metal else "canon_mate", False), ([], [], [], [], []))
+        verts, normales, colores, datos, indices = lista
+        mw = ob.matrix_world
+        nm = mw.to_3x3().inverted().transposed()
+        tinte = me.color_attributes["tinte"].data
+        hechos = {}
+        for t in me.loop_triangles:
+            tri = []
+            for j, vi in enumerate(t.vertices):
+                n = (nm @ (Vector(t.split_normals[j]))).normalized()
+                clave = (vi, round(n.x, 2), round(n.y, 2), round(n.z, 2))
+                if clave not in hechos:
+                    p = mw @ me.vertices[vi].co
+                    c = tinte[vi].color
+                    hechos[clave] = len(verts)
+                    verts.append((p.x * .379, p.z * .379, -p.y * .379))
+                    normales.append((n.x, n.z, -n.y))
+                    colores.append((base[0] * c[0], base[1] * c[1], base[2] * c[2], 0))
+                    datos.append((0, 0, 0, 0))
+                tri.append(hechos[clave])
+            indices += [tri[0], tri[2], tri[1]]
+    with open(SALIDA, "wb") as f:
+        pickle.dump(partes, f)
+    print("cañón:", {k[0]: len(v[4]) // 3 for k, v in partes.items()})
+    sys.exit(0)
 
 bpy.ops.object.select_all(action="DESELECT")
 mallas = [ob for ob in esc.collection.all_objects if ob.type == "MESH"]

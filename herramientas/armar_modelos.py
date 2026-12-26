@@ -26,7 +26,11 @@ tmp = tempfile.mkdtemp()
 
 def hacer(q):
     sal = os.path.join(tmp, q + ".pkl")
-    guion = [os.path.join(AQUI, "muestra", "caballo.py"), sal, "juego"] if q == "caballo" else [os.path.join(AQUI, "muestra", "soldado.py"), MPFB, sal, q, QUIENES[q]]
+    propios = {"caballo": "caballo.py", "canon": "canon.py"}
+    if q in propios:
+        guion = [os.path.join(AQUI, "muestra", propios[q]), sal, "juego"]
+    else:
+        guion = [os.path.join(AQUI, "muestra", "soldado.py"), MPFB, sal, q, QUIENES[q]]
     r = subprocess.run([sys.executable] + guion, capture_output=True, text=True)
     print(q, *[l for l in (r.stdout + r.stderr).splitlines() if l.startswith("partes:") or "Error" in l and "Draco" not in l and "MeshOpt" not in l])
     if not os.path.exists(sal):
@@ -36,7 +40,7 @@ def hacer(q):
 
 with ThreadPoolExecutor(4) as ex:
     partes = {}
-    for d in ex.map(hacer, list(QUIENES) + ["caballo"]):
+    for d in ex.map(hacer, list(QUIENES) + ["caballo", "canon"]):
         partes.update(d)
 
 indice, cuerpo = [], bytearray()
