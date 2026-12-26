@@ -8,9 +8,11 @@ var dir := ""
 
 
 func foto(nombre: String) -> void:
-	await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false  # solo se dibuja lo que se guarda; va con --fixed-fps 60
 
 
 func mouse(p: Vector2) -> void:
@@ -77,6 +79,7 @@ func casilla(p: Vector2i) -> void:
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-unir.sav"
