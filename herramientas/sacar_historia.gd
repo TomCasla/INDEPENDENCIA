@@ -27,11 +27,14 @@ func _init() -> void:
 		Campania.pelea = {suelta = true, titulo = "", nivel = "normal", cansados = false, aguante = 0,
 			campo = {terreno = x.terreno, medida = "grande", cual = x.cual, espejo = false, hora = x.hora},
 			propias = [{tipo = "G", hombres = 10}], rivales = [{tipo = "G", hombres = 10}]}
+		RenderingServer.render_loop_enabled = false  # sin dibujar mientras carga
 		change_scene_to_file.call_deferred("res://escenas/batalla.tscn")
 		await create_timer(.5).timeout
 		while current_scene == null or current_scene.name != "Batalla": await process_frame
 		var b := current_scene
 		b.set_process(false)
+		root.mode = Window.MODE_WINDOWED  # el recorte cuenta con 1600x900
+		root.size = Vector2i(1600, 900)
 		b.ui.raiz.visible = false
 		b.ui.cerrar_cartel()
 		b.esc.limpiar_marcas()
@@ -50,6 +53,8 @@ func _init() -> void:
 		b.cam.position = x.de
 		b.cam.look_at(x.a)
 		await create_timer(1.0).timeout
+		RenderingServer.render_loop_enabled = true
+		await process_frame
 		await RenderingServer.frame_post_draw
 		var i := root.get_texture().get_image()
 		i = i.get_region(Rect2i(0, 83, 1600, 733))

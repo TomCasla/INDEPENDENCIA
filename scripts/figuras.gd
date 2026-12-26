@@ -177,26 +177,74 @@ static func correr(m: MeshInstance3D, d: Vector3, apagado := 0.0) -> void:
 
 ## Todo lo que conviene armar antes de la batalla, para que no se trabe la primera vez que se usa.
 static func pendientes() -> Array[Callable]:
-	return [canon]
+	return [canon, canon_rodante]
 
 
-## Cañón de campaña de a 4: el modelo está en modelos/tropa.bin (lo arma herramientas/armar_modelos.py),
-## en dos partes para que el bronce y el hierro brillen y la madera no.
+## Cañón de campaña de a 4: el modelo está en modelos/tropa.bin (lo arma herramientas/armar_modelos.py), en partes para
+## que el bronce y el hierro brillen y la madera no, y para que las ruedas giren. Este va entero, para los que no se mueven.
 static func canon() -> ArrayMesh:
-	if not _hechas.has("canon"):
+	return _de_modelo("canon", [["canon", Transform3D.IDENTITY], ["rueda", _eje(1)], ["rueda", _eje(-1)]])
+
+
+const RUEDA := .235  # el radio
+const EJE := .212  # de la mitad del cañón a cada rueda
+
+
+static func _eje(lado: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, 0.0 if lado > 0 else PI), Vector3(lado * EJE, RUEDA, 0))
+
+
+## El cañón que rueda: un nodo con la cureña (meta "cuna", que cabecea sobre el eje) y las dos ruedas (meta "ruedas").
+static func canon_rodante() -> Node3D:
+	var n := Node3D.new()
+	var cuna := MeshInstance3D.new()
+	cuna.mesh = _de_modelo("cuna", [["canon", Transform3D(Basis.IDENTITY, Vector3(0, -RUEDA, 0))]])
+	cuna.position.y = RUEDA
+	n.add_child(cuna)
+	# La palanca que se cruza en la cola para llevarlo
+	var palanca := MeshInstance3D.new()
+	palanca.mesh = pedir("palanca", func(p: Pieza): p.palo(Vector3(-.19, 0, 0), Vector3(.19, 0, 0), .011, .009, MADERA, 7))
+	palanca.position = Vector3(0, .045 - RUEDA, -.605)
+	palanca.visible = false
+	cuna.add_child(palanca)
+	var ruedas := []
+	for lado: float in [1.0, -1.0]:
+		var r := MeshInstance3D.new()
+		r.mesh = _de_modelo("rueda", [["rueda", Transform3D.IDENTITY]])
+		r.transform = _eje(lado)
+		n.add_child(r)
+		ruedas.append(r)
+	n.set_meta("cuna", cuna)
+	n.set_meta("palanca", palanca)
+	n.set_meta("ruedas", ruedas)
+	return n
+
+
+## Junta partes del modelo, cada una en su lugar, en una malla con lo mate y lo que brilla por separado.
+static func _de_modelo(clave: String, partes: Array) -> ArrayMesh:
+	if not _hechas.has(clave):
 		var malla := ArrayMesh.new()
 		for metal: bool in [false, true]:
-			var x: Array = Cuerpos.Cuerpo._parte("canon_metal" if metal else "canon_mate", false)
-			var cols: PackedFloat32Array = x[2]
+			var v := PackedVector3Array()
+			var n := PackedVector3Array()
 			var colores := PackedColorArray()
-			for i in x[0].size():
-				colores.append(Color(cols[i * 4], cols[i * 4 + 1], cols[i * 4 + 2]))
+			var idx := PackedInt32Array()
+			for parte: Array in partes:
+				var x: Array = Cuerpos.Cuerpo._parte(parte[0] + ("_metal" if metal else "_mate"), false)
+				var t: Transform3D = parte[1]
+				var cols: PackedFloat32Array = x[2]
+				for i: int in x[4]:
+					idx.append(i + v.size())
+				for i in x[0].size():
+					colores.append(Color(cols[i * 4], cols[i * 4 + 1], cols[i * 4 + 2]))
+				v.append_array(t * (x[0] as PackedVector3Array))
+				n.append_array(Transform3D(t.basis) * (x[1] as PackedVector3Array))
 			var a := []
 			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = x[0]
-			a[Mesh.ARRAY_NORMAL] = x[1]
+			a[Mesh.ARRAY_VERTEX] = v
+			a[Mesh.ARRAY_NORMAL] = n
 			a[Mesh.ARRAY_COLOR] = colores
-			a[Mesh.ARRAY_INDEX] = x[4]
+			a[Mesh.ARRAY_INDEX] = idx
 			malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 			var mat := material()
 			if metal:
@@ -204,8 +252,8 @@ static func canon() -> ArrayMesh:
 				mat.metallic = 0.45
 				mat.roughness = 0.45
 			malla.surface_set_material(int(metal), mat)
-		_hechas["canon"] = malla
-	return _hechas["canon"]
+		_hechas[clave] = malla
+	return _hechas[clave]
 
 
 ## Casa de adobe con techo de paja.

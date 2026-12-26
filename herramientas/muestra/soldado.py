@@ -658,10 +658,11 @@ aro_cuello("corbatin", cuello_z - .012, cuello_z + .03, .003, CUERO_NEGRO, .006,
 
 # Faldones: cuelgan de la cintura, abiertos adelante, con vueltas rojas
 def faldon():
-    lados, filas = 34, 9
+    # en el juego, la malla justa: sacarle triángulos después dejaba el ribete dentado
+    lados, filas = (22, 7) if JUEGO else (34, 9)
     vs, fs, idx = [], [], []
     for j in range(filas):
-        t = j / (filas - 1)
+        t = (0, .2, .4, .6, .8, .93, 1)[j] if JUEGO else j / (filas - 1)
         z = cintura + .01 - t * .27
         for k in range(lados):
             u = k / (lados - 1)
@@ -675,7 +676,7 @@ def faldon():
         for k in range(lados - 1):
             a = j * lados + k
             fs.append([a, a + lados, a + lados + 1, a + 1])
-            idx.append(1 if k < 2 or k > lados - 4 or j == filas - 2 else 0)
+            idx.append(1 if k < (1 if JUEGO else 2) or k > lados - (3 if JUEGO else 4) or j == filas - 2 else 0)
     o = objeto("faldon", vs, fs, [PANO_CASACA, PANO_ROJO], idx)
     m = o.modifiers.new("s", "SOLIDIFY")
     m.thickness, m.offset = .006, 0

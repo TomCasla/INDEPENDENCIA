@@ -339,11 +339,19 @@ func _process(delta: float) -> void:
 		else:
 			g.m.position = piso(g.x, g.z)
 		g.llega = minf(1, g.llega + delta / PASA)
+		# El que camina mueve las piernas según lo que avanzó, así los pies no patinan
+		var aca := Vector2(g.x, g.z)
+		var avanza := aca.distance_to(g.get("aca", aca))
+		g.aca = aca
+		var ciclo: float = Cuerpos.Poses.avance(g.m.get_meta("grupo"), g.pose) * (TAM if g.has("atras") else g.m.scale.x)
 		var k: float
 		if g.pose in UNA_VEZ or g.pose.begins_with("muere"):
 			k = clampf((_t - g.desde) / VEL.get(g.pose, 1.2), 0, .999)
 			if g.pose == "encabrita" and k >= .99:
 				posar(g, "quieto")
+		elif ciclo > 0 and avanza > 0 and avanza < .5:
+			g.pasos = g.get("pasos", 0.0) + avanza / ciclo
+			k = fposmod(g.pasos + (g.fase * .035 if g.has("atras") and g.pose != "paso" else g.fase), 1)
 		elif g.has("atras") and g.pose in ["desfila", "porta_anda", "paso"]:
 			k = fposmod(_t * PASO_VEL + (g.fase if g.pose == "paso" else g.fase * .035), 1)  # la infantería, toda con el mismo pie
 		else:

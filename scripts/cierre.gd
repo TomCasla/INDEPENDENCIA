@@ -8,6 +8,7 @@ const Reglas := preload("res://scripts/reglas.gd")
 const Escenario := preload("res://scripts/escenario.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
+const Utileria := preload("res://scripts/utileria.gd")
 const TEXTOS := {"gana": "Victoria", "pierde": "Derrota", "retirada": "Retirada"}
 const LLEGA := 1.7  # segundos que tarda la cámara
 const ALZA := .9  # cuándo empieza a levantar la espada
@@ -30,7 +31,7 @@ var _pie: Label
 var _destello: Destello
 var _ambiente: Environment
 var _color := 1.0
-var _asta: MeshInstance3D
+var _asta: Node3D
 var _listo := false
 var _alzo := false
 
@@ -130,8 +131,6 @@ func armar(batalla: Node3D, como_: String, pie: String, donde: Vector3) -> void:
 			_mira = 1.05
 		_elegir_lado()
 		_heroe._flecha.visible = false
-		if _general:
-			_heroe.despejar()
 		_heroe.girar_hacia(_yaw + (.35 if _general else 0.0))
 	else:
 		_campo_vacio(donde)
@@ -194,8 +193,7 @@ func _campo_vacio(donde: Vector3) -> void:
 	# En la derrota se ve a los que ganaron; en la retirada, a los que se van
 	_yaw = 0.0 if como == "pierde" else PI
 	if como == "pierde":
-		_asta = MeshInstance3D.new()
-		_asta.mesh = Figuras.bandera(0)
+		_asta = Utileria.bandera(0, 1.05, .46)
 		b.campo.add_child(_asta)
 		_asta.position = _foco + Vector3(-.25, -.05, .3)
 		b.fx.nube(_foco + Vector3(-1.2, .3, -1.4), 18, Color("5a534b"), .8, 7.0, Vector3(.1, .7, 0), 30, .5)

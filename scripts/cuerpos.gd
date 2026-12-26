@@ -33,6 +33,8 @@ uniform sampler2D poses : filter_nearest, repeat_disable;
 instance uniform vec4 cuadro = vec4(0.0);
 // Cuánto se corre (x, y, z) sin mover el nodo, y qué tan apagado está
 instance uniform vec4 corrido = vec4(0.0);
+// La pendiente del suelo: cuánto sube hacia x y hacia z, y si se acomoda todo el cuerpo (el caballo) o solo los pies
+instance uniform vec4 ladera = vec4(0.0);
 varying vec4 col;
 varying float brillo;
 varying vec3 tela;
@@ -47,19 +49,31 @@ mat4 hueso(int fila, int h) {
 mat4 mover(int h) {
 	mat4 a = hueso(int(cuadro.x), h);
 	mat4 b = hueso(int(cuadro.y), h);
-	return a * (1.0 - cuadro.z) + b * cuadro.z;
+	mat4 m = a * (1.0 - cuadro.z) + b * cuadro.z;
+	if (h >= 13 && h <= 15) {
+		// El arma y el gorro son rígidos: al pasar de una pose a otra giran alrededor de la mano, sin achicarse
+		vec3 pivote = vec3(0.0, h == 14 ? 1.0 : 0.25, 0.0);
+		vec3 en = (m * vec4(pivote, 1.0)).xyz;
+		float largo = mix(length(a[1].xyz), length(b[1].xyz), cuadro.z);
+		vec3 y = normalize(m[1].xyz + vec3(1e-5, 0.0, 0.0));
+		vec3 x = normalize(m[0].xyz - y * dot(m[0].xyz, y) + vec3(0.0, 0.0, 1e-5));
+		mat3 g = mat3(x, y, cross(x, y)) * largo;
+		m = mat4(vec4(g[0], 0.0), vec4(g[1], 0.0), vec4(g[2], 0.0), vec4(en - g * pivote, 1.0));
+	}
+	return m;
 }
 void vertex() {
 	mat4 m = mover(int(CUSTOM0.x + 0.5));
 	if (CUSTOM0.z > 0.001) m = m * (1.0 - CUSTOM0.z) + mover(int(CUSTOM0.y + 0.5)) * CUSTOM0.z;
-	VERTEX = (m * vec4(VERTEX, 1.0)).xyz + corrido.xyz;
+	tela = VERTEX;  // la trama y las manchas van fijas sobre el cuerpo en reposo
+	VERTEX = (m * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y += dot(VERTEX.xz, ladera.xy) * max(ladera.z, 1.0 - smoothstep(0.1, 0.5, VERTEX.y));
+	VERTEX += corrido.xyz;
 	vec3 NR = NORMAL;
 	NORMAL = normalize(mat3(m) * NORMAL + vec3(0.0, 1e-5, 0.0));
 	float s = cuadro.w;
 	col = COLOR;
 	float k = COLOR.a;
-	// Trama y manchas de la tela y el cuero, fijas sobre el cuerpo en reposo
-	tela = VERTEX;
 	es_tela = k > 0.4 && k < 0.6 ? 1.0 : 0.0;
 	if (k > 0.65 && k < 0.85) col.rgb *= mix(vec3(0.74, 0.66, 0.6), vec3(1.12, 1.1, 1.08), fract(s * 7.31));
 	else if (k > 0.4 && k < 0.6) col.rgb *= 0.84 + 0.26 * fract(s * 3.77);
@@ -169,6 +183,7 @@ static var _mallas := {}
 static var _material: ShaderMaterial
 static var _filas := {}  # grupo/pose -> [primera fila, cuadros, si da la vuelta]
 static var _azar := 0
+static var _astas := {}  # fila -> cómo queda el asta del abanderado
 
 
 class Cuerpo:
@@ -363,6 +378,7 @@ static func _grupo(tipo: String) -> String:
 
 
 ## Le pone el cuerpo a un nodo. tipo: I infantería, F fusilero, J general, S artillero, T tambor, C jinete, K general a caballo,
+## N abanderado a pie, L abanderado a caballo (el asta y la tela van aparte: ver llevar_asta),
 ## y para las cinemáticas, D soldado sin fusil, V vecino y M vecina (pelaje: cómo van vestidos).
 ## pelaje: el del caballo; en J y K, sumarle 10 por cada lugar en PERSONAJES.
 ## cat: la categoría (ver categorias.gd). La milicia va de poncho y sombrero; los enlistados, de uniforme sin adornos;
@@ -392,6 +408,10 @@ static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> vo
 	# No todos festejan igual
 	if pose == "festejo" and m.get_meta("grupo") == "I":
 		pose = ["festejo", "festejo_gorro", "festejo", "festejo_dos"][int(m.get_meta("propio") * 4)]
+	elif pose == "quieto" and m.get_meta("grupo") == "I" and m.get_meta("propio") < .36:
+		pose = "quieto_dos"
+	elif pose == "pelea" and m.get_meta("grupo") == "I" and fmod(m.get_meta("propio") * 7, 1) < .45:
+		pose = "pelea_dos"
 	var f: Array = _filas.get(m.get_meta("grupo") + pose, [])
 	if f.is_empty():
 		f = _filas[m.get_meta("grupo") + "quieto"]
@@ -412,10 +432,30 @@ static func posar(m: MeshInstance3D, pose: String, k := 0.0, llega := 1.0) -> vo
 	else:
 		m.set_meta("fila", f[0] + (b if x > .5 else a))
 	m.set_instance_shader_parameter("cuadro", Vector4(f[0] + a, f[0] + b, x, m.get_meta("propio")))
+	if m.has_meta("asta"):
+		var t: Transform3D = (_astas[f[0] + a] as Transform3D).interpolate_with(_astas[f[0] + b], x)
+		var l: Vector3 = m.get_meta("ladera", Vector3.ZERO)
+		t.origin += m.get_meta("corrido", Vector3.ZERO) + Vector3(0, (t.origin.x * l.x + t.origin.z * l.y) * maxf(l.z, 1 - smoothstep(.1, .5, t.origin.y)), 0)
+		m.get_meta("asta").transform = t
+
+
+## Le da a un abanderado (N o L) su bandera, que sigue a la mano en cada pose.
+static func llevar_asta(m: MeshInstance3D, asta: Node3D) -> void:
+	m.add_child(asta)
+	m.set_meta("asta", asta)
+	asta.transform = _astas[m.get_meta("fila")]
+
+
+## Cómo es el suelo donde pisa, en sus propios ejes: cuánto sube hacia +X y hacia +Z. Los pies siguen la pendiente y el
+## cuerpo queda derecho; el caballo (todo) se acomoda entero.
+static func pisar(m: MeshInstance3D, x: float, z: float, todo := false) -> void:
+	m.set_meta("ladera", Vector3(x, z, float(todo)))
+	m.set_instance_shader_parameter("ladera", Vector4(x, z, float(todo), 0))
 
 
 ## Corre el dibujo sin mover el nodo, y lo apaga si está caído.
 static func correr(m: MeshInstance3D, d: Vector3, apagado := 0.0) -> void:
+	m.set_meta("corrido", d)
 	m.set_instance_shader_parameter("corrido", Vector4(d.x, d.y, d.z, apagado))
 
 
@@ -438,23 +478,29 @@ static func material() -> ShaderMaterial:
 static func _textura() -> ImageTexture:
 	var datos := PackedFloat32Array()
 	var fila := 0
-	for g: String in ["I", "J", "S", "T", "C", "V"]:
+	for g: String in ["I", "N", "J", "S", "T", "C", "L", "V"]:
 		for pose: String in Poses.CUADROS:
 			if pose == "alza" and not g in ["J", "C"]:
 				continue
-			if Poses.DE_ESCENA.has(pose):
+			if g in ["N", "L"]:
+				if not pose in Poses.CON_BANDERA or (pose == "paso" and g == "N"):
+					continue
+			elif Poses.DE_ESCENA.has(pose):
 				if not g in Poses.DE_ESCENA[pose]:
 					continue
 			elif g == "V" and not pose in Poses.GENTE:
 				continue
-			if (pose == "encabrita") != (g == "C") and pose == "encabrita" or (pose == "redobla" and g != "T") or (g == "C" and pose in ["muere2", "muere3", "muere4", "muere5", "recarga", "rodilla", "rodilla_tira"]):
+			if (pose == "encabrita") != (g in ["C", "L"]) and pose == "encabrita" or (pose == "redobla" and g != "T") or (g in ["C", "L"] and pose in ["muere2", "muere3", "muere4", "muere5", "recarga", "rodilla", "rodilla_tira"]):
 				continue
 			var cuadros: int = Poses.CUADROS[pose]
 			var vuelta := not pose in Poses.UNA_VEZ
 			_filas[g + pose] = [fila, cuadros, vuelta]
 			for i in cuadros:
 				var k := float(i) / (cuadros if vuelta else maxi(1, cuadros - 1))
-				for t in Poses.huesos(Poses.armar(g, pose, k), g == "C"):
+				var huesos := Poses.huesos(Poses.armar(g, pose, k), g in ["C", "L"], g == "I")
+				if g in ["N", "L"]:
+					_astas[fila] = huesos[Poses.ARMA].orthonormalized()
+				for t in huesos:
 					var b := t.basis
 					datos.append_array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z])
 				fila += 1
@@ -467,7 +513,7 @@ static func _armar(tipo: String, bando: int, pelaje: int, cat: int, fino: bool, 
 	var p := Cuerpo.new()
 	p.fino = fino
 	p.primer_plano = tipo in ["J", "K"]
-	if tipo in ["C", "K"]:
+	if tipo in ["C", "K", "L"]:
 		_caballo(p, bando, PELAJES[pelaje % 10 % PELAJES.size()])
 	_quien = PERSONAJES[pelaje / 10] if tipo in ["J", "K"] else {}
 	if tipo in ["V", "M"]:
@@ -519,7 +565,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	const T := Poses.TORSO
 	var jefe := tipo in ["J", "K"]
 	var poncho := bando == 2 or (cat == 0 and not jefe)
-	var montado := tipo in ["C", "K"]
+	var montado := tipo in ["C", "K", "L"]
 	var elite := cat == 3 and not poncho and not jefe
 	var casaca: Color = (CASACA_RICA if rico() else CASACA)[bando]
 	var vivo: Color = (VIVO_RICO if rico() else VIVO)[("F" if tipo == "F" else "I") + str(bando)]
@@ -580,19 +626,27 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 			p.parte("mochila", paleta)
 			p.parte("cartuchera", paleta)
 	# Lo que lleva en la cabeza
+	var fondo := [1.0, .056, .06, .016]
 	if persona == 2:
+		fondo = [.955, .05, .05, .014]
 		p.parte("sombrero_alzado", paleta)
 	elif jefe:
+		fondo = [.955, .05, .034, .022]
 		p.parte("bicornio", paleta)
 	elif poncho:
+		fondo = [.955, .05, .05, .014]
 		p.parte("sombrero", paleta)
 	else:
 		p.parte("morrion", paleta)
 		if elite:  # penacho alto
 			const G := Poses.GORRO
 			p.tubo([[Vector3(0, 1.09, .045), .008, .008, ORO, G], [Vector3(0, 1.12, .045), .022, .022, vivo, G], [Vector3(0, 1.165, .04), .02, .02, vivo, G], [Vector3(0, 1.19, .035), .006, .006, vivo, G]], 7)
+	# El fondo oscuro del sombrero, que se ve cuando se cae
+	p.tubo([[Vector3(0, fondo[0], fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO], [Vector3(0, fondo[0] + .03, fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO]], 12, false)
 	# Lo que lleva en la mano
-	if tipo in ["I", "F"]:
+	if tipo == "L":
+		pass
+	elif tipo in ["I", "F"]:
 		_fusil(p)
 	elif jefe or montado:
 		_sable(p)
@@ -601,6 +655,8 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 			p.tubo([[Vector3(.1, .47, -.02), .012, .016, NEGRO, P, Poses.MUSLO_I, .2], [Vector3(.13, .2, -.16), .009, .012, NEGRO, P, Poses.MUSLO_I, .4]], 6)
 		p.filo = 0
 	elif tipo == "S":
+		# El botafuego, con la mecha encendida en la punta
+		p.tubo([[Vector3(0, 0, 0), .008, .008, MADERA, Poses.BAQUETA], [Vector3(0, .5, 0), .007, .007, MADERA, Poses.BAQUETA], [Vector3(0, .5, 0), .011, .011, Color("b9a888"), Poses.BAQUETA], [Vector3(0, .56, .004), .009, .009, Color("b9a888"), Poses.BAQUETA], [Vector3(0, .575, .012), .006, .006, Color("ff7a2a"), Poses.BAQUETA]], 6)
 		p.tubo([[Vector3(0, 0, 0), .011, .011, MADERA, Poses.ARMA], [Vector3(0, .95, 0), .011, .011, MADERA, Poses.ARMA]], 6)
 		p.tubo([[Vector3(0, .93, 0), .02, .02, Color("7a6d58"), Poses.ARMA], [Vector3(0, .95, 0), .036, .036, Color("7a6d58"), Poses.ARMA], [Vector3(0, 1.05, 0), .036, .036, Color("7a6d58"), Poses.ARMA], [Vector3(0, 1.065, 0), .02, .02, Color("7a6d58"), Poses.ARMA]], 8)
 	elif tipo == "T":
@@ -608,7 +664,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	if tipo in ["I", "F", "T"]:
 		p.filo = .8 if tipo != "T" else 0.0
 		var col := ACERO if tipo != "T" else MADERA
-		p.tubo([[Vector3(0, 0, 0), .006, .006, col, Poses.BAQUETA], [Vector3(0, .4 if tipo != "T" else .2, 0), .005, .005, col, Poses.BAQUETA], [Vector3(0, .42 if tipo != "T" else .215, 0), .009, .009, col, Poses.BAQUETA]], 5)
+		p.tubo([[Vector3(0, 0, 0), .006, .006, col, Poses.BAQUETA], [Vector3(0, .48 if tipo != "T" else .2, 0), .005, .005, col, Poses.BAQUETA], [Vector3(0, Poses.LARGO_BAQUETA if tipo != "T" else .215, 0), .008 if tipo != "T" else .009, .008 if tipo != "T" else .009, col, Poses.BAQUETA]], 6)
 		if tipo == "T":
 			p.tubo([[Vector3(0, 0, 0), .006, .006, col, Poses.ARMA], [Vector3(0, .2, 0), .005, .005, col, Poses.ARMA], [Vector3(0, .215, 0), .009, .009, col, Poses.ARMA]], 5)
 		p.filo = 0
@@ -718,19 +774,41 @@ static func _vecino(p: Cuerpo, mujer: bool, cual: int) -> void:
 		_sombrero(p, otra)
 
 
-## Fusil de chispa con bayoneta, parado sobre el eje Y desde la culata.
+## Fusil de chispa con bayoneta, parado sobre el eje Y desde la culata. El caño va hacia +Z y la llave, a la derecha (-X).
 static func _fusil(p: Cuerpo) -> void:
 	const A := Poses.ARMA
-	p.tubo([[Vector3(0, 0, -.022), .013, .03, MADERA, A], [Vector3(0, .02, -.022), .015, .034, MADERA, A], [Vector3(0, .12, -.012), .014, .024, MADERA, A], [Vector3(0, .19, .0), .013, .015, MADERA, A], [Vector3(0, .25, .003), .016, .02, MADERA, A], [Vector3(0, .36, .003), .015, .018, MADERA, A], [Vector3(0, .70, .004), .012, .014, MADERA, A]], 8, false)
+	var oscura := MADERA.darkened(.22)
+	# La culata cae hacia abajo, la garganta es fina para la mano y la caña acompaña al caño
+	p.filo = .25
+	var l := []
+	for x: Array in [[0.0, -.036, .0135, .034], [.012, -.036, .0155, .0365], [.06, -.031, .0155, .034], [.11, -.023, .0145, .028], [.15, -.013, .0135, .0205], [.18, -.006, .0125, .0155], [.21, -.003, .0125, .0145],
+			[.235, .0, .0155, .018], [.27, .001, .0165, .02], [.31, .001, .016, .019], [.34, .002, .0145, .0165], [.5, .003, .0135, .0145], [.69, .004, .012, .0125], [.705, .004, .0105, .011]]:
+		l.append([Vector3(0, x[0], x[1]), x[2], x[3], MADERA if x[0] > .02 else oscura, A])
+	p.tubo(l, 12, false, true, 2.4)
 	p.filo = .9
-	p.tubo([[Vector3(0, .24, .018), .0105, .0105, ACERO, A], [Vector3(0, .78, .018), .009, .009, ACERO, A]], 7, false)
-	for y: float in [.42, .56, .69]:
-		p.tubo([[Vector3(0, y, .01), .0165, .021, ORO, A], [Vector3(0, y + .014, .01), .0165, .021, ORO, A]], 8, false, false)
-	p.caja(Vector3(.008, .05, .022), Vector3(-.018, .27, .012), ACERO, A)
-	p.caja(Vector3(.008, .02, .024), Vector3(-.02, .262, .034), ACERO, A, Vector3(.5, 0, 0))
-	p.caja(Vector3(.006, .05, .006), Vector3(0, .225, -.022), ORO, A)
-	# Bayoneta
-	p.tubo([[Vector3(0, .745, .018), .013, .013, ACERO, A], [Vector3(0, .785, .018), .013, .013, ACERO, A], [Vector3(.016, .8, .018), .007, .007, ACERO, A], [Vector3(.018, 1.0, .018), .0015, .0015, ACERO.lightened(.2), A]], 5, false)
+	p.caja(Vector3(.027, .006, .07), Vector3(0, -.002, -.036), ORO, A)  # cantonera
+	p.tubo([[Vector3(0, .238, .0185), .0118, .0118, ACERO, A], [Vector3(0, .34, .0185), .0108, .0108, ACERO, A], [Vector3(0, .788, .0185), .0088, .0088, ACERO, A], [Vector3(0, .789, .0185), .0055, .0055, NEGRO, A], [Vector3(0, .77, .0185), .0052, .0052, NEGRO, A]], 10, false, false)
+	for x: Array in [[.41, .0165, .0205], [.555, .0155, .0195], [.685, .0145, .0185]]:  # abrazaderas
+		p.tubo([[Vector3(0, x[0], .01), x[1], x[2], ORO, A], [Vector3(0, x[0] + .016, .01), x[1], x[2], ORO, A]], 12, false, false)
+	# La llave: platina, cazoleta, pie de gato con su piedra y rastrillo
+	p.caja(Vector3(.006, .078, .021), Vector3(-.0165, .272, .008), ACERO, A)
+	p.caja(Vector3(.011, .018, .01), Vector3(-.021, .285, .02), ORO, A)
+	p.tubo([[Vector3(-.021, .253, .008), .004, .007, ACERO, A], [Vector3(-.022, .243, .024), .004, .005, ACERO, A], [Vector3(-.021, .25, .038), .004, .006, ACERO, A], [Vector3(-.02, .262, .041), .004, .005, ACERO, A]], 6)
+	p.caja(Vector3(.007, .011, .005), Vector3(-.02, .269, .04), NEGRO, A)
+	p.caja(Vector3(.009, .006, .024), Vector3(-.02, .287, .036), ACERO, A, Vector3(.3, 0, 0))
+	# Guardamonte y gatillo
+	p.tubo([[Vector3(0, .185, -.02), .0055, .0025, ORO, A], [Vector3(0, .205, -.032), .0055, .0025, ORO, A], [Vector3(0, .23, -.038), .0055, .0025, ORO, A], [Vector3(0, .255, -.033), .0055, .0025, ORO, A], [Vector3(0, .275, -.019), .0055, .0025, ORO, A]], 6)
+	p.tubo([[Vector3(0, .235, -.016), .002, .003, ACERO, A], [Vector3(0, .229, -.03), .002, .002, ACERO, A]], 5)
+	# La baqueta guardada debajo de la caña, y la mira
+	p.tubo([[Vector3(0, .42, -.0125), .0035, .0035, ACERO, A], [Vector3(0, .77, -.006), .0035, .0035, ACERO, A], [Vector3(0, .776, -.006), .005, .005, ACERO, A]], 6)
+	p.caja(Vector3(.003, .01, .006), Vector3(0, .735, .029), ORO, A)
+	# Bayoneta: el cubo abraza el caño y la hoja de tres filos sale por la derecha
+	p.tubo([[Vector3(0, .742, .0185), .0125, .0125, ACERO, A], [Vector3(0, .784, .0185), .012, .012, ACERO, A]], 10, false)
+	p.tubo([[Vector3(-.01, .764, .0185), .005, .005, ACERO, A], [Vector3(-.023, .776, .0185), .005, .005, ACERO, A], [Vector3(-.0265, .8, .0185), .006, .006, ACERO, A]], 6)
+	p.tubo([[Vector3(-.0265, .795, .0185), .0055, .0065, ACERO.lightened(.12), A], [Vector3(-.0265, .83, .0185), .0075, .008, ACERO.lightened(.12), A], [Vector3(-.025, .99, .0185), .0045, .0045, ACERO.lightened(.12), A], [Vector3(-.0245, 1.02, .0185), .0008, .0008, ACERO.lightened(.12), A]], 3, false)
+	# Portafusil de cuero, tirante entre el guardamonte y la abrazadera
+	p.filo = .1
+	p.tubo([[Vector3(0, .2, -.034), .008, .0018, CUERO, A], [Vector3(0, .3, -.0225), .008, .0018, CUERO, A], [Vector3(0, .43, -.019), .008, .0018, CUERO, A], [Vector3(0, .555, -.0125), .008, .0018, CUERO, A]], 6)
 	p.filo = 0
 
 
@@ -767,3 +845,12 @@ static func _caballo(p: Cuerpo, bando: int, c: Color) -> void:
 	}
 	for nombre: String in ["caballo", "crines", "recado", "cabezada"]:
 		p.parte(nombre, paleta)
+	# Las riendas van del freno a la mano del jinete, por los costados del cuello
+	const C := Poses.CUELLO
+	const R := Poses.RIENDA
+	p.filo = .3
+	for s: float in [-1.0, 1.0]:
+		p.tubo([[Vector3(s * .036, .775, .646), .0045, .0045, CUERO, Poses.TESTA], [Vector3(s * .062, .792, .585), .0045, .0045, CUERO, Poses.TESTA, C, .5], [Vector3(s * .082, .825, .51), .0045, .0045, CUERO, C],
+			[Vector3(s * .083, .875, .42), .0045, .0045, CUERO, C, R, .15], [Vector3(.012 + s * .055, .93, .32), .0045, .0045, CUERO, C, R, .5], [Vector3(.026 + s * .022, .965, .245), .0045, .0045, CUERO, C, R, .85],
+			[Vector3(.03 + s * .006, .985, .2), .0045, .0045, CUERO, R], [Vector3(.03 + s * .004, .94, .19), .0045, .0045, CUERO, R], [Vector3(.034, .885, .185), .0045, .0045, CUERO, R]], 5)
+	p.filo = 0

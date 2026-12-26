@@ -103,6 +103,8 @@ func _sacar(n: String, x: Dictionary) -> void:
 	await process_frame
 	var b := current_scene
 	b.set_process(false)
+	root.mode = Window.MODE_WINDOWED  # el recorte cuenta con 1600x900
+	root.size = Vector2i(1600, 900)
 	b.ui.raiz.visible = false
 	b.ui.cerrar_cartel()
 	b._de_cerca = true
@@ -117,7 +119,9 @@ func _sacar(n: String, x: Dictionary) -> void:
 		r.rotation.y = r.angulo(f.mira)
 		r.apoyar()
 		r._flecha.visible = false
-		if t.size() > 6: r.pose(t[6])
+		if t.size() > 6:
+			r.posando = true
+			r.pose(t[6])
 	for m: MeshInstance3D in b.esc.find_children("*", "MeshInstance3D", true, false):  # la reja del tablero
 		if m.material_override and m.material_override == b.esc._materiales.get("reja"): m.visible = false
 	b.esc.limpiar_marcas()
@@ -160,6 +164,12 @@ func _llover(i: Image) -> void:
 
 func _cosa(b: Node, c: Array) -> void:
 	var p := Vector3(c[1], Escenario.piso(c[1], c[2]), c[2])
+	if c[0] in ["bandera", "bandera-caida"]:
+		var n := Utileria.bandera(0, 1.15, .5)
+		b.campo.add_child(n)
+		n.position = p
+		n.rotation = Vector3(.25, .3, -.55) if c[0] == "bandera-caida" else Vector3(0, .3, 0)
+		return
 	var m := MeshInstance3D.new()
 	match c[0]:
 		"humo":
@@ -173,19 +183,8 @@ func _cosa(b: Node, c: Array) -> void:
 			return
 		"carpa": m.mesh = Utileria.carpa()
 		"carreta": m.mesh = Utileria.carreta()
-		"bandera", "bandera-caida": m.mesh = _bandera()
 	if m.mesh.surface_get_material(0) == null: m.material_override = Figuras.material()
 	Figuras.curtir(m)
 	b.campo.add_child(m)
 	m.position = p
 	m.rotation.y = c[3] if c.size() > 3 else 0.0
-	if c[0] == "bandera-caida":
-		m.rotation = Vector3(.25, .3, -.55)
-
-
-func _bandera() -> ArrayMesh:
-	var p := Figuras.Pieza.new()
-	p.palo(Vector3.ZERO, Vector3(0, 1.15, 0), .014, .012, Figuras.MADERA, 5)
-	for i in 3:
-		p.caja(.5, .11, .008, [Color("7db4dc"), Color("f4f1e6"), Color("7db4dc")][i], Vector3(.26, 1.08 - .11 * i, 0))
-	return p.malla()

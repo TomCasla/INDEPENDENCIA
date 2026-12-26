@@ -2,6 +2,7 @@ extends SceneTree
 ## Saca las estampas de cada tipo de unidad y categoría para «Tu tropa» (imagenes/tropa/). Rehacerlas si cambian los uniformes.
 ## godot --path . --script res://herramientas/sacar_uniformes.gd
 const Figuras := preload("res://scripts/figuras.gd")
+const Utileria := preload("res://scripts/utileria.gd")
 const DESTINO := "res://imagenes/tropa"
 const TAM := Vector2i(420, 300)
 var _vista: SubViewport
@@ -25,6 +26,12 @@ func cosa(malla: Mesh, en: Vector3, giro := 0.0, escala := 1.0) -> void:
 	m.position = en
 	m.rotation.y = giro
 	m.scale = Vector3.ONE * escala
+
+
+func bandera(en: Vector3, alto: float, ancho: float) -> void:
+	var b := Utileria.bandera(0, alto, ancho)
+	_grupo.add_child(b)
+	b.position = en
 
 
 func _init() -> void:
@@ -61,12 +68,12 @@ func _init() -> void:
 		var t: String = x[0]
 		match t:
 			"G":
-				cosa(Figuras.bandera(0), Vector3(.1, 0, -.5), 0, 1.6)
+				bandera(Vector3(.1, 0, -.5), 1.7, .72)
 				poner("J", 4, Vector3(-.15, 0, 0), .25)
 				mira.y = 1.0
 				lejos = 3.0
 			"GC":
-				cosa(Figuras.bandera(0), Vector3(.35, 0, -.8), 0, 2.0)
+				bandera(Vector3(.35, 0, -.8), 2.1, .88)
 				poner("K", 4, Vector3(-.2, 0, 0), .5)
 				mira.y = 1.2
 				lejos = 4.2
