@@ -25,6 +25,8 @@ def parte_de(n):
 
 grupos = {}
 for o in mallas:
+    if o.name.split(".")[0] == "rienda":   # las riendas las arma cuerpos.gd, hasta la mano del jinete
+        continue
     p = parte_de(o.name)
     # los botones de plata son bolas: los de la cara van con la cabezada
     if o.name.split(".")[0] == "b" and o.data.materials[0].name == "plata":
@@ -55,6 +57,12 @@ H = {"LOMO": 16, "CUELLO": 17, "TESTA": 18, "PATA": 19, "CANIA": 23, "CASCO": 27
 def suave(a, b, x):
     t = max(0, min(1, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
+
+
+for o in mallas:
+    if o.name.split(".")[0] in ("argolla", "pata_freno", "estribo"):
+        c = sum((a_juego(v.co) for v in o.data.vertices), Vector()) / len(o.data.vertices)
+        print("partes:", o.name, [round(x, 3) for x in c])
 
 
 def huesos_de(p, parte):

@@ -81,7 +81,7 @@ class Pose:
 
 ## Cuántos cuadros tiene cada animación y si vuelve a empezar.
 const CUADROS := {
-	quieto = 24, marcha = 20, carga = 18, pelea = 22, apunta = 1, dispara = 14, recarga = 20, huida = 18, festejo = 18, firme = 1, clava = 1,
+	quieto = 24, marcha = 24, carga = 20, pelea = 22, apunta = 1, dispara = 14, recarga = 72, huida = 18, festejo = 18, firme = 1, clava = 1,
 	festejo_gorro = 24, festejo_dos = 20,
 	rodilla = 1, rodilla_tira = 14, redobla = 12, encabrita = 24, muere0 = 22, muere1 = 26, muere2 = 22, muere3 = 22, muere4 = 22, muere5 = 24,
 	alza = 34,
@@ -94,17 +94,63 @@ const DE_ESCENA := {
 	"saluda": ["V", "J", "C"], "festejo_gorro": ["I"], "festejo_dos": ["I"], "aplaude": ["V"], "porta": ["V"], "porta_anda": ["V"], "inclina": ["V"], "herido": ["V"], "ayuda": ["V"],
 }
 const GENTE := ["quieto", "marcha", "carga", "festejo"]
-const UNA_VEZ := ["alza", "dispara", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
+const UNA_VEZ := ["alza", "dispara", "recarga", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
 const MUERTES := 6
 ## Lo que tarda en caer con cada muerte, en segundos. La 4 es la del cañonazo.
 const TARDA := [.95, 1.7, 1.15, 1.25, 1.1, 1.35]
 const TARDA_CABALLO := [1.3, 1.5]
 
 
-static func _pisada(k: float, largo: float, alto: float) -> Array:
-	# Apoyado al ir hacia atrás, en el aire al ir hacia adelante. Devuelve altura, avance y punta del pie
-	var s := sin(k * TAU)
-	return [.05 + maxf(0, -s) * alto, cos(k * TAU) * largo, -.45 * cos(k * TAU) if s < 0 else (.5 * maxf(0, -cos(k * TAU)))]
+## La suela, vista desde el tobillo: [alto, punta, talón].
+const SUELA := [.05, .136, -.054]
+
+
+## A qué altura queda el tobillo para que la suela apenas toque el piso con el pie inclinado.
+static func _tobillo(punta: float) -> float:
+	return maxf(SUELA[0] * cos(punta) + SUELA[1] * sin(punta), SUELA[0] * cos(punta) + SUELA[2] * sin(punta))
+
+
+## Una pierna que camina. Entre 0 y apoya el pie está quieto en el piso (va para atrás al mismo paso que avanza el
+## cuerpo): llega con el talón, asienta y despega con la punta. Después vuela hacia adelante. Devuelve alto, avance y punta.
+static func _pisada(k: float, largo: float, alto: float, apoya := .5) -> Array:
+	k = fposmod(k, 1)
+	if k < apoya:
+		var u := k / apoya
+		var punta := lerpf(-.32, 0, smoothstep(0, .22, u)) + .75 * smoothstep(.55, 1.0, u) * u
+		return [_tobillo(punta), largo * (1 - 2 * u), punta]
+	var u := (k - apoya) / (1 - apoya)
+	# Sale y llega con la velocidad del piso, para que no haya un tirón
+	var v := -2 * largo * (1 - apoya) / apoya
+	var z := (2 * u * u * u - 3 * u * u + 1) * -largo + (u * u * u - 2 * u * u + u) * v + (-2 * u * u * u + 3 * u * u) * largo + (u * u * u - u * u) * v
+	var punta := lerpf(.75, 1.0, smoothstep(0, .25, u)) if u < .25 else lerpf(1.0, -.32, smoothstep(.25, .9, u))
+	return [_tobillo(punta) + alto * sin(PI * pow(u, .8)), z, punta]
+
+
+## El casco: igual, pero apoya entero.
+static func _casco(k: float, largo: float, alto: float, apoya: float) -> Vector3:
+	k = fposmod(k, 1)
+	if k < apoya:
+		return Vector3(0, 0, largo * (1 - 2 * k / apoya))
+	var u := (k - apoya) / (1 - apoya)
+	var v := -2 * largo * (1 - apoya) / apoya
+	var z := (2 * u * u * u - 3 * u * u + 1) * -largo + (u * u * u - 2 * u * u + u) * v + (-2 * u * u * u + 3 * u * u) * largo + (u * u * u - u * u) * v
+	return Vector3(0, alto * sin(PI * pow(u, .85)), z)
+
+
+## El largo del paso (hacia adelante y hacia atrás), cuánto levanta el pie y qué parte del tiempo apoya.
+const PASO := {marcha = [.18, .055, .44], carga = [.21, .13, .36], huida = [.24, .16, .33], desfila = [.17, .1, .5], porta_anda = [.17, .1, .5],
+	herido = [.09, .03, .55], ayuda = [.1, .04, .55]}
+const GALOPE := [.31, .17, .27]
+const AL_PASO := [.17, .07, .62]
+
+
+## Cuánto avanza el cuerpo en una vuelta de la animación, en las medidas del modelo. Con esto regimiento.gd mueve las
+## piernas según lo que camina cada uno, y los pies no patinan.
+static func avance(grupo: String, pose: String) -> float:
+	var p: Array = PASO.get(pose, [])
+	if grupo in ["C", "L"]:
+		p = AL_PASO if pose == "paso" else GALOPE
+	return 2 * p[0] / p[2] if p else 0.0
 
 
 ## Estocada: se echa atrás, sale rápido y vuelve. De -0.4 a 1.
@@ -135,24 +181,28 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 			p.a1 += Vector3(.012 * o, 0, .01 * o)
 		"marcha", "carga", "huida":
 			var corre := pose != "marcha"
-			var largo := .24 if corre else .15
-			var alto := .19 if corre else .09
-			var a := _pisada(k, largo, alto)
-			var b := _pisada(k + .5, largo, alto)
-			p.pd = Vector3(-.055, a[0], a[1]); p.fd = a[2]
-			p.pi = Vector3(.055, b[0], b[1]); p.fi = b[2]
-			p.c.y = .452 + (.022 if corre else .012) * cos(k * TAU * 2 + .6) - (.012 if corre else 0.0)
-			p.c.x = -.009 * sin(k * TAU)
-			p.gc = Vector3(0, -.16 * cos(k * TAU), .03 * sin(k * TAU)) * (1.3 if corre else 1.0)
-			p.t = Vector3({"marcha": .05, "carga": .26, "huida": .34}[pose], .24 * cos(k * TAU), 0)
-			p.cab = Vector3(-p.t.x * .7, -.08 * cos(k * TAU), 0)
-			p.mi = Vector3(.2, .49, .02 + .13 * cos(k * TAU))
+			var x: Array = PASO[pose]
+			var a := _pisada(k, x[0], x[1], x[2])
+			var b := _pisada(k + .5, x[0], x[1], x[2])
+			p.pd = Vector3(-.05, a[0], a[1]); p.fd = a[2]
+			p.pi = Vector3(.05, b[0], b[1]); p.fi = b[2]
+			# El peso pasa de una pierna a la otra: la cadera va hacia el pie que apoya y cae del lado que está en el aire
+			var medio: float = x[2] / 2
+			var carga_ := cos((k - medio) * TAU)
+			var rebote := cos((k - medio) * TAU * 2)
+			p.c.y = .43 - .02 * rebote if corre else .436 + .009 * rebote
+			p.c.x = -.013 * carga_
+			p.gc = Vector3(.05 if corre else 0.0, (.26 if corre else .16) * cos(k * TAU), -.055 * carga_)
+			p.t = Vector3({"marcha": .05, "carga": .2, "huida": .3}[pose] + .02 * rebote, (-.55 if corre else -.32) * cos(k * TAU), .05 * carga_)
+			p.cab = Vector3(-p.t.x * .7, -(p.gc.y + p.t.y) * .8, 0)
+			p.mi = Vector3(.185, .5, .03 + .15 * cos(k * TAU))
 			if pose == "huida":
-				# Tira el fusil y corre braceando
+				# Tira el fusil y corre braceando, mirando para atrás de a ratos
 				p.con_arma = 0
-				p.md = Vector3(-.17, .64 + .05 * cos(k * TAU), .12 - .16 * cos(k * TAU))
-				p.mi = Vector3(.17, .64 - .05 * cos(k * TAU), .12 + .16 * cos(k * TAU))
-				p.cab.y = .5 * sin(k * TAU) * .4
+				p.md = Vector3(-.17, .64 - .06 * cos(k * TAU), .1 - .17 * cos(k * TAU))
+				p.mi = Vector3(.17, .64 + .06 * cos(k * TAU), .1 + .17 * cos(k * TAU))
+				p.ad = .15; p.ai = .15
+				p.cab.y += .3 * sin(k * TAU)
 		"apunta", "dispara", "rodilla", "rodilla_tira":
 			# El culatazo empuja el hombro y levanta la boca; después vuelve
 			var r := 0.0
@@ -171,15 +221,9 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 				var baja := Vector3(0, -.2, 0)
 				p.a0 += baja; p.a1 += baja
 		"recarga":
-			# Fusil parado adelante y la baqueta que baja y sube
-			p.pd = Vector3(-.07, .05, -.03); p.pi = Vector3(.06, .05, .05)
-			p.a0 = Vector3(-.03, .02, .2); p.a1 = Vector3(-.035, .86, .235)
-			var sube := .5 + .5 * o
-			p.md = Vector3(-.035, .84 + .15 * sube, .22); p.mi = Vector3(.01, .56, .22)
-			p.con_baqueta = 1
-			p.b0 = p.md - Vector3(0, .3, 0); p.b1 = p.md + Vector3(0, .1, .003)
-			p.t = Vector3(.12, .1, -.04 * sube)
-			p.cab = Vector3(.25, .05, 0)
+			p.pd = Vector3(-.075, .05, -.04); p.pi = Vector3(.06, .05, .04)
+			p.t = Vector3(.1, .06, 0)
+			p.cab = Vector3(.25, .0, 0)
 		"pelea", "firme":
 			p.pd = Vector3(-.07, .05, -.16); p.pi = Vector3(.055, .05 , .1 + maxf(0, g) * .1)
 			p.fd = .25
@@ -191,19 +235,20 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 			p.a0 = Vector3(-.16, .53, -.16) + va; p.a1 = Vector3(-.03, .76, .62) + va
 		"desfila", "porta_anda":
 			# Paso de desfile: la rodilla alta, el cuerpo derecho y el brazo que acompaña
-			var a := _pisada(k, .17, .13)
-			var b := _pisada(k + .5, .17, .13)
+			var a := _pisada(k, .17, .1)
+			var b := _pisada(k + .5, .17, .1)
 			p.pd = Vector3(-.055, a[0], a[1]); p.fd = a[2] * .7
 			p.pi = Vector3(.055, b[0], b[1]); p.fi = b[2] * .7
-			p.c.y = .458 + .009 * cos(k * TAU * 2 + .6)
-			p.gc.y = -.1 * cos(k * TAU)
-			p.t = Vector3(-.03, .14 * cos(k * TAU), 0)
-			p.cab = Vector3(.02, -.04 * cos(k * TAU), 0)
+			p.c.y = .444 + .009 * cos((k - .25) * TAU * 2)
+			p.c.x = -.01 * sin(k * TAU)
+			p.gc.y = .14 * cos(k * TAU)
+			p.t = Vector3(-.03, -.24 * cos(k * TAU), 0)
+			p.cab = Vector3(.02, .08 * cos(k * TAU), 0)
 			p.mi = Vector3(.2, .52, .02 + .16 * cos(k * TAU))
 		"herido", "ayuda":
 			# Uno renguea colgado del hombro del otro, que lo sostiene por la cintura
-			var a := _pisada(k, .08 if pose == "herido" else .1, .05)
-			var b := _pisada(k + .5, .1, .06)
+			var a := _pisada(k, PASO[pose][0], PASO[pose][1], .55)
+			var b := _pisada(k + .5, PASO[pose][0], .06, .55)
 			p.pd = Vector3(-.06, a[0], a[1]); p.fd = a[2]
 			p.pi = Vector3(.06, b[0], b[1]); p.fi = b[2]
 			p.c.y = .445 + .012 * cos(k * TAU * 2)
@@ -380,11 +425,14 @@ static func _fusilero(p: Pose, pose: String, k: float, g: float) -> void:
 			_con_fusil(p, Vector3(-.215, .03, .085), Vector3(.005, 1, -.01), .52)
 		"marcha", "desfila":
 			# Al hombro: el fusil derecho delante del hombro, tomado por la culata
-			_con_fusil(p, Vector3(-.17, .475 + y, .11), Vector3(.0, 1, -.025), .04)
+			# y se mece con el hombro
+			var culata := _con_cuerpo(p, Vector3(-.172, .475, .115))
+			_con_fusil(p, culata, _con_cuerpo(p, Vector3(-.172, 1.475, .09)) - culata, .045)
 		"carga":
-			_con_fusil(p, Vector3(-.2, .55 + .015 * o, -.09), Vector3(.14, .25 + .02 * o, .7), .17, .43)
-			p.t.y -= .35
-			p.cab.y += .3
+			p.t.y = p.t.y * .5 - .3
+			p.cab.y += .15
+			var sube := .012 * sin(k * TAU * 2)
+			_con_fusil(p, Vector3(-.185, .54 + y + sube, -.1), Vector3(.17, .3 + sube, .7), .2, .44)
 		"pelea", "firme":
 			var va := Vector3(0, .05, .2) * g
 			_con_fusil(p, Vector3(-.2, .54, -.17) + va, Vector3(.15, .22, .7), .2, .46)
@@ -395,8 +443,7 @@ static func _fusilero(p: Pose, pose: String, k: float, g: float) -> void:
 		"apunta", "dispara", "rodilla", "rodilla_tira":
 			_con_fusil(p, p.a0, p.a1 - p.a0, .19, .37)
 		"recarga":
-			p.gm = Vector3.UP
-			p.mi = p.a0.lerp(p.a1, (.56 - p.a0.y) / (p.a1.y - p.a0.y))
+			_cargar(p, k)
 		"festejo":
 			# El fusil en alto en una mano, abierto al costado; el otro puño arriba
 			var mano := Vector3(-.21, 1.02 + .05 * o, .11)
@@ -417,6 +464,50 @@ static func _fusilero(p: Pose, pose: String, k: float, g: float) -> void:
 			var eje := Vector3(.55, .83, .08 * o).normalized()
 			var centro := Vector3(-.03, .73 + .14 * sube, .25)
 			_con_fusil(p, centro - eje * .33, eje, .19, .48)
+
+
+## La carga completa: baja el fusil, saca el cartucho, lo muerde, lo vuelca en la boca del caño, ataca con la baqueta
+## y vuelve a tomar el arma.
+const LARGO_BAQUETA := .5
+
+static func _cargar(p: Pose, k: float) -> void:
+	var baja := smoothstep(0, .1, k) * (1 - smoothstep(.93, 1, k))
+	var eje := Vector3(-.04, 1, .02).lerp(Vector3(-.075, 1, .03), baja).normalized()
+	var culata := Vector3(-.05, .2, .2).lerp(Vector3(.02, .015, .2), baja)
+	_con_fusil(p, culata, eje)
+	p.mi = culata + eje * lerpf(.4, .56, baja)
+	# Por dónde pasa el caño: un poco delante de la madera
+	var arma := hueso(p.a0, p.a1, Vector3(0, 1, .25))
+	var boca := arma * Vector3(0, .79, .018)
+	var cartuchera := Vector3(-.17, .5, -.1)
+	var boca_suya := Vector3(-.045, .885, .125)
+	var vuelca := boca + Vector3(-.035, .045, .0)
+	var puntos := [[0.0, culata + eje * .2], [.12, cartuchera], [.2, cartuchera + Vector3(0, .02, 0)], [.29, boca_suya], [.34, boca_suya], [.42, vuelca], [.49, vuelca], [.54, boca + eje * .03], [1.0, culata + eje * .3]]
+	for i in range(1, puntos.size()):
+		if k <= puntos[i][0]:
+			p.md = (puntos[i - 1][1] as Vector3).lerp(puntos[i][1], smoothstep(puntos[i - 1][0], puntos[i][0], k))
+			break
+	p.ad = .1
+	p.cab.x = .25 - .2 * smoothstep(.2, .28, k) * (1 - smoothstep(.34, .42, k))
+	if k > .54 and k < .9:
+		# Tres golpes de baqueta: sube despacio y baja con fuerza
+		var u := fposmod((k - .54) / .12, 1)
+		var sube := smoothstep(0, .6, u) if u < .6 else 1 - smoothstep(.6, .95, u)
+		p.md = boca + eje * (.035 + .16 * sube)
+		p.gm = eje
+		p.con_baqueta = 1
+		p.b1 = p.md + eje * .045
+		p.b0 = p.b1 - eje * LARGO_BAQUETA
+		p.b1 = p.b0 + eje
+		p.t.x = .12 - .05 * sube
+		p.cab.x = .2 - .1 * sube
+	elif k >= .9:
+		p.md = (boca + eje * .035).lerp(culata + eje * .2, smoothstep(.9, 1, k))
+
+
+## Lleva un punto pensado con el cuerpo derecho a donde queda con el cuerpo de esta pose.
+static func _con_cuerpo(p: Pose, v: Vector3) -> Vector3:
+	return Transform3D(Basis.from_euler(p.gc), p.c) * Transform3D(Basis.from_euler(p.t), Vector3(0, .04, 0)) * (v - Vector3(0, .51, 0))
 
 
 ## De pie, sin nada en las manos: escucha, habla con las manos, saluda o da la mano.
@@ -456,8 +547,8 @@ static func _jinete(pose: String, k: float) -> Pose:
 	p.fd = -.15; p.fi = -.15
 	p.rod = Vector3(0, .45, 1)
 	p.abre = .75
-	p.gi = Vector3.RIGHT  # el puño cerrado en las riendas
-	p.mi = Vector3(.05, .98, .25)  # las riendas
+	p.gi = Vector3(-.25, 1, .45)  # el puño cerrado en las riendas, con el pulgar arriba
+	p.mi = Vector3(.045, 1.0, .235)
 	p.md = Vector3(-.19, .93, .14); p.a0 = p.md; p.a1 = p.md + Vector3(-.05, .9, -.25)
 	match pose:
 		"quieto":
@@ -467,33 +558,40 @@ static func _jinete(pose: String, k: float) -> Pose:
 			p.cab.y = .3 * sin(k * TAU)
 			p.t.y = .06 * o
 		"marcha", "huida", "carga":
-			# Galope: las de atrás empujan, las de adelante reciben
-			p.h = Vector3(0, .02 + .04 * cos(k * TAU), 0)
-			p.gh.x = .09 * sin(k * TAU)
+			# Galope: apoya una pata de atrás, la otra, las dos de adelante y queda un instante en el aire
 			for i in 4:
-				var delante := i < 2
-				var q := _pisada(k + (0.0 if delante else .5) + (i % 2) * .13, .3, .23)
-				p.patas[i] += Vector3(0, q[0] - .05, q[1])
-			p.cue = .28 + .12 * sin(k * TAU + .6)
-			p.tes = -.12
-			p.cola = Vector3(.7 + .15 * o, 0, .12 * cos(k * TAU))
-			p.c.y += .012 + .018 * cos(k * TAU - .8)
-			p.t.x = .3 - .08 * sin(k * TAU)
-			p.cab.x = -.2
-			p.md = Vector3(-.2, 1.24, .22); p.a0 = p.md; p.a1 = p.md + Vector3(.03, .55, .75)
+				p.patas[i] += _casco(k - [.50, .37, .13, .0][i], GALOPE[0], GALOPE[1] * (1.15 if i < 2 else .9), GALOPE[2])
+			var aire := cos((k - .87) * TAU)  # 1 en el aire
+			p.h = Vector3(0, -.005 + .035 * aire, 0)
+			p.gh.x = .085 * sin((k - .1) * TAU)  # el anca baja cuando apoya atrás y la cruz cuando apoya adelante
+			p.cue = .26 + .13 * sin((k - .3) * TAU)
+			p.tes = -.1 - .08 * sin((k - .3) * TAU)
+			p.cola = Vector3(.75 + .16 * sin((k - .2) * TAU), 0, .12 * cos(k * TAU))
+			# El jinete va parado en los estribos y absorbe el golpe con la cintura
+			p.c.y += .022 - .016 * aire
+			p.c.z += .012 * sin((k - .1) * TAU)
+			p.t.x = .3 - .09 * sin((k - .1) * TAU)
+			p.cab.x = -.22 + .05 * sin((k - .1) * TAU)
+			p.mi += Vector3(0, .0, .03 + .02 * sin((k - .3) * TAU))
+			p.md = Vector3(-.2, 1.24 + .012 * aire, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.03, .6 + .06 * aire, .75)
+			if pose == "marcha":
+				# Marchando lleva el sable al hombro
+				p.md = Vector3(-.2, 1.0 + .01 * aire, .13); p.a0 = p.md; p.a1 = p.md + Vector3(-.06, .9, -.2 + .04 * aire)
+				p.t.x -= .1
 			if pose == "huida":
-				p.t.x = .55
-				p.md = Vector3(-.12, .98, .24); p.con_arma = 0
+				p.t.x = .5
+				p.md = Vector3(-.05, 1.0, .27); p.con_arma = 0
 		"paso":
-			# Al paso: cuatro tiempos, siempre con tres cascos apoyados o por apoyar
+			# Al paso: cuatro tiempos, siempre con dos o tres cascos apoyados
 			for i in 4:
-				var q := _pisada(k + [.25, .75, 0.0, .5][i], .17, .1)
-				p.patas[i] += Vector3(0, q[0] - .05, q[1])
-			p.h.y = .008 * cos(k * TAU * 2)
-			p.cue = .06 + .05 * sin(k * TAU * 2)
+				p.patas[i] += _casco(k + [.25, .75, 0.0, .5][i], AL_PASO[0], AL_PASO[1], AL_PASO[2])
+			p.h = Vector3(.006 * sin(k * TAU), .006 * cos(k * TAU * 2), 0)
+			p.gh = Vector3(.012 * sin(k * TAU * 2), 0, .02 * sin(k * TAU))
+			p.cue = .06 + .06 * sin(k * TAU * 2 + .5)
+			p.tes = -.03 * sin(k * TAU * 2 + .5)
 			p.cola = Vector3(.12, 0, .15 * o)
 			p.c.x += .008 * o
-			p.t = Vector3(-.02 + .02 * sin(k * TAU * 2), 0, .02 * o)
+			p.t = Vector3(-.02 + .03 * sin(k * TAU * 2), 0, .03 * o)
 		"venia":
 			p.md = Vector3(-.09, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.01, .9, .05)
 		"saluda", "habla":
@@ -703,8 +801,33 @@ static func _girar_mano(m: Array, eje: Vector3, antebrazo: Vector3, palma: Vecto
 	return Basis(eje, y, eje.cross(y)) * de_aca.transposed()
 
 
+## Los bultos del cuerpo, para que un caído quede apoyado y no metido en la tierra: hueso, lugar en la postura de reposo y radio.
+const BULTOS := [[PELVIS, Vector3(-.045, .46, -.01), .078], [PELVIS, Vector3(.045, .46, -.01), .078], [TORSO, Vector3(-.09, .75, 0), .072], [TORSO, Vector3(.09, .75, 0), .072],
+	[TORSO, Vector3(0, .6, .0), .085], [CABEZA, Vector3(0, .95, 0), .075], [BRAZO_D, Vector3(-.175, .64, -.01), .038], [BRAZO_I, Vector3(.175, .64, -.01), .038],
+	[MUSLO_D, Vector3(-.06, .28, 0), .052], [MUSLO_I, Vector3(.06, .28, 0), .052]]
+const MOCHILA := [TORSO, Vector3(0, .66, -.125), .02]
+
+
+## Los huesos de una pose. Al que cae se lo levanta lo que haga falta para que se apoye en el suelo.
+static func _esqueleto(p: Pose, con_caballo: bool, mochila := false) -> Array[Transform3D]:
+	if p.suelto <= 0 and p.c.y > .36:
+		return _armar_huesos(p, con_caballo)
+	p = p.copia()
+	var r: Array[Transform3D]
+	for vuelta in 3:
+		r = _armar_huesos(p, con_caballo)
+		var q := reposo()
+		var falta := 0.0
+		for b: Array in BULTOS + ([MOCHILA] if mochila else []):
+			falta = maxf(falta, float(b[2]) - (r[b[0]] * (q[b[0]].affine_inverse() * (b[1] as Vector3))).y)
+		if falta < .002:
+			break
+		p.c.y += falta * (1 - p.monta * float(con_caballo))
+	return r
+
+
 ## Los huesos de una pose, sin descontar todavía la postura en que está modelado el cuerpo.
-static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
+static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	var r: Array[Transform3D] = []
 	r.resize(HUESOS)
 	r.fill(Transform3D.IDENTITY)
@@ -750,6 +873,8 @@ static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 		var abre := 0.0 if agarra else float(x[9])
 		r[x[6]] = r[x[5]] * Transform3D(Basis(mano[0], x[0] * abre), mano[3])
 	for x: Array in [[-1.0, p.pd, p.fd, MUSLO_D, PIERNA_D, PIE_D], [1.0, p.pi, p.fi, MUSLO_I, PIERNA_I, PIE_I]]:
+		if p.suelto < .01:  # la suela nunca baja del piso
+			x[1] = Vector3(x[1].x, maxf(x[1].y, _tobillo(x[2])), x[1].z)
 		var h := pel * Vector3(CADERA.x * x[0], -.005, 0)
 		var polo := (Basis(Vector3.UP, p.gc.y * (1 - p.suelto)) * p.rod + Vector3(x[0] * p.abre, 0, 0)).normalized()
 		var c := _doblar(h, x[1], PIERNA[0], PIERNA[1], polo)
@@ -757,8 +882,17 @@ static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 		r[x[4]] = hueso(c[0], c[1], polo)
 		var plano := Basis(Vector3.UP, p.gc.y * .5 + x[0] * .18) * Basis(Vector3.RIGHT, x[2])
 		# En un caído el pie queda en línea con la pierna, con la punta para afuera
-		var sigue: Basis = (r[x[4]] as Transform3D).basis * Basis(Vector3.RIGHT, PI) * Basis(Vector3.UP, x[0] * .5) * Basis(Vector3.RIGHT, .5)
+		var sigue: Basis = (r[x[4]] as Transform3D).basis * Basis(Vector3.BACK, PI) * Basis(Vector3.UP, x[0] * .35) * Basis(Vector3.RIGHT, .2)
 		r[x[5]] = Transform3D(plano.orthonormalized().slerp(sigue.orthonormalized(), p.suelto), c[1])
+		if p.suelto > 0:
+			# La punta y el talón del caído tampoco se entierran: se levanta la pierna lo que falta
+			var pie: Transform3D = r[x[5]]
+			var bajo := minf(minf((pie * Vector3(0, -.05, SUELA[1])).y, (pie * Vector3(0, -.05, SUELA[2])).y), (pie * Vector3(0, .0, SUELA[1])).y - .02)
+			if bajo < 0:
+				c = _doblar(h, c[1] + Vector3(0, -bajo, 0), PIERNA[0], PIERNA[1], polo)
+				r[x[3]] = hueso(h, c[0], polo)
+				r[x[4]] = hueso(c[0], c[1], polo)
+				r[x[5]] = Transform3D(pie.basis, c[1])
 	r[ARMA] = hueso(p.a0, p.a1, Vector3(0, 1, .25)) if p.con_arma > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
 	r[BAQUETA] = hueso(p.b0, p.b1, Vector3(0, .1, 1)) if p.con_baqueta > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
 	var gorro := cab
@@ -770,7 +904,7 @@ static func _esqueleto(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	var lomo := Transform3D(Basis.from_euler(p.gh), p.h)
 	# El jinete va con el caballo hasta que se suelta
 	var lleva := lomo.interpolate_with(Transform3D.IDENTITY, 1 - p.monta)
-	for i in LOMO:
+	for i in range(LOMO) + [MANO_D, MANO_I, DEDOS_D, DEDOS_I]:
 		r[i] = lleva * r[i]
 	r[LOMO] = lomo
 	r[CUELLO] = lomo * Transform3D(Basis(Vector3.RIGHT, p.cue), Vector3(0, .74, .27))
@@ -798,16 +932,17 @@ static func reposo() -> Array[Transform3D]:
 		p.pd = Vector3(-.06, .05, 0); p.pi = Vector3(.06, .05, 0)
 		p.a0 = Vector3.ZERO; p.a1 = Vector3.UP
 		p.b0 = Vector3.ZERO; p.b1 = Vector3.UP
+		p.ad = 0; p.ai = 0
 		p.con_baqueta = 1
-		_reposo = _esqueleto(p, true)
+		_reposo = _armar_huesos(p, true)
 		_reposo[RIENDA].origin = Vector3(.03, .98, .2)
 		for h in [ARMA, BAQUETA]:
 			_reposo[h] = Transform3D(Basis.IDENTITY, Vector3.ZERO)
 	return _reposo
 
 
-static func huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
-	var r := _esqueleto(p, con_caballo)
+static func huesos(p: Pose, con_caballo: bool, mochila := false) -> Array[Transform3D]:
+	var r := _esqueleto(p, con_caballo, mochila)
 	var q := reposo()
 	for i in HUESOS:
 		r[i] = r[i] * q[i].affine_inverse()

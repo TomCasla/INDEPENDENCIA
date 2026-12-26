@@ -453,7 +453,7 @@ static func _textura() -> ImageTexture:
 			_filas[g + pose] = [fila, cuadros, vuelta]
 			for i in cuadros:
 				var k := float(i) / (cuadros if vuelta else maxi(1, cuadros - 1))
-				for t in Poses.huesos(Poses.armar(g, pose, k), g == "C"):
+				for t in Poses.huesos(Poses.armar(g, pose, k), g in ["C", "L"], g == "I"):
 					var b := t.basis
 					datos.append_array([b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z])
 				fila += 1
@@ -579,6 +579,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 			p.parte("mochila", paleta)
 			p.parte("cartuchera", paleta)
 	# Lo que lleva en la cabeza
+	var fondo := [1.0, .054, .062, -.004]
 	if persona == 2:
 		p.parte("sombrero_alzado", paleta)
 	elif jefe:
@@ -590,6 +591,9 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 		if elite:  # penacho alto
 			const G := Poses.GORRO
 			p.tubo([[Vector3(0, 1.09, .045), .008, .008, ORO, G], [Vector3(0, 1.12, .045), .022, .022, vivo, G], [Vector3(0, 1.165, .04), .02, .02, vivo, G], [Vector3(0, 1.19, .035), .006, .006, vivo, G]], 7)
+	# El fondo oscuro del sombrero, que se ve cuando se cae
+	if fondo:
+		p.tubo([[Vector3(0, fondo[0], fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO], [Vector3(0, fondo[0] + .03, fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO]], 12, false)
 	# Lo que lleva en la mano
 	if tipo in ["I", "F"]:
 		_fusil(p)
@@ -607,7 +611,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	if tipo in ["I", "F", "T"]:
 		p.filo = .8 if tipo != "T" else 0.0
 		var col := ACERO if tipo != "T" else MADERA
-		p.tubo([[Vector3(0, 0, 0), .006, .006, col, Poses.BAQUETA], [Vector3(0, .4 if tipo != "T" else .2, 0), .005, .005, col, Poses.BAQUETA], [Vector3(0, .42 if tipo != "T" else .215, 0), .009, .009, col, Poses.BAQUETA]], 5)
+		p.tubo([[Vector3(0, 0, 0), .006, .006, col, Poses.BAQUETA], [Vector3(0, .48 if tipo != "T" else .2, 0), .005, .005, col, Poses.BAQUETA], [Vector3(0, Poses.LARGO_BAQUETA if tipo != "T" else .215, 0), .008 if tipo != "T" else .009, .008 if tipo != "T" else .009, col, Poses.BAQUETA]], 6)
 		if tipo == "T":
 			p.tubo([[Vector3(0, 0, 0), .006, .006, col, Poses.ARMA], [Vector3(0, .2, 0), .005, .005, col, Poses.ARMA], [Vector3(0, .215, 0), .009, .009, col, Poses.ARMA]], 5)
 		p.filo = 0
@@ -717,19 +721,41 @@ static func _vecino(p: Cuerpo, mujer: bool, cual: int) -> void:
 		_sombrero(p, otra)
 
 
-## Fusil de chispa con bayoneta, parado sobre el eje Y desde la culata.
+## Fusil de chispa con bayoneta, parado sobre el eje Y desde la culata. El caño va hacia +Z y la llave, a la derecha (-X).
 static func _fusil(p: Cuerpo) -> void:
 	const A := Poses.ARMA
-	p.tubo([[Vector3(0, 0, -.022), .013, .03, MADERA, A], [Vector3(0, .02, -.022), .015, .034, MADERA, A], [Vector3(0, .12, -.012), .014, .024, MADERA, A], [Vector3(0, .19, .0), .013, .015, MADERA, A], [Vector3(0, .25, .003), .016, .02, MADERA, A], [Vector3(0, .36, .003), .015, .018, MADERA, A], [Vector3(0, .70, .004), .012, .014, MADERA, A]], 8, false)
+	var oscura := MADERA.darkened(.22)
+	# La culata cae hacia abajo, la garganta es fina para la mano y la caña acompaña al caño
+	p.filo = .25
+	var l := []
+	for x: Array in [[0.0, -.036, .0135, .034], [.012, -.036, .0155, .0365], [.06, -.031, .0155, .034], [.11, -.023, .0145, .028], [.15, -.013, .0135, .0205], [.18, -.006, .0125, .0155], [.21, -.003, .0125, .0145],
+			[.235, .0, .0155, .018], [.27, .001, .0165, .02], [.31, .001, .016, .019], [.34, .002, .0145, .0165], [.5, .003, .0135, .0145], [.69, .004, .012, .0125], [.705, .004, .0105, .011]]:
+		l.append([Vector3(0, x[0], x[1]), x[2], x[3], MADERA if x[0] > .02 else oscura, A])
+	p.tubo(l, 12, false, true, 2.4)
 	p.filo = .9
-	p.tubo([[Vector3(0, .24, .018), .0105, .0105, ACERO, A], [Vector3(0, .78, .018), .009, .009, ACERO, A]], 7, false)
-	for y: float in [.42, .56, .69]:
-		p.tubo([[Vector3(0, y, .01), .0165, .021, ORO, A], [Vector3(0, y + .014, .01), .0165, .021, ORO, A]], 8, false, false)
-	p.caja(Vector3(.008, .05, .022), Vector3(-.018, .27, .012), ACERO, A)
-	p.caja(Vector3(.008, .02, .024), Vector3(-.02, .262, .034), ACERO, A, Vector3(.5, 0, 0))
-	p.caja(Vector3(.006, .05, .006), Vector3(0, .225, -.022), ORO, A)
-	# Bayoneta
-	p.tubo([[Vector3(0, .745, .018), .013, .013, ACERO, A], [Vector3(0, .785, .018), .013, .013, ACERO, A], [Vector3(.016, .8, .018), .007, .007, ACERO, A], [Vector3(.018, 1.0, .018), .0015, .0015, ACERO.lightened(.2), A]], 5, false)
+	p.caja(Vector3(.027, .006, .07), Vector3(0, -.002, -.036), ORO, A)  # cantonera
+	p.tubo([[Vector3(0, .238, .0185), .0118, .0118, ACERO, A], [Vector3(0, .34, .0185), .0108, .0108, ACERO, A], [Vector3(0, .788, .0185), .0088, .0088, ACERO, A], [Vector3(0, .789, .0185), .0055, .0055, NEGRO, A], [Vector3(0, .77, .0185), .0052, .0052, NEGRO, A]], 10, false, false)
+	for x: Array in [[.41, .0165, .0205], [.555, .0155, .0195], [.685, .0145, .0185]]:  # abrazaderas
+		p.tubo([[Vector3(0, x[0], .01), x[1], x[2], ORO, A], [Vector3(0, x[0] + .016, .01), x[1], x[2], ORO, A]], 12, false, false)
+	# La llave: platina, cazoleta, pie de gato con su piedra y rastrillo
+	p.caja(Vector3(.006, .078, .021), Vector3(-.0165, .272, .008), ACERO, A)
+	p.caja(Vector3(.011, .018, .01), Vector3(-.021, .285, .02), ORO, A)
+	p.tubo([[Vector3(-.021, .253, .008), .004, .007, ACERO, A], [Vector3(-.022, .243, .024), .004, .005, ACERO, A], [Vector3(-.021, .25, .038), .004, .006, ACERO, A], [Vector3(-.02, .262, .041), .004, .005, ACERO, A]], 6)
+	p.caja(Vector3(.007, .011, .005), Vector3(-.02, .269, .04), NEGRO, A)
+	p.caja(Vector3(.009, .006, .024), Vector3(-.02, .287, .036), ACERO, A, Vector3(.3, 0, 0))
+	# Guardamonte y gatillo
+	p.tubo([[Vector3(0, .185, -.02), .0055, .0025, ORO, A], [Vector3(0, .205, -.032), .0055, .0025, ORO, A], [Vector3(0, .23, -.038), .0055, .0025, ORO, A], [Vector3(0, .255, -.033), .0055, .0025, ORO, A], [Vector3(0, .275, -.019), .0055, .0025, ORO, A]], 6)
+	p.tubo([[Vector3(0, .235, -.016), .002, .003, ACERO, A], [Vector3(0, .229, -.03), .002, .002, ACERO, A]], 5)
+	# La baqueta guardada debajo de la caña, y la mira
+	p.tubo([[Vector3(0, .42, -.0125), .0035, .0035, ACERO, A], [Vector3(0, .77, -.006), .0035, .0035, ACERO, A], [Vector3(0, .776, -.006), .005, .005, ACERO, A]], 6)
+	p.caja(Vector3(.003, .01, .006), Vector3(0, .735, .029), ORO, A)
+	# Bayoneta: el cubo abraza el caño y la hoja de tres filos sale por la derecha
+	p.tubo([[Vector3(0, .742, .0185), .0125, .0125, ACERO, A], [Vector3(0, .784, .0185), .012, .012, ACERO, A]], 10, false)
+	p.tubo([[Vector3(-.01, .764, .0185), .005, .005, ACERO, A], [Vector3(-.023, .776, .0185), .005, .005, ACERO, A], [Vector3(-.0265, .8, .0185), .006, .006, ACERO, A]], 6)
+	p.tubo([[Vector3(-.0265, .795, .0185), .0055, .0065, ACERO.lightened(.12), A], [Vector3(-.0265, .83, .0185), .0075, .008, ACERO.lightened(.12), A], [Vector3(-.025, .99, .0185), .0045, .0045, ACERO.lightened(.12), A], [Vector3(-.0245, 1.02, .0185), .0008, .0008, ACERO.lightened(.12), A]], 3, false)
+	# Portafusil de cuero, tirante entre el guardamonte y la abrazadera
+	p.filo = .1
+	p.tubo([[Vector3(0, .2, -.034), .008, .0018, CUERO, A], [Vector3(0, .3, -.0225), .008, .0018, CUERO, A], [Vector3(0, .43, -.019), .008, .0018, CUERO, A], [Vector3(0, .555, -.0125), .008, .0018, CUERO, A]], 6)
 	p.filo = 0
 
 
@@ -766,3 +792,12 @@ static func _caballo(p: Cuerpo, bando: int, c: Color) -> void:
 	}
 	for nombre: String in ["caballo", "crines", "recado", "cabezada"]:
 		p.parte(nombre, paleta)
+	# Las riendas van del freno a la mano del jinete, por los costados del cuello
+	const C := Poses.CUELLO
+	const R := Poses.RIENDA
+	p.filo = .3
+	for s: float in [-1.0, 1.0]:
+		p.tubo([[Vector3(s * .036, .775, .646), .0045, .0045, CUERO, Poses.TESTA], [Vector3(s * .062, .792, .585), .0045, .0045, CUERO, Poses.TESTA, C, .5], [Vector3(s * .082, .825, .51), .0045, .0045, CUERO, C],
+			[Vector3(s * .083, .875, .42), .0045, .0045, CUERO, C, R, .15], [Vector3(.012 + s * .055, .93, .32), .0045, .0045, CUERO, C, R, .5], [Vector3(.026 + s * .022, .965, .245), .0045, .0045, CUERO, C, R, .85],
+			[Vector3(.03 + s * .006, .985, .2), .0045, .0045, CUERO, R], [Vector3(.03 + s * .004, .94, .19), .0045, .0045, CUERO, R], [Vector3(.034, .885, .185), .0045, .0045, CUERO, R]], 5)
+	p.filo = 0

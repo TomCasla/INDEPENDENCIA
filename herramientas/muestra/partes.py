@@ -206,7 +206,7 @@ PUNOS = {}
 SALIDA_PARTES = {}
 ROLES = {"pano_casaca": 1, "pano_rojo": 2, "lienzo": 3, "piel": 4, "pelo": 5, "poncho": 6, "poncho_banda": 7, "sombrero": 8, "faja": 9, "pano_chiripa": 14, "cuero_bota": 15, "escarapela1": 10, "escarapela2": 11}
 BRILLO = {"bronce": .8, "hierro": .85, "oro": .85, "cuero_negro": .4, "cuero_bota": .35, "ojo": .6, "iris": .6, "nina": .6}
-CUAL = {"torso": 1500, "piernas": 900, "manos": 1000, "correaje": 260, "cinturon": 90, "faldon": 220, "chiripa": 220, "charreteras": 140, "flecos": 220,
+CUAL = {"torso": 1500, "piernas": 900, "manos": 1000, "correaje": 640, "cinturon": 90, "faldon": 520, "chiripa": 220, "charreteras": 140, "flecos": 220,
         "morrion": 330, "sombrero": 300, "sombrero_alzado": 300, "bicornio": 300, "mochila": 320, "cartuchera": 90, "vaina": 80, "cantimplora": 100,
         "poncho": 4000, "faja": 130}
 LIN = lambda c: ((c / 12.92) if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
@@ -267,7 +267,7 @@ for nombre, obs in grupos.items():
                     # posición: los huesos del brazo tienen su propia transformación; el resto va con el cuerpo
                     p = Vector((0, 0, 0))
                     for h, w in orden:
-                        if h.startswith(("BRAZO", "ANTE")) and not nombre.startswith("cabeza"):
+                        if h.startswith(("BRAZO", "ANTE", "MANO", "DEDOS")) and not nombre.startswith("cabeza"):
                             l = "l" if h.endswith("_I") else "r"
                             q = tramo_brazo(v.co, l, 0 if h.startswith("BRAZO") else 1)
                         else:
