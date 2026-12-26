@@ -465,7 +465,40 @@ def cresta(t):  # línea de arriba del cuello, de la cruz a la nuca
     return hit
 
 
-for i in range(190 if JUEGO else 1500):
+if JUEGO:  # la crin entera: una capa tupida echada a un lado, con el borde en mechas anchas, y otra corta del otro
+    for lado, largo_, sale in ((1, .30, .010), (1, .22, .020), (-1, .21, .010)):
+        na, nb = 58, 7
+        vs, fs, cols = [], [], []
+        for a_ in range(na + 1):
+            t = a_ / na
+            p = cresta(t)
+            mecha_ = .5 + .5 * math.sin(a_ * 1.25 + 1.6 * math.sin(a_ * .47) + lado + sale * 300)
+            L = largo_ * (.62 + .38 * math.sin(math.pi * (t * .8 + .1))) * (.72 + .28 * mecha_)
+            q = p + Vector((0, 0, .012))
+            fila = [q]
+            for b_ in range(1, nb + 1):
+                w = b_ / nb
+                d_ = Vector((lado * (.9 - .55 * min(1, w * 2)), .10 + .22 * w, -.25 - .75 * min(1, w * 1.6))).normalized()
+                q = q + d_ * L / nb
+                hit, no, _, _ = bvh.find_nearest(q)
+                aire = sale + .007 * mecha_ * math.sin(math.pi * min(1, w * 1.1))
+                if (q - hit).dot(no) < aire:
+                    q = hit + no * aire
+                fila.append(q.copy())
+            for b_, q in enumerate(fila):
+                vs.append(q)
+                cols.append((.62 + .75 * mecha_) * (1.15 - .35 * b_ / nb))
+        for a_ in range(na):
+            for b_ in range(nb):
+                k_ = a_ * (nb + 1) + b_
+                fs.append([k_, k_ + 1, k_ + nb + 2, k_ + nb + 1] if lado < 0 else [k_, k_ + nb + 1, k_ + nb + 2, k_ + 1])
+        o = objeto("pelo", vs, fs, CRIN)
+        col = o.data.color_attributes.new("tinte", "FLOAT_COLOR", "POINT")
+        for k_, c_ in enumerate(cols):
+            col.data[k_].color = (c_, c_, c_, 1)
+        m = o.modifiers.new("s", "SOLIDIFY")
+        m.thickness, m.offset = .006, 0
+for i in range(0 if JUEGO else 1500):
     t = random.random()
     p = cresta(t)
     lado = 1 if random.random() < .82 else -1
@@ -564,9 +597,9 @@ manta("matra", -.19, .33, 1.78, .022, .012, MATRA, franjas=rayas)
 manta("carona", -.17, .30, 1.35, .036, .009, SUELA, franjas=lambda u, a, i, j: .6 if i in (2, 24) or j in (2, 42) else 1.0)
 # bastos: dos rollos de suela a los lados del espinazo
 for s in (1, -1):
-    pts = [punto_lomo(-.16 + .42 * i / 16, s * .34, .062 + (.022 if i in (0, 1, 15, 16) else 0)) for i in range(17)]
-    cano("basto", pts, [.025] + [.045] * 15 + [.025], CUERO, 16)
-manta("cojinillo", -.14, .26, 1.12, .112, .032, VELLON, 46, 80, rugoso=.020)
+    pts = [punto_lomo(-.16 + .42 * i / 16, s * .30, .050 + (.034 if i in (0, 1, 15, 16) else 0)) for i in range(17)]
+    cano("basto", pts, [.025] + [.034] * 15 + [.025], CUERO, 16)
+manta("cojinillo", -.14, .26, .92, .072, .026, VELLON, 46, 80, rugoso=.014)
 # vellones sueltos
 for i in range(0 if JUEGO else 2600):
     u, a = random.uniform(-.14, .26), random.uniform(-1.12, 1.12)
@@ -574,32 +607,32 @@ for i in range(0 if JUEGO else 2600):
     fuera = (p - P(u, eje_z(u))).normalized()
     q = p + fuera * .006 + Vector((random.uniform(-.012, .012), random.uniform(-.012, .012), -random.uniform(.004, .02) * abs(a)))
     cano("vellon", [p, p.lerp(q, .5) + fuera * .006, q], [.0042, .0034, .001], VELLON, 3, 1.0, random.uniform(.8, 1.12))
-manta("sobrepuesto", -.075, .175, .82, .150, .008, CUERO, 16, 30)
+if not JUEGO:  # en el juego lo tapa el jinete, y las puntas le asomaban entre las piernas
+    manta("sobrepuesto", -.075, .175, .44, .086, .007, CUERO, 16, 30)
 
 
 def aro(nombre, u, ancho, sep, material, grueso=.006):
     return manta(nombre, u - ancho / 2, u + ancho / 2, math.pi, sep, grueso, material, 3, 72)
 
 
-aro("cincha", .22, .085, .008, CUERO)
+aro("cincha", .22, .085, .013, CUERO)
 pts = []
 for i in range(73):
     a = -math.pi + math.tau * i / 72
     d = abs(a)
-    sep = .166 if d < 1.0 else .166 - (.166 - .05) * min(1, (d - 1.0) / .2) if d < 1.45 else .05 - .043 * min(1, (d - 1.45) / .3)
+    sep = (.070 if JUEGO else .092) if d < .42 else .092 - (.092 - .046) * min(1, (d - .42) / .25) if d < 1.45 else .046 - .039 * min(1, (d - 1.45) / .3)
     pts.append(punto_lomo(.05, a, sep))
 cano("cinchon", pts, [.022], CUERO, 8, .22)
 # estribos: estribera de cuero y estribo de madera
+# (el estribo está donde Poses.ESTRIBO pone el pie: el arco cruza por encima del empeine y la planta pisa la tabla)
 for s in (1, -1):
-    a = s * 1.95
-    pts = [punto_lomo(.13, s * ang, .045 if ang < 1.4 else .03) for ang in (.55, .8, 1.05, 1.3, 1.55)]
-    fin = pts[-1] + Vector((s * .025, 0, -.30))
-    cano("estribera", curva(pts + [pts[-1] + Vector((s * .02, 0, -.12)), fin]), [.021], CUERO, 8, .25)
-    ancho = [Vector((0, math.sin(t), math.cos(t))) for t in [0]]
-    marco = [fin + Vector((0, 0, .01)), fin + Vector((0, -.055, -.05)), fin + Vector((0, -.065, -.11)), fin + Vector((0, 0, -.125)),
-             fin + Vector((0, .065, -.11)), fin + Vector((0, .055, -.05)), fin + Vector((0, 0, .01))]
-    cano("estribo", curva(marco, 5), [.014], MADERA, 10)
-    cano("tabla", [fin + Vector((0, -.062, -.116)), fin + Vector((0, .062, -.116))], [.022], MADERA, 10)
+    pie = Vector((s * .333, -.135, .772))
+    pts = [punto_lomo(.10, s * ang, .044) for ang in (.75, 1.0, 1.25, 1.5)]
+    arco = pie + Vector((0, 0, .205))
+    cano("estribera", curva(pts + [pts[-1].lerp(arco, .5), arco]), [.017], CUERO, 8, .3)
+    marco = [pie + Vector((x, 0, z)) for x, z in ((-.068, 0), (-.074, .05), (-.062, .12), (-.032, .175), (0, .195), (.032, .175), (.062, .12), (.074, .05), (.068, 0))]
+    cano("estribo", curva(marco, 4), [.0125], MADERA, 8)
+    cano("tabla", [pie + Vector((-.074, 0, -.008)), pie + Vector((.074, 0, -.008))], [.026], MADERA, 8, .5)
 # tientos y lazo enrollado sobre el anca
 lazo = []
 centro = punto_lomo(-.27, .72, .03)

@@ -3,6 +3,7 @@ extends RefCounted
 ## Los soldados y caballos están en cuerpos.gd; los árboles y las piedras, en naturaleza.gd.
 
 const Cuerpos := preload("res://scripts/cuerpos.gd")
+const Naturaleza := preload("res://scripts/naturaleza.gd")
 
 const BLANCO := Color("ece4d0")
 const NEGRO := Color("1d1a1c")
@@ -266,31 +267,52 @@ static func _de_modelo(clave: String, partes: Array, lejos := false) -> ArrayMes
 	return _hechas[clave]
 
 
-## Casa de adobe con techo de paja.
+## Casa de adobe con techo de paja vieja: capas de manojos grises y pardos, desparejos, que se deshilachan en el alero.
 static func rancho() -> ArrayMesh:
 	return pedir("rancho", func(p: Pieza):
-		p.caja(2.0, .85, 1.2, Color("b08a5e"), Vector3(0, .42, 0))
-		p.caja(.36, .62, .04, Color("3c2818"), Vector3(-.3, .31, .6))
-		p.caja(.26, .24, .04, Color("3c2818"), Vector3(.5, .5, .6))
+		var barro := Color("a07d57")
+		p.caja(2.0, .85, 1.2, barro, Vector3(0, .42, 0))
+		p.caja(.36, .62, .04, Color("33241a"), Vector3(-.3, .31, .6))
+		p.caja(.44, .05, .06, Color("5a4632"), Vector3(-.3, .645, .6))
+		p.caja(.26, .24, .04, Color("33241a"), Vector3(.5, .5, .6))
+		p.caja(.34, .04, .06, Color("5a4632"), Vector3(.5, .64, .6))
+		var paja := [Color("877b64"), Color("756a53"), Color("938667"), Color("6b614f"), Color("807664")]
+		var r := RandomNumberGenerator.new()
+		r.seed = 41
+		for i in 9:  # el mojinete, de barro
+			for x: float in [-.97, .97]:
+				p.caja(.06, .055, 1.16 * (1 - (i + .4) / 9.5), barro, Vector3(x, .87 + i * .053, 0))
 		for s: float in [-1.0, 1.0]:
-			p.caja(2.4, .09, .95, Color("a88d4e"), Vector3(0, 1.05, s * .37), Vector3(s * .55, 0, 0))
-			# La paja en manojos, con las puntas desparejas sobre el alero
-			var r := RandomNumberGenerator.new()
-			r.seed = 41 + int(s)
 			var baja := Vector3(0, -sin(.55), cos(.55) * s)
 			var fuera := Vector3(0, cos(.55), sin(.55) * s)
-			for i in 40:
-				var x := -1.17 + i * .06
-				var de := Vector3(x, 1.05, s * .37) - baja * .44 + fuera * .055
-				p.palo(de, de + baja * r.randf_range(.86, 1.0) + Vector3(r.randf_range(-.015, .015), 0, 0), .019, .023, Color("b89c58").lerp(Color("8d733c"), r.randf()), 4)
-		p.palo(Vector3(-1.22, 1.35, 0), Vector3(1.22, 1.35, 0), .06, .06, Color("8d733c"), 6)
-		p.caja(1.96, .4, .5, Color("b08a5e"), Vector3(0, .9, 0))
-		for x: float in [-1.05, 1.05]:
-			p.palo(Vector3(x, 0, 1.0), Vector3(x, .78, 1.0), .035, .03, MADERA, 5)
-		p.caja(2.4, .05, .5, Color("9c8247"), Vector3(0, .79, .85), Vector3(.12, 0, 0))
+			var cumbre := Vector3(0, 1.34, 0)
+			p.caja(2.3, .05, .93, Color("4d4231"), cumbre + baja * .47, Vector3(s * .55, 0, 0))
+			# De abajo para arriba, cada capa tapa el atado de la anterior
+			for capa in 6:
+				for i in 125:
+					var x := -1.2 + i * .0193 + r.randf_range(-.012, .012)
+					var arriba := cumbre + baja * (.80 - capa * .16 + r.randf_range(-.02, .02)) + fuera * (.035 + capa * .003)
+					var largo := r.randf_range(.17, .31) + (r.randf_range(-.02, .08) if capa == 0 else 0.0)
+					var punta := arriba + baja * largo + fuera * r.randf_range(-.002, .02) + Vector3(r.randf_range(-.022, .022), 0, 0)
+					var col: Color = (paja[r.randi() % 5] as Color).darkened(r.randf() * .3 + .10 * float(capa % 2))
+					p.palo(arriba + Vector3(x, 0, 0), punta + Vector3(x, 0, 0), r.randf_range(.011, .017), .005 if capa == 0 else .009, col, 3)
+		for i in 100:  # la cumbrera, atada a los dos lados
+			var x := -1.2 + i * .0242
+			for s: float in [-1.0, 1.0]:
+				p.palo(Vector3(x, 1.40 + r.randf_range(-.01, .015), 0), Vector3(x + r.randf_range(-.03, .03), 1.29, s * r.randf_range(.14, .2)), .015, .007, (paja[r.randi() % 5] as Color).darkened(.1), 4)
+		for s: float in [-1.0, 1.0]:
+			p.palo(Vector3(-1.2, 1.345, s * .1), Vector3(1.2, 1.345, s * .1), .012, .012, Color("5a4632"), 5)
+		for x: float in [-1.05, 0, 1.05]:
+			p.palo(Vector3(x, 0, 1.0), Vector3(x + .02, .78, .98), .032, .026, Color("5a4632"), 6)
+		p.palo(Vector3(-1.15, .79, .98), Vector3(1.15, .78, .98), .024, .022, Color("5a4632"), 6)
+		# La enramada del frente
+		for i in 130:
+			var x := -1.17 + i * .0181
+			p.palo(Vector3(x, .885 + r.randf_range(-.008, .008), .56), Vector3(x + r.randf_range(-.03, .03), .80, r.randf_range(1.05, 1.2)), .012, .005, (paja[r.randi() % 5] as Color).darkened(r.randf() * .3), 4)
 		# Corral de palo a pique
-		for i in 9:
-			p.palo(Vector3(1.4 + i * .16, 0, .5), Vector3(1.4 + i * .16, .36, .5), .025, .02, MADERA, 4))
+		for i in 15:
+			p.palo(Vector3(1.3 + i * .1, -.05, .5 + r.randf_range(-.02, .02)), Vector3(1.3 + i * .1 + r.randf_range(-.02, .02), r.randf_range(.3, .4), .5), .024, .015, Color("5a4632").lerp(Color("87786a"), r.randf() * .7), 5)
+		p.palo(Vector3(1.25, .24, .5), Vector3(2.75, .25, .5), .011, .011, Color("6d5a45"), 5))
 
 
 ## Bandera con su asta: celeste y blanca para el bando 0; la cruz de Borgoña para el 1.
@@ -312,37 +334,112 @@ static func bandera(bando: int) -> ArrayMesh:
 	return malla
 
 
-## Pared baja de piedra, del largo de una casilla, sobre el eje x.
+## Una piedra de pared: un bloque de cantos gastados, deformado para que ninguna sea igual.
+static func _bloque(m: Naturaleza.Malla, en: Vector3, lados: Vector3, giro: float, r: RandomNumberGenerator, col: Color) -> void:
+	const N := 3
+	var ruido := Vector3(r.randf(), r.randf(), r.randf()) * 90
+	var gira := Basis(Vector3.UP, giro) * Basis(Vector3.BACK, r.randf_range(-.2, .2))
+	for cara: Array in [[Vector3.RIGHT, Vector3.UP], [Vector3.LEFT, Vector3.UP], [Vector3.UP, Vector3.BACK], [Vector3.DOWN, Vector3.BACK], [Vector3.BACK, Vector3.UP], [Vector3.FORWARD, Vector3.UP]]:
+		var f: Vector3 = cara[0]
+		var u: Vector3 = cara[1]
+		var w := u.cross(f)
+		var q := m.v.size()
+		for j in N + 1:
+			for i in N + 1:
+				var c := f + w * (i * 2.0 / N - 1) + u * (j * 2.0 / N - 1)
+				var bola := c.normalized()
+				var d := c.lerp(bola * 1.3, .38)
+				d *= 1 + .22 * sin(bola.x * 3.1 + ruido.x) * sin(bola.y * 2.7 + ruido.y) + .14 * sin(bola.z * 4.3 + ruido.z)
+				m.v.append(en + gira * (d * lados / 2))
+				m.n.append((gira * ((bola + f * .5) / lados)).normalized())
+				m.c.append((col * (1.0 - .35 * clampf(-bola.y, 0, 1))).srgb_to_linear())
+		for j in N:
+			for i in N:
+				var a := q + j * (N + 1) + i
+				m.idx.append_array([a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2])
+
+
+## Pared baja de piedra, del largo de una casilla, sobre el eje x: piedras de todo tamaño, encajadas sin barro.
 static func pirca() -> ArrayMesh:
-	return pedir("pirca", func(p: Pieza):
+	if not _hechas.has("pirca"):
 		var r := RandomNumberGenerator.new()
 		r.seed = 33
-		for fila in 3:
-			for i in 8 - fila % 2:
-				p.bola(r.randf_range(.065, .08), Color("9a8b78").lerp(Color("6f6358"), r.randf()), Vector3(-.44 + (i + .5 * (fila % 2)) * .125, .04 + fila * .075, r.randf_range(-.015, .015)), Vector3(1.05, .72, .9), 5))
+		var m := Naturaleza.Malla.new()
+		var y := -.02
+		for fila in 4:
+			var alto: float = [.082, .066, .058, .042][fila]
+			var hondo: float = [.17, .15, .135, .125][fila]
+			var x := -.5 - r.randf_range(0, .05)
+			while x < .49:
+				var l := minf(r.randf_range(.05, .17) * (1.0 if fila < 3 else 1.15), .53 - x)
+				if l < .045:
+					break
+				var h := alto * r.randf_range(.80, 1.30)
+				var col := Color("9a8d7b").lerp(Color("6b6157"), r.randf()).lerp(Color("8d7355"), r.randf() * .35) * r.randf_range(.8, 1.15)
+				_bloque(m, Vector3(x + l / 2, y + alto / 2, r.randf_range(-.012, .012)), Vector3(l * 1.08, h * 1.1, hondo * r.randf_range(.88, 1.1)), r.randf_range(-.2, .2), r, col)
+				x += l
+			y += alto
+		for i in 7:  # las que se fueron cayendo
+			var e := r.randf_range(.03, .06)
+			_bloque(m, Vector3(r.randf_range(-.48, .48), e * .3, (1 if i % 2 else -1) * r.randf_range(.1, .15)), Vector3(e * 1.4, e, e), r.randf() * TAU, r, Color("8d8070") * .95)
+		var malla := ArrayMesh.new()
+		m.cerrar(malla, Naturaleza._material("roca"))
+		_hechas["pirca"] = malla
+	return _hechas["pirca"]
 
 
-## Una casilla de puente de tablones, para cruzar de norte a sur. Las barandas van aparte.
+const GRIS := [Color("75685a"), Color("85796a"), Color("675a4c"), Color("7d6c58"), Color("5b5046")]
+
+
+## Una casilla de puente, para cruzar de norte a sur: tablones viejos de distinto largo sobre dos vigas, pilotes en el
+## agua y un estribo de piedra en cada orilla. Las barandas van aparte.
 static func puente() -> ArrayMesh:
 	return pedir("puente", func(p: Pieza):
-		for i in 9:
-			p.caja(1.0, .03, .105, MADERA.lerp(Color("9a7248"), .35 + .35 * (i * 7 % 5) / 4.0), Vector3(0, .012, -.6 + i * .15)))
+		var r := RandomNumberGenerator.new()
+		r.seed = 52
+		var z := -.70
+		while z < .70:
+			var l := r.randf_range(.07, .11)
+			p.caja(1.0 + r.randf_range(-.02, .05), .024, l - .009, (GRIS[r.randi() % 5] as Color).darkened(r.randf() * .15), Vector3(r.randf_range(-.015, .015), .012 + r.randf_range(-.004, .003), z + l / 2), Vector3(r.randf_range(-.02, .02), r.randf_range(-.025, .025), 0))
+			z += l
+		for x: float in [-.42, 0, .42]:
+			p.caja(.06, .06, 1.36, GRIS[4], Vector3(x, -.03, 0))
+		for zz: float in [-.27, .27]:
+			for x: float in [-.44, 0, .44]:
+				p.palo(Vector3(x * 1.04, -.42, zz), Vector3(x, -.02, zz), .036, .032, (GRIS[4] as Color).darkened(.25), 7)
+			p.caja(1.04, .05, .07, GRIS[2], Vector3(0, -.075, zz))
+			p.palo(Vector3(-.44, -.30, zz), Vector3(.44, -.10, zz), .014, .014, GRIS[4], 5)
+		for s: float in [-1.0, 1.0]:
+			for i in 9:
+				for k in 2:
+					p.caja(r.randf_range(.10, .15), .085, .12, Color("8a7d6c").lerp(Color("5f564b"), r.randf()), Vector3(-.48 + i * .12, -.09 - k * .08, s * (.60 + k * .03)), Vector3(r.randf_range(-.1, .1), r.randf_range(-.15, .15), r.randf_range(-.08, .08))))
 
 
 static func baranda() -> ArrayMesh:
 	return pedir("baranda", func(p: Pieza):
-		for z: float in [-.6, -.2, .2, .6]:
-			p.palo(Vector3(0, 0, z), Vector3(0, .24, z), .028, .025, MADERA, 5)
-		p.palo(Vector3(0, .22, -.64), Vector3(0, .22, .64), .022, .022, Color("7a5533"), 5))
+		var r := RandomNumberGenerator.new()
+		r.seed = 15
+		for z: float in [-.62, -.2, .22, .63]:
+			p.palo(Vector3(0, -.06, z), Vector3(r.randf_range(-.015, .015), r.randf_range(.24, .28), z + r.randf_range(-.01, .01)), .023, .018, GRIS[r.randi() % 5], 6)
+		p.palo(Vector3(.006, .235, -.70), Vector3(-.004, .222, .1), .017, .015, GRIS[1], 6)
+		p.palo(Vector3(-.008, .218, .02), Vector3(.004, .238, .70), .016, .014, GRIS[3], 6)
+		p.palo(Vector3(0, .12, -.66), Vector3(.004, .115, .66), .012, .012, GRIS[0], 5))
 
 
-## Mata de juncos para las orillas.
+## Mata de juncos para las orillas: tallos finos que se abren, algunos con la espiga de la totora.
 static func junco() -> ArrayMesh:
 	return pedir("junco", func(p: Pieza):
-		for i in 9:
+		var r := RandomNumberGenerator.new()
+		r.seed = 6
+		for i in 17:
 			var a := i * 2.4
-			var o := Vector3(cos(a), 0, sin(a)) * .02 * sqrt(i)
-			p.palo(o, o * 2.2 + Vector3(0, .24 + .05 * (i % 4), 0), .009, .003, Color("7d8c43") if i % 3 else Color("a89a55"), 3))
+			var o := Vector3(cos(a), 0, sin(a)) * .021 * sqrt(i)
+			var alto := r.randf_range(.17, .38)
+			var punta := o * r.randf_range(1.6, 2.6) + Vector3(0, alto, 0)
+			var col := Color("44522a").lerp(Color("6b663c"), r.randf() * .8)
+			p.palo(o, punta, .0065, .002, col, 3)
+			if i % 5 == 0:
+				p.palo(punta - Vector3(0, .05, 0), punta, .009, .008, Color("4f3823"), 5))
 
 
 const ADOBE := [Color("e9dcc0"), Color("dcc7a0"), Color("e3d2c0"), Color("d3b892")]

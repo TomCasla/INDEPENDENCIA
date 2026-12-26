@@ -21,12 +21,30 @@ def cascara(nombre, quiero, grosor):
     bm.from_mesh(o.data)
     bm.normal_update()
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if not quiero(f.calc_center_median())], context="FACES")
+    sueltos, vistos = [], set()  # los pedacitos sueltos en la sien, afuera
+    for f in bm.faces:
+        if f in vistos:
+            continue
+        isla, cola = [], [f]
+        vistos.add(f)
+        while cola:
+            g = cola.pop()
+            isla.append(g)
+            for e in g.edges:
+                for q in e.link_faces:
+                    if q not in vistos:
+                        vistos.add(q)
+                        cola.append(q)
+        if len(isla) < 40:
+            sueltos += isla
+    bmesh.ops.delete(bm, geom=sueltos, context="FACES")
     if V["pueblo"]:  # el borde del pelo, parejo
         for _ in range(8):
             bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     no = {v: v.normal.copy() for v in bm.verts}
-    for v in bm.verts:
-        v.co += no[v] * (grosor * (.35 if v.is_boundary else 1))
+    for v in bm.verts:  # donde aprieta el sombrero, el pelo va chato
+        aplasta = 1 if V["mujer"] else 1 - .7 * max(0, min(1, (v.co.z - base_z + .022) / .02))
+        v.co += no[v] * (grosor * aplasta * (.35 if v.is_boundary else 1))
     bm.to_mesh(o.data)
     bm.free()
     return o
@@ -34,21 +52,53 @@ def cascara(nombre, quiero, grosor):
 
 def es_pelo(co):
     patilla = abs(co.x) > .058 and boca.z - .005 < co.z < ojo_l.z + .02 and co.y > ojo_l.y + .045
+    if V["patillas"] and not V["mujer"]:  # patillas de chuleta, delante de la oreja
+        patilla = patilla or (abs(co.x) > .05 and boca.z + .03 - .045 * V["patillas"] < co.z < ojo_l.z + .02 and ojo_l.y + .038 < co.y < ojo_l.y + .078)
     oreja = abs(co.x) > (.071 if V["mujer"] else .064) and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
     return (co.z > ojo_l.z + (.052 if not V["mujer"] else .05 + .45 * max(0, .06 - abs(co.x))) or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla or (abs(co.x) > .052 and co.z > ojo_l.z + .012 and co.y > ojo_l.y + .03) or (V["mujer"] and co.z > boca.z + .02 and co.y > ojo_l.y + .045)) and not oreja and co.z > cuello_z
 
 
-largo_pelo = {"belgrano": .013, "guemes": .019}.get(V["peinado"], .012 if V["mujer"] else .008)
-cascara("casco_pelo", es_pelo, largo_pelo)
+largo_pelo = {"belgrano": .015, "guemes": .019, "valdes": .017, "laserna": .011, "olaneta": .009}.get(V["peinado"], .012 if V["mujer"] else .008)
+casco_ = cascara("casco_pelo", es_pelo, largo_pelo)
+onda_ = {"valdes": .006, "belgrano": .005, "guemes": .005}.get(V["peinado"], 0 if V["mujer"] else .0025)
+casco_.data.update()
+for v_, n_ in [(v, v.normal.copy()) for v in casco_.data.vertices]:  # mechas, para que no sea un casco liso
+    v_.co += n_ * onda_ * (1 if v_.co.z < base_z - .015 or V["mujer"] else 0) * math.sin(v_.co.x * 260 + 3 * math.sin(v_.co.z * 90)) * math.sin(v_.co.z * 210 + v_.co.y * 170)
 if V["barba"] >= 1:
     cascara("casco_barba", lambda c: c.z < boca.z - .006 + max(0, abs(c.x) - .026) * (1.6 if V.get("pelo_barba") else .8) and c.z > boca.z - .075 and c.y < boca.y + .1 and abs(c.x) < .085 and c.z > J["neck"].z - .01, .013 if V["peinado"] else .007)
 # cejas y bigote: cintas gruesas apoyadas en la cara (los pelos sueltos de la muestra no llegan al juego)
+cejas = {"olaneta": 1.7, "valdes": 1.25, "belgrano": .9, "laserna": 1.0}.get(V["peinado"], .6 if V["mujer"] else 1.3)
 for s_, ojo_ in ((1, ojo_l), (-1, ojo_r)):
-    pts = [en_cara(ojo_.x + s_ * dx, ojo_.z + dz, .002) for dx, dz in ((-.019, .021), (-.006, .0255), (.009, .025), (.022, .019))]
-    cano("casco_ceja", pts, [.0022, .0030, .0026, .0012], PELO, "head", 4)
+    pts = [en_cara(ojo_.x + s_ * dx, ojo_.z + dz, .0015) for dx, dz in ((-.019, .0185), (-.006, .0222), (.009, .0252), (.023, .0228))]
+    cano("casco_ceja", pts, [.0022 * cejas, .0030 * cejas, .0026 * cejas, .0012], PELO, "head", 5)
+BIGOTES = {"fino": (((-.029, .005), (-.013, .0105), (0, .0125), (.013, .0105), (.029, .005)), (.0012, .004, .0036, .004, .0012)),
+    "grueso": (((-.036, .001), (-.026, .002), (-.013, .009), (0, .0115), (.013, .009), (.026, .002), (.036, .001)), (.0018, .0058, .0068, .005, .0068, .0058, .0018)),
+    "caido": (((-.034, -.030), (-.031, -.012), (-.022, .003), (-.010, .0105), (0, .0115), (.010, .0105), (.022, .003), (.031, -.012), (.034, -.030)), (.001, .0042, .0058, .0058, .004, .0058, .0058, .0042, .001))}
 if V["bigote"] > .3:
-    pts = [en_cara(dx, boca.z + dz, .0025) for dx, dz in ((-.028, .001), (-.013, .011), (0, .0125), (.013, .011), (.028, .001))]
-    cano("casco_bigote", pts, [.0012, .004, .0036, .004, .0012], PELO, "head", 5)
+    pts, radios = BIGOTES[V["bigote_forma"]]
+    cano("casco_bigote", [en_cara(dx, boca.z + dz, .001) for dx, dz in pts], radios, PELO, "head", 6)
+if V["melena"]:  # el pelo largo de los gauchos, que asoma debajo del sombrero y cae en mechas hasta el cuello
+    nuca_ = max(v.co.y for v in cuerpo.data.vertices if v.co.z > ojo_l.z)
+    ancho_ = max(abs(v.co.x) for v in cuerpo.data.vertices if v.co.z > ojo_l.z + .02 and v.co.y > ojo_l.y + .06)
+    med_ = (nuca_ + ojo_l.y + .03) / 2
+    n_, m_ = 34, 7
+    vs, fs = [], []
+    for j in range(m_):
+        t = j / (m_ - 1)
+        for k in range(n_):
+            u = k / (n_ - 1)
+            a = math.radians(84 + 192 * u)
+            mecha_ = .5 + .5 * math.sin(k * 2.1 + 1.3 * math.sin(k * .9))
+            z = ojo_l.z + .055 - t * (.055 + .062 + V["melena"] + .045 * mecha_)
+            infla = -.004 - .1 * ancho_ + .020 * min(1, t * 3) + .008 * math.sin(t * math.pi) + .010 * (mecha_ - .5) * (.4 + t) - .012 * t * t
+            vs.append(Vector((math.sin(a) * (ancho_ + infla), med_ - math.cos(a) * (nuca_ - med_ + infla) + .010 * t, z)))
+    for j in range(m_ - 1):
+        for k in range(n_ - 1):
+            a, b = j * n_ + k, j * n_ + k + 1
+            fs.append([a, a + n_, b + n_, b])
+    o = rigido(objeto("casco_melena", vs, fs, [PELO]), "head")
+    m = o.modifiers.new("s", "SOLIDIFY")
+    m.thickness, m.offset = .009, 0
 
 for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
     if o.modifiers:
@@ -75,7 +125,7 @@ def parte_de(n):
             if n.startswith(pref):
                 return p
         return CABEZA_N if n.startswith(("cuerpo", "helper", "iris", "nina", "casco_")) else None
-    for pref, p in (("casaca", "torso"), ("punos", "torso"), ("cuello", "torso"), ("corbatin", "torso"), ("vivo", "torso"), ("boton", "botones"),
+    for pref, p in (("ad_", n.split("_")[1] if n.startswith("ad_") else ""), ("rollo", "rollo"), ("casaca", "torso"), ("punos", "torso"), ("cuello", "torso"), ("corbatin", "torso"), ("vivo", "torso"), ("boton", "botones"),
                     ("pantalon", "piernas"), ("botas", "piernas"), ("pie", "piernas"), ("manos", "manos"), ("cuerpo", CABEZA_N), ("helper", CABEZA_N),
                     ("iris", CABEZA_N), ("nina", CABEZA_N), ("casco_", CABEZA_N), ("correa", "correaje"), ("placa", "correaje"), ("cinto", "cinturon"),
                     ("hebillita", "mochila"), ("hebilla", "cinturon"), ("faldon", "faldon"), ("chiripa", "chiripa"), ("hombrera", "charreteras"),
@@ -85,7 +135,7 @@ def parte_de(n):
                     ("tirilla", "mochila"), ("cartuchera", "cartuchera"), ("vaina", "vaina"), ("cantimplora", "cantimplora"), ("zuncho", "cantimplora"),
                     ("poncho", "poncho"), ("faja", "faja"), ("punta_faja", "faja")):
         if n.startswith(pref):
-            return p
+            return p + V["sufijo"] if p + V["sufijo"] in PEDIDAS else p
     return None
 
 
@@ -95,7 +145,7 @@ grupos = {}
 for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:
     p = parte_de(o.name)
     if p in ("gorro", "sombrero", "morrion", "bicornio"):
-        p = el_gorro
+        p = el_gorro + ("_roto" if V["roto"] else "")
     if p == "botones":
         z = sum((v.co.z for v in o.data.vertices), 0.0) / max(1, len(o.data.vertices))
         x = abs(sum((v.co.x for v in o.data.vertices), 0.0) / max(1, len(o.data.vertices)))
@@ -225,9 +275,10 @@ PUNOS = {}
 
 SALIDA_PARTES = {}
 ROLES = {"pano_casaca": 1, "pano_rojo": 2, "lienzo": 3, "piel": 4, "pelo": 5, "poncho": 6, "poncho_banda": 7, "sombrero": 8, "faja": 9, "pano_chiripa": 14, "cuero_bota": 15, "escarapela1": 10, "escarapela2": 11,
-         "p_chaleco": 20, "p_pollera": 21, "p_guarda": 22, "p_rebozo": 23, "p_delantal": 24, "p_faja": 25}
+         "p_chaleco": 20, "p_pollera": 21, "p_guarda": 22, "p_rebozo": 23, "p_delantal": 24, "p_faja": 25, "banda_a": 26, "banda_b": 27}
 BRILLO = {"bronce": .8, "hierro": .85, "oro": .85, "cuero_negro": .4, "cuero_bota": .35, "ojo": .6, "iris": .6, "nina": .6}
-CUAL = {"torso": 1500, "piernas": 900, "manos": 1000, "correaje": 640, "cinturon": 90, "faldon": 520, "chiripa": 220, "charreteras": 140, "flecos": 220,
+CUAL = {"torso": 1500, "piernas": 900, "manos": 1000, "correaje": 640, "cinturon": 90, "faldon": 520, "chiripa": 220, "charreteras": 140, "flecos": 220, "torso_roto": 1900, "piernas_roto": 1100, "piernas_jinete": 1100, "correaje_roto": 260, "rollo": 420, "morrion_roto": 260, "elite": 760, "gorra": 420, "vincha": 130,
+        "bordado": 420, "banda": 520, "estrella": 160, "medallas": 220, "tambor": 760,
         "morrion": 330, "sombrero": 300, "sombrero_alzado": 300, "bicornio": 300, "mochila": 320, "cartuchera": 90, "vaina": 80, "cantimplora": 100,
         "poncho": 4000, "faja": 130, "camisa": 1300, "blusa": 1400, "piernas_v": 800, "piernas_m": 700, "manos_v": 800, "manos_m": 800, "chaleco": 500,
         "corpino": 420, "faja_v": 400, "faja_m": 400, "pollera": 4000, "delantal": 400, "rebozo": 4000, "rebozo_cabeza": 1200, "trenza": 420, "trenzas": 640, "rodete": 200, "panuelo": 160}
@@ -243,12 +294,12 @@ for nombre, obs in grupos.items():
     if len(obs) > 1:
         bpy.ops.object.join()
     junto = bpy.context.object
-    meta = CUAL.get(nombre, 1500 if nombre.startswith("cabeza") else 200)
+    meta = CUAL.get(nombre, 2100 if nombre.startswith("cabeza") else 200)
     niveles = [(nombre, False, 1.0), (nombre, True, .26)]
     if nombre.endswith("+pelo"):
-        meta = 700
-    if nombre.startswith("cabeza") or nombre in ("manos", "manos_v", "manos_m", "bicornio", "sombrero_alzado"):
-        niveles.append((nombre + "_fino", False, 5.0))  # la de los primeros planos: generales y diálogos
+        meta = 1300 if V["melena"] else 900
+    if nombre.startswith("cabeza") or nombre in ("manos", "manos_v", "manos_m", "bicornio", "sombrero_alzado", "gorra", "medallas", "estrella"):
+        niveles.append((nombre + "_fino", False, 4.0))  # la de los primeros planos: generales y diálogos
     for como, lejos, k in niveles:
         o = junto.copy(); o.data = junto.data.copy(); esc.collection.objects.link(o)
         if nombre.startswith("manos"):
@@ -278,7 +329,7 @@ for nombre, obs in grupos.items():
                     for g in v.groups:
                         for h, w in hueso_de(grupos_v[g.group]):
                             peso[h] = peso.get(h, 0) + w * g.weight
-                    if nombre in ("morrion", "sombrero", "sombrero_alzado", "bicornio"):
+                    if nombre in ("morrion", "sombrero", "sombrero_alzado", "bicornio", "morrion_roto", "gorra"):
                         peso = {"GORRO": 1}
                     if nombre.startswith("cabeza"):
                         peso = {"CABEZA": 1} if v.co.z > J["neck"].z + .03 else {"CABEZA": .5, "TORSO": .5}
@@ -289,7 +340,7 @@ for nombre, obs in grupos.items():
                     # posición: los huesos del brazo tienen su propia transformación; el resto va con el cuerpo
                     p = Vector((0, 0, 0))
                     for h, w in orden:
-                        if h.startswith(("BRAZO", "ANTE", "MANO", "DEDOS")) and not nombre.startswith("cabeza"):
+                        if h.startswith(("BRAZO", "ANTE", "MANO", "DEDOS")) and not nombre.startswith(("cabeza", "poncho")):
                             l = "l" if h.endswith("_I") else "r"
                             q = tramo_brazo(v.co, l, 0 if h.startswith("BRAZO") else 1)
                         else:

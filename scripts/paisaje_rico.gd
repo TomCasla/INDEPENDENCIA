@@ -16,7 +16,7 @@ const PAISAJES := {
 	"lomas": {pasto1 = Color(.17, .145, .06), pasto2 = Color(.28, .22, .10), tierra = Color(.24, .175, .10), seco = .8, piedra = Color(.25, .20, .15), monte = .02, franjas = .15, cerros = "valle", alto = 1.1},
 	"quebrada": {pasto1 = Color(.20, .135, .08), pasto2 = Color(.27, .19, .115), tierra = Color(.235, .14, .09), seco = .9, piedra = Color(.29, .165, .11), pasto = .5, monte = -.10, franjas = .8, cerros = "quebrada", alto = 2.0},
 	"monte": {pasto1 = Color(.085, .09, .035), pasto2 = Color(.16, .15, .06), tierra = Color(.15, .11, .06), monte = .2, franjas = .0, cerros = "valle", alto = .8},
-	"salina": {monte = -.2, franjas = .4, cerros = "quebrada", alto = 1.0},
+	"salina": {pasto1 = Color(.40, .385, .35), pasto2 = Color(.50, .485, .45), monte = -.2, franjas = .4, cerros = "quebrada", alto = 1.0},
 	"bañado": {pasto1 = Color(.10, .115, .045), pasto2 = Color(.18, .17, .07), monte = .1, franjas = .0, cerros = "valle", alto = .3},
 	"llano": {pasto1 = Color(.20, .165, .075), pasto2 = Color(.31, .245, .12), monte = .0, franjas = .0, cerros = "valle", alto = .25},
 }
@@ -262,6 +262,7 @@ static func _mechon(k: int) -> ArrayMesh:
 func _pasto(r: RandomNumberGenerator) -> void:
 	var p := paisaje()
 	var ralo: float = p.get("pasto", 1.0)
+	var alto: float = p.get("alto_pasto", 1.0)
 	var manchas := FastNoiseLite.new()
 	manchas.seed = 23
 	manchas.frequency = .11
@@ -281,8 +282,8 @@ func _pasto(r: RandomNumberGenerator) -> void:
 					continue
 				if n < r.randf_range(-.75, .02) - (.0 if ralo >= 1 else -.15):
 					continue
-				var e := r.randf_range(t[3], t[4]) * (.8 + .5 * clampf(n + .3, 0, 1))
-				lugares.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(e * 1.25, e * r.randf_range(.55, .95), e * 1.25)), Vector3(x, esc.altura(x, z) - .008, z)))
+				var e := r.randf_range(t[3], t[4]) * (.8 + .5 * clampf(n + .3, 0, 1)) * lerpf(1.0, alto, .45)
+				lugares.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(e * 1.25, e * r.randf_range(.55, .95) * lerpf(1.0, alto, .75), e * 1.25)), Vector3(x, esc.altura(x, z) - .008, z)))
 				var luz := r.randf_range(.75, 1.15)
 				var verde := clampf(-n * 1.3 + .15, 0, 1) * .5
 				tonos.append(Color(tinte.r * (1 - .35 * verde), tinte.g, tinte.b * (1 - .1 * verde)) * luz)
@@ -300,12 +301,12 @@ func _matas_lejos(r: RandomNumberGenerator) -> void:
 	var matas: Array[Transform3D] = []
 	var tonos := PackedColorArray()
 	var tonos2 := PackedColorArray()
-	for i in int(5200 * (1.0 + p.monte * 3)):
+	for i in int(5200 * (1.0 + p.monte * 3) * p.get("arbolado", 1.0)):
 		var g := r.randf() * TAU
 		var d := 15.0 + pow(r.randf(), 1.4) * 115.0
 		var x := cos(g) * d
 		var z := sin(g) * d - 4
-		if z > 8 and absf(x) < 14 or esc._mojado(x, z):
+		if z > 8 and absf(x) < 14 or esc._mojado(x, z) or esc._en_casa(x, z, .5) or esc._en_senda(x, z):
 			continue
 		var n: float = ruido.get_noise_2d(x, z) + .35 * ruido.get_noise_2d(x * 5, z * 5) + p.monte
 		if n < r.randf_range(-.02, .3):

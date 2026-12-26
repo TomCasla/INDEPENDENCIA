@@ -178,7 +178,7 @@ static func lugares(a: Dictionary) -> Array:
 		else:
 			var t: String = TERRENOS.filter(func(x): return x[0] == a.terreno)[0][1]
 			r.append({nombre = "%s, campo %d" % [t, c.cual + 1], campo = c, nota = {
-				"lomas": "Las lomas suman para atacar y para defender.", "quebrada": "Las peñas tapan el paso y la vista: hay que elegir por dónde ir.",
+				"lomas": "Las lomas suman para atacar y para defender.", "quebrada": "Tierra pelada entre cerros, con cardones, alguna loma y una o dos peñas.",
 				"monte": "Los bosques frenan y cubren de los disparos. La caballería ahí pelea mal.", "llano": "Campo abierto, con poco reparo."}[a.terreno]})
 	if a.medida == "grande" and a.terreno == "lomas":
 		r.append({nombre = "El valle", nota = "El de la batalla del valle, con lomas en el medio.", campo = {terreno = "valle", valle = true}})

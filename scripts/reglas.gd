@@ -101,10 +101,10 @@ const ESCARAMUZAS := {
 		["........", ".LLL..B.", "R..BB..R"],
 	],
 	"quebrada": [
-		["........", "R.LR...R", "R..BB..R"],
-		["........", "RR...L.R", "R.R..R.R"],
-		["B......B", "R..R..LR", "RL....LR"],
-		["........", "RB..R..R", "R..LL..R"],
+		["........", "..LR....", "...BB..."],
+		[".B......", ".....LL.", "..R..R.."],
+		["B......B", "...R..L.", ".L....L."],
+		["........", ".B..R...", "B..LL..B"],
 	],
 	"monte": [
 		[".....B..", "BB..B..B", "..B..B.."],
@@ -126,8 +126,8 @@ const BATALLAS := {
 		["..LL....B...", ".......R.LL.", "B..R........", "....B..B...."],
 	],
 	"quebrada": [
-		["RR.......LRR", "R..B.......R", "R.....R.L..R", "R..L....L..R"],
-		["R....L....RR", "RR......B..R", "R..RL......R", "R....RR....R"],
+		[".........L..", "...B........", "B.....R.L...", "...L....L..."],
+		[".....L....B.", "........B...", "....L.......", "B....RR....B"],
 	],
 	"monte": [
 		["B..B....BB..", ".BB...B...B.", "B....BB..B..", "..BB....BB.."],
@@ -140,11 +140,12 @@ const BATALLAS := {
 }
 ## Los escenarios con nombre. Se escriben desde la primera fila hasta la del medio, que tiene que ser capicúa;
 ## el resto sale de dar vuelta eso. En la primera y la segunda se ubica la tropa: sin rocas, agua ni casas.
+## cerros: las R no son piedras sueltas sino las laderas de los cerros, que siguen afuera del tablero.
 ## terrenos: en cuáles puede tocar; el paisaje toma el color del terreno, salvo que tenga uno propio.
 const ESCENARIOS := {
 	"vado": {nombre = "El vado", medida = "mediano", terrenos = ["lomas", "quebrada", "monte", "llano"],
 		nota = "El agua no se cruza, pero no tapa los disparos. En los vados se frena y se defiende peor.",
-		filas = ["..........", "..........", "..B....L..", "WVVW...B..", "...WWWW..."]},
+		filas = ["..........", "..........", "....B..L..", "WVVW.....B", "...WWWW..."]},
 	"posta": {nombre = "La posta", medida = "mediano", terrenos = ["lomas", "monte", "llano"],
 		nota = "A las azoteas suben la infantería, los fusileros y el general a pie. Las pircas del corral frenan y cubren de los disparos.",
 		filas = ["..........", "..........", "L.B....PP.", "........P.", "...H..H..."]},
@@ -154,12 +155,12 @@ const ESCENARIOS := {
 	"banado": {nombre = "El bañado", medida = "mediano", terrenos = ["monte", "llano"], paisaje = "bañado",
 		nota = "Las lagunas no se cruzan, pero no tapan los disparos. En la parte baja se frena y se defiende peor.",
 		filas = ["..........", "..........", ".WW....B..", "..W..W...B", "B...VV...B"]},
-	"desfiladero": {nombre = "El desfiladero", medida = "mediano", terrenos = ["lomas", "quebrada"],
-		nota = "Un solo paso entre las peñas, con una loma en el medio.",
+	"desfiladero": {nombre = "El desfiladero", medida = "mediano", terrenos = ["lomas", "quebrada"], cerros = true,
+		nota = "Un solo paso, al fondo de un cañón, con una loma en el medio.",
 		filas = ["..........", "B........B", "RR.....BRR", "RRR....RRR", "RR..LL..RR"]},
 	"puente": {nombre = "El puente", medida = "enorme", terrenos = ["lomas", "quebrada", "monte", "llano"],
 		nota = "El río se cruza por el puente o por los vados, donde se frena y se defiende peor.",
-		filas = ["..............", "..............", "..BB......L...", ".........LL...", "..........B...", "WWVVWW.....B..", ".....WUUW....."]},
+		filas = ["..............", "..............", "BB........L...", ".........LL...", "........B.....", "WWVVWW...B....", ".....WUUW....."]},
 	"lomadas": {nombre = "Las dos lomadas", medida = "enorme", terrenos = ["lomas", "quebrada", "llano"],
 		nota = "Cada lado tiene su altura, y la del medio es de quien llegue primero.",
 		filas = ["..............", "..............", "..LLL.........", ".LLLL.....B...", "..LL.....BB...", "R.......L.....", "R....LLLL....R"]},
@@ -169,7 +170,7 @@ const ESCENARIOS := {
 	"monte": {nombre = "El monte cerrado", medida = "enorme", terrenos = ["monte"],
 		nota = "Entre los árboles se frena y casi no se ve al enemigo. Los claros son los caminos.",
 		filas = ["..............", "..............", "BB..BBB...BB.B", "B..BB..B....BB", "..B...BB.B..B.", "BB..W..B..BB..", "B..BB....BB..B"]},
-	"abra": {nombre = "El abra", medida = "enorme", terrenos = ["quebrada"],
+	"abra": {nombre = "El abra", medida = "enorme", terrenos = ["quebrada"], cerros = true,
 		nota = "Dos pasos entre los cerros: se puede forzar uno o rodear por el otro.",
 		filas = ["..............", "B............B", "RR...L.....RRR", "RRR....B....RR", "RR..RR....L.RR", "R..RRR.B....RR", "R..L..RR..L..R"]},
 }
@@ -197,6 +198,8 @@ static var ALTO := 11
 static var TERRENO := "valle"  # solo cambia cómo se ve
 static var CASAS := false  # si hay casas, para no buscarlas cuando no
 static var RODEOS := false  # si hay que buscar el paso para llegar: el rival cuenta los pasos y no la distancia
+static var CERROS := false  # las R son laderas
+static var ESCENARIO := ""  # cuál de los que tienen nombre, para vestirlo
 static var ESCENA := false  # es el campo liso de una cinemática
 static var PLAZA := false  # y entero de tierra pisada, como la plaza de una ciudad
 static var CIUDAD := ""  # el tablero de CIUDADES que se está jugando y qué lugar es, para saber cómo se ve
@@ -278,6 +281,8 @@ static func usar_campo(c: Dictionary) -> void:
 			filas.append(x.filas[i].reverse())
 		_usar(filas.map(func(f: String): return f.reverse()) if c.espejo else filas, x.get("paisaje", c.terreno))
 		RODEOS = true
+		CERROS = x.get("cerros", false)
+		ESCENARIO = c.escenario
 		return
 	if c.medida == "chico":
 		usar_escaramuza(c.terreno, c.cual, c.espejo)
@@ -298,6 +303,8 @@ static func _usar(m: Array, terreno_: String) -> void:
 	LUGAR = ""
 	PLAZA = false
 	ESCENA = false
+	CERROS = false
+	ESCENARIO = ""
 	_golpes = {}
 	_recorridos = {}
 	CASAS = m.any(func(f: String): return "H" in f or "T" in f)

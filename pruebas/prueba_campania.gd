@@ -28,16 +28,16 @@ func revisar_climas() -> void:
 	for dia in 365:
 		Campania.e.dia = dia
 		var mes: int = Time.get_date_dict_from_unix_time(Campania._unix(dia)).month
-		for t: String in Reglas.ESCARAMUZAS:
+		for t: String in Campania.CLIMAS:
 			for azar in [0.0, .2, .3, .6, .99]:
 				var c := Campania.clima(t, azar)
 				ok(c in ["sol", "lluvia", "nieve"], "clima conocido: " + c)
-				ok(c != "nieve" or t == "quebrada", "nieva solo en las alturas")
+				ok(c != "nieve" or t == "puna", "nieva solo cerca de la cordillera")
 				salen["%s %s %s" % [t, "invierno" if mes in [6, 7, 8] else "verano" if mes in [12, 1, 2] else "", c]] = true
-	for k in ["quebrada invierno nieve", "monte verano lluvia", "lomas verano lluvia", "llano verano lluvia", "llano verano sol"]:
+	for k in ["puna invierno nieve", "monte verano lluvia", "lomas verano lluvia", "llano verano lluvia", "llano verano sol"]:
 		ok(salen.has(k), "falta el clima " + k)
 	for l: String in Campania.LUGARES:
-		ok(Campania._campo_ciudad(l).clima in ["sol", "lluvia", "nieve"], "clima en " + l)
+		ok(Campania._campo_ciudad(l).clima in (["sol", "lluvia", "nieve"] if l == "potosi" else ["sol", "lluvia"]), "clima en " + l)
 
 
 func _init() -> void:

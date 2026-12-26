@@ -15,6 +15,11 @@ const ACERO := Color("a9adb3")
 const PELO_COMUN := Color("33241a")
 const CASACA := [Color("34487c"), Color("9c2f29"), Color("8f836a")]
 const VIVO := {"F0": Color("e2be46"), "I0": Color("bf3a2c"), "F1": Color("e8d79c"), "I1": Color("e4dcc8"), "F2": Color("8c5a34"), "I2": Color("7a2f22")}
+## Los fusileros van de verde los patriotas y de rojo con pantalón verde los realistas, para distinguirlos de lejos.
+const VERDE := [Color("3f5a3a"), Color("33452f")]
+const VERDE_RICO := [Color("33492f"), Color("2c3a29")]
+const CELESTE := Color("86b4dc")
+const CELESTE_RICO := Color("6795bd")
 ## El poncho de los milicianos, según el bando y el arma.
 const PONCHO := {"F0": Color("6f9cc4"), "I0": Color("34588c"), "F1": Color("b0633f"), "I1": Color("8e2f27")}
 const PELAJES := [Color("78431f"), Color("55331d"), Color("3a281c"), Color("8c5a36"), Color("a39a90")]
@@ -22,6 +27,7 @@ const PELAJES := [Color("78431f"), Color("55331d"), Color("3a281c"), Color("8c5a
 ## Alfa del color del vértice: qué es, para que cada hombre salga un poco distinto.
 const FIJO := 1.0
 const DE_PIEL := .75
+const PIEL_FIJA := .68  # la de los que tienen nombre: es piel, pero no cambia de tono
 const DE_TELA := .5
 const DE_PELO_COMUN := .25
 
@@ -75,7 +81,7 @@ void vertex() {
 	col = COLOR;
 	float k = COLOR.a;
 	es_tela = k > 0.4 && k < 0.6 ? 1.0 : 0.0;
-	if (k > 0.65 && k < 0.85) col.rgb *= mix(vec3(0.74, 0.66, 0.6), vec3(1.12, 1.1, 1.08), fract(s * 7.31));
+	if (k > 0.72 && k < 0.85) col.rgb *= mix(vec3(0.74, 0.66, 0.6), vec3(1.12, 1.1, 1.08), fract(s * 7.31));
 	else if (k > 0.4 && k < 0.6) col.rgb *= 0.84 + 0.26 * fract(s * 3.77);
 	else if (k < 0.35) col.rgb = mix(col.rgb, col.rgb * vec3(2.6, 1.9, 1.3), step(0.6, fract(s * 5.13)));
 	brillo = CUSTOM0.w;
@@ -124,6 +130,7 @@ const RICO_LUZ := "
 		float chica = vn(q * 31.0);
 		float cerca = 1.0 - clamp(fwidth(tela.y) * 90.0, 0.0, 1.0);
 		float pelaje = step(0.86, clase) * step(clase, 0.95);
+		float piel = step(0.62, clase) * step(clase, 0.85);
 		float alto = 0.0;
 		vec3 c = col.rgb;
 		if (es_tela > 0.5) {
@@ -145,6 +152,15 @@ const RICO_LUZ := "
 			alto = vn(q * 13.0) * 0.006;
 			ROUGHNESS = 0.56 + 0.2 * chica;
 			SPECULAR = 0.32;
+		} else if (piel > 0.5) {
+			// Piel curtida: manchas de sol, poros y un brillo apagado
+			float poro = vn(tela * 260.0);
+			float mapa = vn(tela * 58.0 + quien * 5.0);
+			c *= mix(vec3(0.80, 0.74, 0.70), vec3(1.10, 1.05, 1.02), mapa * 0.55 + 0.45 * vn(tela * 21.0 + quien * 3.0));
+			c *= 0.965 + 0.07 * poro * cerca;
+			alto = mapa * 0.0007;
+			ROUGHNESS = 0.60 + 0.16 * poro;
+			SPECULAR = 0.34;
 		} else {
 			// Cuero, metal y madera: rayas y mugre
 			c *= 0.72 + 0.32 * mancha + 0.18 * chica;
@@ -417,8 +433,9 @@ static func _grupo(tipo: String) -> String:
 ## N abanderado a pie, L abanderado a caballo (el asta y la tela van aparte: ver llevar_asta),
 ## y para las cinemáticas, D soldado sin fusil, V vecino y M vecina (pelaje: cómo van vestidos).
 ## pelaje: el del caballo; en J y K, sumarle 10 por cada lugar en PERSONAJES.
-## cat: la categoría (ver categorias.gd). La milicia va de poncho y sombrero; los enlistados, de uniforme sin adornos;
-## los profesionales suman charreteras y pompón, y la élite, un penacho alto y adornos dorados.
+## cat: la categoría (ver categorias.gd). La milicia va de poncho; los enlistados, con el uniforme sucio, roto y remendado;
+## los profesionales, completos, y la élite, de paño más oscuro, con alamares, cordones, flecos y penacho alto.
+## Los fusileros llevan gorra de cuartel y verde en la ropa.
 static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0, cat := 1) -> void:
 	_azar += 1
 	m.set_meta("cuerpo", [tipo, bando, pelaje, cat, _azar % CARAS if not tipo in ["J", "K", "V", "M"] else 0])
@@ -580,60 +597,94 @@ static func _dobla(y: float) -> float:
 	return smoothstep(.47, .56, y)
 
 
-## Los que tienen nombre: color de pelo, si llevan barba, si van sin bigote, el poncho y el sombrero.
+## Los que tienen nombre: la cara (en modelos/tropa.bin), color de pelo, poncho, sombrero y lo que los distingue.
+## casaca, pantalon: otro color de ropa. banda: [color, el del medio]. panza y ancho: cuánto cambian el cuerpo.
 const PERSONAJES := [
-	{}, {pelo = Color("7d5a38"), afeitado = true},  # Belgrano
-	{pelo = Color("17110e"), barba = true, poncho = Color("8e1f1c"), banda = Color("1c1718"), sombrero = Color("8cc0e6")},  # Güemes
-	{pelo = Color("1c1512"), patillas = true},  # Olañeta
-	{pelo = Color("9a948c"), afeitado = true},  # La Serna
-	{pelo = Color("5a3a22"), barba = true},  # Valdés
-	{pelo = Color("2c1d14"), patillas = true, afeitado = true, faja = Color("b0241f")},  # el jugador
+	{}, {cara = "belgrano", pelo = Color("7d5a38"), bordado = true, medallas = true},  # Belgrano
+	{cara = "guemes", pelo = Color("17110e"), poncho = Color("8e1f1c"), listas = Color("1c1718"), sombrero = Color("2e241c")},  # Güemes
+	{cara = "olaneta", pelo = Color("1c1512"), bordado = true, medallas = true, faja = Color("7a1f1c"), panza = .24, ancho = .07},  # Olañeta
+	{cara = "laserna", pelo = Color("a7a199"), bordado = true, estrella = true, banda = [Color("dcd8cc"), Color("6f9cc4")], faja = Color("8c1d1a"), casaca = Color("5f1a1c"), pluma = Color("e4dfd2"), ancho = -.03},  # La Serna
+	{cara = "valdes", pelo = Color("4a2f1c"), casaca = Color("6b6458"), pantalon = Color("5c4a36"), sombrero = Color("a08a68"), banda = [Color("8e221e"), Color("8e221e")], faja = Color("8c1d1a"), llano = true, ancho = -.07},  # Valdés
+	{cara = "jugador", pelo = Color("2c1d14"), faja = Color("b0241f")},  # el jugador
 ]
 static var _quien := {}
 
 
-## Las caras de la tropa (cambian de un hombre a otro) y las de los que tienen nombre.
-const CARAS := 5
-const CARA_DE := ["jefe", "belgrano", "guemes", "jefe", "jefe", "3", "0"]
+## Las caras de la tropa, que cambian de un hombre a otro: criollos, gauchos de barba y melena, un muchacho, un veterano
+## canoso, un moreno y un coya. El número elige también la ropa de los que no van de uniforme parejo.
+const CARAS := 8
+const PELO_DE := [PELO_COMUN, Color("2a1c12"), Color("1c130d"), Color("241811"), Color("4a3220"), Color("8b857c"), Color("14100e"), Color("171210")]
+const TRAPOS := [Color("7a6a4c"), Color("5d4a38"), Color("6b5f52"), Color("7b3a2a"), Color("4c5a4a"), Color("8a7a55"), Color("4a5566"), Color("6a4030")]
 
 
 static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) -> void:
 	const P := Poses.PELVIS
-	const T := Poses.TORSO
+	const G := Poses.GORRO
 	var jefe := tipo in ["J", "K"]
+	if bando == 2 and not jefe:
+		_bandido(p, tipo, cat, cara)
+		return
 	var poncho := bando == 2 or (cat == 0 and not jefe)
 	var montado := tipo in ["C", "K", "L"]
-	var elite := cat == 3 and not poncho and not jefe
+	var uniforme := not poncho and not jefe
+	var elite := cat == 3 and uniforme
+	var roto := cat == 1 and tipo in ["I", "F"] and uniforme  # los enlistados: el uniforme que hay, sucio y remendado
+	var fusilero := tipo == "F" and uniforme
+	var tambor := tipo == "T" and uniforme
 	var casaca: Color = (CASACA_RICA if rico() else CASACA)[bando]
 	var vivo: Color = (VIVO_RICO if rico() else VIVO)[("F" if tipo == "F" else "I") + str(bando)]
+	var pantalon := Color("6e6250") if poncho else Color("998d74" if rico() else "c9bda0")
+	if fusilero:
+		var verdes: Array = VERDE_RICO if rico() else VERDE
+		if bando == 0:
+			casaca = verdes[0]
+		else:
+			pantalon = verdes[1]
 	if jefe:
-		casaca = casaca.darkened(.2); vivo = Color("962420")
+		casaca = _quien.get("casaca", casaca.darkened(.2)); vivo = Color("962420")
+		pantalon = _quien.get("pantalon", pantalon)
 	elif tipo == "S":
 		casaca = casaca.darkened(.25); vivo = Color("96241f")
-	elif tipo == "T" and not poncho:
+		pantalon = casaca.darkened(.05)
+	elif tambor and bando == 0:
+		casaca = CELESTE_RICO if rico() else CELESTE  # azul más claro, con mucho blanco: se lo encuentra enseguida
+		vivo = Color("d8d3c4")
+		pantalon = Color("c9c2b0") if rico() else Color("e4dfd0")
+	elif tambor:
 		var x := casaca
-		casaca = vivo; vivo = x  # los tambores llevaban los colores del regimiento al revés
-	var pantalon := Color("6e6250") if poncho else (casaca.darkened(.05) if tipo == "S" else Color("998d74" if rico() else "c9bda0"))
+		casaca = vivo; vivo = x  # los tambores realistas llevan los colores del regimiento al revés
+	if elite and not tambor:
+		casaca = casaca.darkened(.38)
+		if not fusilero or bando == 0:
+			pantalon = pantalon.lightened(.22)
+	elif roto:
+		casaca = casaca.lerp(Color("6f675a"), .34); vivo = vivo.lerp(Color("5a4436"), .45); pantalon = pantalon.lerp(Color("5c4c38"), .5)
 	var persona := PERSONAJES.find(_quien) if jefe and not _quien.is_empty() else -1
-	var pelo: Color = _quien.get("pelo", [PELO_COMUN, Color("4a3220"), Color("1c130d"), Color("2a1c12"), Color("5a3c22")][cara])
+	var pelo: Color = _quien.get("pelo", PELO_DE[cara])
 	var manto: Color = _quien.get("poncho", PONCHO.get(("F" if tipo == "F" else "I") + str(bando), vivo))
+	if poncho and uniforme == false and not jefe:
+		manto = manto.lerp(TRAPOS[cara], .22)  # no hay dos ponchos teñidos igual
 	var escarapela := [Color("78b4e0"), Color("e8e4d8")] if bando == 0 else [Color("9a201c"), Color("9a201c")]
+	var banda: Array = _quien.get("banda", [vivo, vivo])
 	var paleta := {
 		1: [casaca, DE_TELA], 2: [vivo, DE_TELA], 3: [pantalon, DE_TELA],
-		4: [Color("b48462") if rico() else PIEL, FIJO if jefe else DE_PIEL], 5: [pelo, FIJO if jefe or pelo != PELO_COMUN else DE_PELO_COMUN],
-		6: [manto, DE_TELA], 7: [_quien.get("banda", Color("a2977d" if rico() else "cdbd96")), DE_TELA],
+		4: [Color("b48462") if rico() else PIEL, PIEL_FIJA if jefe else DE_PIEL], 5: [pelo, FIJO if jefe or pelo != PELO_COMUN else DE_PELO_COMUN],
+		6: [manto, DE_TELA], 7: [_quien.get("listas", Color("a2977d" if rico() else "cdbd96")), DE_TELA],
 		8: [_quien.get("sombrero", Color("4a3424")), FIJO], 9: [_quien.get("faja", Color("7db4dc") if bando == 0 else Color("a8241f")), DE_TELA],
 		10: [escarapela[0], FIJO], 11: [escarapela[1], FIJO], 14: [Color("4d3122") if rico() else Color("6e3426"), DE_TELA],
-		15: [Color("6a4a30") if poncho else Color("1c1918"), FIJO],
+		15: [Color("6a4a30") if poncho or _quien.has("llano") else Color("1c1918"), FIJO],
+		26: [banda[0], DE_TELA], 27: [banda[1], DE_TELA],
 	}
-	if persona == 2:
-		paleta[8] = [Color("2e241c"), FIJO]
-	var nombre_cara: String = CARA_DE[persona] if persona >= 0 else ("jefe" if jefe else str(cara))
+	var nombre_cara: String = _quien.get("cara", "jefe" if jefe else str(cara))
+	var desde := p.v.size()
 	p.parte("cabeza_" + nombre_cara, paleta)
-	p.parte("torso", paleta)
-	p.parte("piernas", paleta)
+	var cuello := p.v.size()
+	var final := "_roto" if roto else ""
+	p.parte("torso" + final, paleta)
+	p.parte("piernas_jinete" if montado or jefe else "piernas" + final, paleta)
 	p.parte("manos", paleta)
-	p.parte("cinturon", paleta)
+	if not poncho and not _quien.has("poncho"):
+		p.parte("cinturon", paleta)
 	if poncho or _quien.has("poncho"):
 		p.filo = 0
 		p.parte("poncho", paleta)
@@ -643,17 +694,29 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 		p.parte("faldon", paleta)
 	if jefe:
 		paleta[2] = [ORO, FIJO]
-		p.parte("faja", paleta)
 		if not _quien.has("poncho"):
+			p.parte("faja", paleta)
+		if not _quien.has("poncho") and not _quien.has("llano"):
 			p.parte("flecos", paleta)
 			p.parte("charreteras", paleta)
+		for x: String in ["bordado", "banda", "estrella", "medallas"]:
+			if _quien.has(x):
+				p.parte(x, paleta)
 		paleta[2] = [vivo, DE_TELA]
+	elif roto:
+		p.parte("correaje_roto", paleta)
+		p.parte("rollo", paleta)
+		p.parte("cartuchera", paleta)
 	elif not poncho:
 		p.parte("correaje", paleta)
+		if tambor and bando == 0:
+			p.parte("tambor", paleta)
 		if cat > 1:
 			var con := paleta.duplicate()
 			if elite:
 				con[2] = [ORO, FIJO]
+				p.parte("flecos", con)
+				p.parte("elite", con)
 			p.parte("charreteras", con)
 		if tipo != "S":
 			p.parte("vaina", paleta)
@@ -662,33 +725,139 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 		if tipo in ["I", "F"]:
 			p.parte("mochila", paleta)
 			p.parte("cartuchera", paleta)
+	if jefe and (_quien.has("panza") or _quien.has("ancho")):
+		_engordar(p, cuello, _quien.get("panza", 0.0), _quien.get("ancho", 0.0))
+	if montado:
+		_sentar(p, desde)
 	# Lo que lleva en la cabeza
 	var fondo := [1.0, .056, .06, .016]
 	if persona == 2:
 		fondo = [.955, .05, .05, .014]
 		p.parte("sombrero_alzado", paleta)
-	elif jefe:
+	elif jefe and not _quien.has("llano"):
 		fondo = [.955, .05, .034, .022]
 		p.parte("bicornio", paleta)
-	elif poncho:
+		if _quien.has("pluma"):  # el plumón blanco de los virreyes, tendido sobre el ala
+			var plumon := []
+			for i in 13:
+				var a := lerpf(-1.05, 1.05, i / 12.0)
+				var g := .004 + .010 * sin(PI * i / 12.0)
+				plumon.append([Vector3(.118 * sin(a) / sin(1.05), .985 + .062 * (cos(a) - cos(1.05)) / (1.0 - cos(1.05)), .047), g, g, _quien.pluma, G])
+			p.tubo(plumon, 7)
+	elif poncho and cara in [1, 7]:
+		fondo = []
+		p.parte("vincha", paleta)  # algunos van de vincha, con el pelo al aire
+	elif poncho or jefe:
 		fondo = [.955, .05, .05, .014]
 		p.parte("sombrero", paleta)
+	elif fusilero and not elite:
+		fondo = [.955, .05, .05, .014]
+		p.parte("gorra", paleta)
 	else:
-		p.parte("morrion", paleta)
-		if elite:  # penacho alto
-			const G := Poses.GORRO
-			p.tubo([[Vector3(0, 1.09, .045), .008, .008, ORO, G], [Vector3(0, 1.12, .045), .022, .022, vivo, G], [Vector3(0, 1.165, .04), .02, .02, vivo, G], [Vector3(0, 1.19, .035), .006, .006, vivo, G]], 7)
+		p.parte("morrion" + final, paleta)
+		if elite:  # galón dorado y penacho alto
+			p.tubo([[Vector3(0, 1.050, .012), .0705, .0795, ORO, G], [Vector3(0, 1.060, .012), .0705, .0795, ORO, G]], 18, false, false)
+			var pluma := vivo if not fusilero else Color("4f6b3c")
+			p.tubo([[Vector3(0, 1.09, .045), .008, .008, ORO, G], [Vector3(0, 1.115, .045), .017, .017, Color("e2dccb"), G], [Vector3(0, 1.145, .044), .024, .022, Color("e2dccb"), G], [Vector3(0, 1.15, .044), .024, .022, pluma, G],
+				[Vector3(0, 1.20, .038), .022, .021, pluma, G], [Vector3(0, 1.235, .028), .015, .015, pluma, G], [Vector3(0, 1.25, .022), .004, .004, pluma, G]], 8)
 	# El fondo oscuro del sombrero, que se ve cuando se cae
-	p.tubo([[Vector3(0, fondo[0], fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO], [Vector3(0, fondo[0] + .03, fondo[3]), fondo[1], fondo[2], NEGRO, Poses.GORRO]], 12, false)
-	# Lo que lleva en la mano
+	if fondo:
+		p.tubo([[Vector3(0, fondo[0], fondo[3]), fondo[1], fondo[2], NEGRO, G], [Vector3(0, fondo[0] + .03, fondo[3]), fondo[1], fondo[2], NEGRO, G]], 12, false)
+	_en_la_mano(p, tipo, not poncho, CELESTE if tambor and bando == 0 else vivo)
+
+
+## Los bandidos: cada uno se vistió con lo que robó. Ropa de paisano, restos de uniformes, ponchos, vinchas y pañuelos.
+static func _bandido(p: Cuerpo, tipo: String, cat: int, cara: int) -> void:
+	const P := Poses.PELVIS
+	var montado := tipo in ["C", "L"]
+	var v := (cara * 3 + cat * 2 + (1 if tipo == "F" else 0)) % 8
+	var trapo: Color = TRAPOS[(cara * 5 + cat) % 8]
+	var otro: Color = TRAPOS[(cara * 3 + 2) % 8]
+	var lienzo := Color("8f8264") if rico() else Color("bdb08e")
+	var pelo: Color = PELO_DE[cara]
+	var paleta := {
+		1: [[Color("4c5262"), Color("6d3a33"), Color("55584a"), Color("5a5040")][cara % 4] if v in [1, 6] else [lienzo, trapo, lienzo.darkened(.25), otro.lightened(.1)][cara % 4], DE_TELA],
+		2: [Color("6b4336"), DE_TELA], 3: [[Color("7d7058"), Color("54493a"), Color("8f8264"), Color("4a4d4e")][(cara + cat) % 4], DE_TELA],
+		4: [Color("b48462") if rico() else PIEL, DE_PIEL], 5: [pelo, FIJO if pelo != PELO_COMUN else DE_PELO_COMUN],
+		6: [trapo.darkened(.1), DE_TELA], 7: [otro.lightened(.2), DE_TELA], 8: [[Color("3a2b20"), Color("6b553a"), Color("231d1a")][cara % 3], FIJO], 9: [[Color("7a2620"), Color("8a6a2e"), Color("3f5562")][(cara + cat) % 3], DE_TELA],
+		10: [otro, FIJO], 11: [otro, FIJO], 14: [otro.darkened(.25), DE_TELA], 15: [Color("6a4a30"), FIJO], 20: [otro.darkened(.35), DE_TELA], 22: [Color("8c2f26") if cara % 2 else Color("b59a58"), DE_TELA], 25: [Color("7a2620") if v % 2 else otro, DE_TELA],
+	}
+	var desde := p.v.size()
+	p.parte("cabeza_%d" % cara, paleta)
+	var desertor := v in [1, 6]  # la casaca rota de algún regimiento
+	p.parte("torso_roto" if desertor else "camisa", paleta)
+	p.parte("piernas_jinete" if montado else ("piernas_roto" if v in [0, 1, 4, 6] else "piernas"), paleta)
+	p.parte("manos", paleta)
+	if v in [0, 3, 5]:
+		p.parte("chiripa", paleta)
+	if v in [2, 5]:
+		p.parte("poncho", paleta)
+	else:
+		if v in [0, 4, 7]:
+			p.parte("chaleco", paleta)
+		if v in [3, 6]:
+			p.parte("rollo", paleta)
+		if v != 1:
+			p.parte("panuelo", paleta)
+	if not v in [2, 5]:
+		p.parte("faja_v", paleta)
+	# El facón cruzado en la cintura, atrás
+	p.filo = .8
+	p.tubo([[Vector3(-.045, .50, -.098), .004, .012, ACERO, P], [Vector3(.05, .475, -.102), .004, .011, ACERO, P], [Vector3(.085, .464, -.098), .002, .003, ACERO, P]], 5)
+	p.filo = .2
+	p.tubo([[Vector3(-.045, .50, -.098), .009, .011, MADERA, P], [Vector3(-.095, .516, -.094), .008, .010, MADERA, P]], 6)
+	p.filo = 0
+	if montado:
+		_sentar(p, desde)
+	if v in [1, 4]:
+		p.parte("vincha", paleta)
+	elif v == 6:
+		p.parte("morrion_roto", paleta)
+	elif v in [0, 2, 3, 5, 7]:
+		p.parte("sombrero", paleta)
+		p.tubo([[Vector3(0, .955, .014), .05, .05, NEGRO, Poses.GORRO], [Vector3(0, .985, .014), .05, .05, NEGRO, Poses.GORRO]], 12, false)
+	_en_la_mano(p, tipo, false, paleta[2][0], v in [3, 4, 7])
+
+
+## Cambia el cuerpo de un personaje: panza saca el vientre hacia adelante y ancho ensancha el tronco.
+static func _engordar(p: Cuerpo, desde: int, panza: float, ancho: float) -> void:
+	for i in range(desde, p.v.size()):
+		var y := p.v[i].y
+		if absf(p.v[i].x) > .135 or y < .4 or y > .84:
+			continue
+		var w := smoothstep(.40, .47, y) * (1 - smoothstep(.76, .83, y)) * (1 - smoothstep(.105, .135, absf(p.v[i].x)))
+		var barriga := exp(-pow((y - .56) / .085, 2))
+		p.v[i].x *= 1 + ancho * w + panza * .45 * barriga * w
+		p.v[i].z *= 1 + ancho * w + panza * barriga * w * (1.25 if p.v[i].z > 0 else .5)
+
+
+## A caballo, los faldones descansan en el recado y no siguen a los muslos.
+static func _sentar(p: Cuerpo, desde: int) -> void:
+	const MUSLOS := [Poses.MUSLO_D, Poses.MUSLO_I]
+	for i in range(desde, p.v.size()):
+		var a := roundi(p.h[i * 4])
+		var b := roundi(p.h[i * 4 + 1])
+		if (a == Poses.PELVIS and b in MUSLOS) or (b == Poses.PELVIS and a in MUSLOS):
+			if p.v[i].z < -.02 or absf(p.v[i].x) > .118:  # la tela de atrás; el pantalón sigue doblando
+				p.h[i * 4 + 2] *= .5 if a == Poses.PELVIS else 1.0
+
+
+## Lo que lleva en la mano. vaina: si cuelga la del sable.
+static func _en_la_mano(p: Cuerpo, tipo: String, vaina: bool, vivo: Color, trabuco := false) -> void:
+	const P := Poses.PELVIS
+	var jefe := tipo in ["J", "K"]
+	var montado := tipo in ["C", "K", "L"]
 	if tipo == "L":
 		pass
 	elif tipo in ["I", "F"]:
-		_fusil(p)
+		if trabuco:
+			_trabuco(p)
+		else:
+			_fusil(p)
 	elif jefe or montado:
 		_sable(p)
 		p.filo = .4
-		if not poncho:  # la vaina
+		if vaina:
 			p.tubo([[Vector3(.1, .47, -.02), .012, .016, NEGRO, P, Poses.MUSLO_I, .2], [Vector3(.13, .2, -.16), .009, .012, NEGRO, P, Poses.MUSLO_I, .4]], 6)
 		p.filo = 0
 	elif tipo == "S":
@@ -816,6 +985,28 @@ static func _fusil(p: Cuerpo) -> void:
 	# Portafusil de cuero, tirante entre el guardamonte y la abrazadera
 	p.filo = .1
 	p.tubo([[Vector3(0, .2, -.034), .008, .0018, CUERO, A], [Vector3(0, .3, -.0225), .008, .0018, CUERO, A], [Vector3(0, .43, -.019), .008, .0018, CUERO, A], [Vector3(0, .555, -.0125), .008, .0018, CUERO, A]], 6)
+	p.filo = 0
+
+
+## Trabuco naranjero: corto, de caño de bronce que se abre en la boca.
+static func _trabuco(p: Cuerpo) -> void:
+	const A := Poses.ARMA
+	var oscura := MADERA.darkened(.35)
+	p.filo = .25
+	var l := []
+	for x: Array in [[0.0, -.036, .0135, .034], [.012, -.036, .0155, .0365], [.06, -.031, .0155, .034], [.11, -.023, .0145, .028], [.15, -.013, .0135, .0205], [.18, -.006, .0125, .0155], [.21, -.003, .0125, .0145],
+			[.235, .0, .0155, .018], [.27, .001, .0165, .02], [.34, .002, .0155, .0175], [.46, .003, .0145, .0155], [.50, .004, .011, .012]]:
+		l.append([Vector3(0, x[0], x[1]), x[2], x[3], oscura, A])
+	p.tubo(l, 12, false, true, 2.4)
+	p.filo = .85
+	var bronce := Color("9a7434")
+	p.tubo([[Vector3(0, .238, .0185), .0135, .0135, bronce, A], [Vector3(0, .36, .0185), .0125, .0125, bronce, A], [Vector3(0, .50, .0185), .0145, .0145, bronce, A], [Vector3(0, .57, .0185), .021, .021, bronce, A], [Vector3(0, .60, .0185), .029, .029, bronce, A],
+		[Vector3(0, .605, .0185), .027, .027, bronce, A], [Vector3(0, .585, .0185), .016, .016, NEGRO, A]], 12, false, false)
+	p.caja(Vector3(.027, .006, .07), Vector3(0, -.002, -.036), ORO, A)
+	p.caja(Vector3(.006, .078, .021), Vector3(-.0165, .272, .008), ACERO, A)
+	p.tubo([[Vector3(-.021, .253, .008), .004, .007, ACERO, A], [Vector3(-.022, .243, .024), .004, .005, ACERO, A], [Vector3(-.021, .25, .038), .004, .006, ACERO, A], [Vector3(-.02, .262, .041), .004, .005, ACERO, A]], 6)
+	p.caja(Vector3(.009, .006, .024), Vector3(-.02, .287, .036), ACERO, A, Vector3(.3, 0, 0))
+	p.tubo([[Vector3(0, .185, -.02), .0055, .0025, ORO, A], [Vector3(0, .23, -.038), .0055, .0025, ORO, A], [Vector3(0, .275, -.019), .0055, .0025, ORO, A]], 6)
 	p.filo = 0
 
 
