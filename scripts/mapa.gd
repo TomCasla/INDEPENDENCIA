@@ -9,6 +9,7 @@ const Habilidades := preload("res://scripts/habilidades.gd")
 const Categorias := preload("res://scripts/categorias.gd")
 const Tropa := preload("res://scripts/tropa.gd")
 const Historia := preload("res://scripts/historia.gd")
+const Partidas := preload("res://scripts/partidas.gd")
 const Capitulos := preload("res://scripts/capitulos.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Reglas := preload("res://scripts/reglas.gd")
@@ -43,7 +44,7 @@ const ZONAS := {"frontera": ["Frontera", Interfaz.COLORADO], "cercana": ["Zona c
 const ANCHO_PANEL := 408
 const ALTO_BARRA := 76
 const ALTO_FOTO := 230.0  # la del panel del lugar
-const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo en el panel. Cada camino lleva unos días y puede pasar algo.
+const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o tocá su botón «Viajar». Cada camino lleva unos días y puede pasar algo.
 [b]Partidas:[/b] las marcas con sables son bandidos o realistas que se sabe que andan por ahí. Si tomás ese camino, te los cruzás.
 [b]Expediciones:[/b] desde un lugar con realistas cerca podés salir a buscar pelea. Pasan los días hasta que ocurre algo; después de cada pelea, y cada 10 días sin novedad, elegís si seguís o volvés. Los heridos se reincorporan al volver. Con un general podés entrar en territorio realista desde los lugares de frontera: hay más peligro y mejor botín.
 [b]Pelear:[/b] una victoria paga 2 pesos por cada hombre que tenía el rival, 3 en territorio realista y 6 por una caravana. Las bajas quedan: si ganás se cura la mitad de los caídos; si no, un cuarto.
@@ -52,7 +53,7 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o elegilo
 [b]Categorías:[/b] milicia, enlistados, profesionales y élite. Cada batalla da experiencia a las unidades que pelearon; cuando les alcanza, pagás el ascenso en «Tu tropa», que sale bastante menos que reclutarlas ya formadas. Los que caen se llevan su experiencia, y los novatos bajan el promedio de la unidad.
 [b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad. Güemes da 450 pesos y hasta 20 jinetes; Belgrano, 600 pesos y hasta 30 infantes. Si se vence, no ascendés y el siguiente viene sin esa paga, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, y defender o conquistar una ciudad, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
-[b]Conquistas:[/b] desde un lugar vecino podés marchar sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas. Cada tanto un general avisa que va a atacar un pueblo del rey: si marchás a tiempo, sus hombres pelean a tu lado.
+[b]Conquistas:[/b] con «Conquistar», desde un lugar vecino, marchás sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas. Cada tanto un general avisa que va a atacar un pueblo del rey: si marchás a tiempo, sus hombres pelean a tu lado.
 [b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
 [b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. El capítulo 1 se cierra cuando Tupiza y Potosí son patriotas a la vez; en el camino hay pueblos realistas. Tarija es optativa.
 [b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. Con el mouse sobre un lugar ves sus datos. La línea roja es el frente. Si el mapa anda lento, en Opciones se le puede bajar el detalle. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
@@ -70,6 +71,7 @@ var _regiones: Image
 var _rutas: Array[PackedVector2Array] = []
 var _marca := Vector2.ZERO
 var _encima := ""  # lugar bajo el mouse
+var _en_boton := false  # el mouse está en el botón del lugar, no en el lugar
 var _region := 0
 var _mouse := Vector2(-1, -1)
 var _arrastra := false
@@ -81,6 +83,7 @@ var _tropa: PanelContainer  # el detalle que se abre al pasar por los hombres
 var _vuelo: Tween
 var _info: PanelContainer  # los datos del lugar bajo el mouse
 var _info_de := ""
+var _destinos: Control  # los botones para viajar o conquistar, al lado de cada lugar vecino
 
 
 func _ready() -> void:
@@ -160,10 +163,10 @@ func a_mapa(p: Vector2) -> Vector2:
 	return maqueta.a_mapa(p)
 
 
-## El centro de lo que se ve del mapa, sin contar el panel de la derecha ni la barra de abajo.
+## El centro de lo que se ve del mapa, sin contar los paneles ni la barra de abajo.
 func _medio() -> Vector2:
 	var v := get_viewport_rect().size
-	return Vector2((v.x - ANCHO_PANEL) / 2, (v.y - ALTO_BARRA) / 2)
+	return Vector2((v.x - ANCHO_PANEL) / 2 + 50, (v.y - ALTO_BARRA) / 2)
 
 
 ## El camino como una línea suave que pasa por todos sus puntos.
@@ -201,7 +204,7 @@ func _encuadrar(entero: bool) -> void:
 		for k: String in l:
 			a = a.min(_lugar(k))
 			b = b.max(_lugar(k))
-		margen = Vector2(320, 330)  # para los nombres y los paneles
+		margen = Vector2(400, 330)  # para los nombres y los paneles
 	var v := get_viewport_rect().size - Vector2(ANCHO_PANEL, 0) - margen
 	var z := minf(v.x / maxf(1, b.x - a.x), v.y / maxf(1, b.y - a.y))
 	if not entero:
@@ -244,6 +247,7 @@ func _process(delta: float) -> void:
 	var l: Dictionary = Campania.LUGARES[Campania.e.lugar]
 	maqueta.mover(_marca, viajando, l.lado, Maqueta.radio(Campania.e.lugar), delta)
 	_mirar()
+	_mover_destinos()
 	maqueta.marcar_caminos("" if viajando else Campania.e.lugar, _encima)
 	_mostrar_info()
 	dibujo.queue_redraw()
@@ -252,7 +256,14 @@ func _process(delta: float) -> void:
 func _mirar() -> void:
 	_encima = ""
 	_region = 0
-	if viajando or ui.hay_cartel() or get_viewport().gui_get_hovered_control() != null:
+	_en_boton = false
+	if viajando or ui.hay_cartel():
+		return
+	var arriba := get_viewport().gui_get_hovered_control()
+	if arriba:
+		if arriba.has_meta("lugar"):
+			_encima = arriba.get_meta("lugar")
+			_en_boton = true
 		return
 	var m := _mouse
 	var cerca := 1.0
@@ -444,7 +455,7 @@ func _armar_info() -> void:
 
 ## Al pasar el mouse por un lugar: quién lo tiene, cuántos lo defienden, voluntarios y días de viaje.
 func _mostrar_info() -> void:
-	_info.visible = _encima != "" and not _arrastra
+	_info.visible = _encima != "" and not _arrastra and not _en_boton
 	if not _info.visible:
 		_info_de = ""
 		return
@@ -497,6 +508,9 @@ static func _cuantas(n: int, que: String) -> String:
 # --- Paneles ---
 
 func _armar_paneles() -> void:
+	_destinos = Control.new()
+	_destinos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.raiz.add_child(_destinos)
 	var arriba := HBoxContainer.new()
 	arriba.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arriba.add_theme_constant_override("separation", 8)
@@ -511,14 +525,12 @@ func _armar_paneles() -> void:
 		b.pressed.connect(x[2])
 		ui._animar(b)
 		arriba.add_child(b)
-	# En qué anda el capítulo, al lado del botón que lo explica
-	var cinta := PanelContainer.new()
-	cinta.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cinta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cinta.add_theme_stylebox_override("panel", Adornos.Marco.new(16, 6))
-	arriba.add_child(cinta)
-	_estado.capitulo = ui._rico(330)
-	cinta.add_child(_estado.capitulo)
+	# Qué hacer: en qué anda el capítulo y el contrato
+	_estado.que = PanelContainer.new()
+	_estado.que.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_estado.que.add_theme_stylebox_override("panel", Adornos.Marco.new(20, 14))
+	_estado.que.position = Vector2(24, 90)
+	ui.raiz.add_child(_estado.que)
 
 	_armar_barra()
 
@@ -562,34 +574,30 @@ func _armar_barra() -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Adornos.Marco.new(20, 8))
 	ui.raiz.add_child(p)
-	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	p.offset_left = 24
-	p.offset_right = -ANCHO_PANEL - 48
 	p.offset_top = -24 - ALTO_BARRA
 	p.offset_bottom = -24
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 7)
+	h.add_theme_constant_override("separation", 18)
 	p.add_child(h)
-	for x: Array in [["fecha", "calendario", 1.5], ["plata", "moneda", .7], ["hombres", "hombres", 1.3], ["descanso", "fogata", 1.1], ["grado", "grado", 1.9]]:
+	for x: Array in [["fecha", "calendario"], ["plata", "moneda"], ["hombres", "hombres"], ["descanso", "fogata"], ["grado", "grado"]]:
 		if x[0] != "fecha":
 			var raya := VSeparator.new()
 			var e := StyleBoxLine.new()
-			e.color = Color("b98f45", .5)
+			e.color = Color(Adornos.FILO, .5)
 			e.vertical = true
 			raya.add_theme_stylebox_override("separator", e)
 			h.add_child(raya)
 		var c := HBoxContainer.new()
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_theme_constant_override("separation", 7)
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.size_flags_stretch_ratio = x[2]
+		c.add_theme_constant_override("separation", 12)
 		if x[0] == "hombres":
 			var b := Button.new()
 			b.name = "Hombres"
 			b.icon = Interfaz.ICONOS.hombres
 			b.add_theme_font_size_override("font_size", 22)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(func():
 				if not viajando:
@@ -656,7 +664,7 @@ func avisar(t: String) -> void:
 	w.tween_property(aviso, "modulate:a", 0.0, .6).set_delay(2.4)
 
 
-func _boton(donde: Container, t: String, accion: Callable, traba := "", icono := "") -> Button:
+func _boton(donde: Control, t: String, accion: Callable, traba := "", icono := "") -> Button:
 	var b := Button.new()
 	b.text = t
 	b.tooltip_text = traba
@@ -682,17 +690,107 @@ func actualizar() -> void:
 	_estado.descanso.add_theme_color_override("font_color", [Interfaz.VERDE, Interfaz.NARANJA, Interfaz.COLORADO][c])
 	_estado.descanso_pie.text = ["La tropa" if e.sin_descanso == 0 else "%s sin descansar" % _dias(e.sin_descanso), "Pelea con moral baja", "Se te van hombres"][c]
 	_estado.grado.text = Campania.GRADOS[e.grado].nombre if e.jefe else "Sin grado"
-	var n := Campania.quedan() if e.contrato else 0
-	_estado.grado_pie.text = "%s: %d de %d victorias · %s" % [e.contrato.jefe, e.contrato.victorias, Campania.CONTRATO.victorias, "vence hoy" if n <= 0 else _dias(n)] if e.contrato else ("Sin contrato" if e.jefe else "Falta un general que te tome")
-	_estado.grado_pie.add_theme_color_override("font_color", Interfaz.NARANJA if e.contrato and n <= 30 else Interfaz.APAGADO)
+	_estado.grado_pie.text = "Con %s" % e.jefe if e.contrato else ("Sin contrato" if e.jefe else "Sin general")
 	_estado.sitio.visible = not e.sitio.is_empty()
 	if e.sitio:
 		_estado.cerco.text = "%s sitiada: %s" % [Campania.LUGARES[e.sitio.lugar].nombre, "hoy es el asalto" if Campania.faltan() == 0 else "el asalto es en %s" % _dias(Campania.faltan())]
 		_estado.sitio.reset_size.call_deferred()
-	_estado.capitulo.text = Capitulos.resumen()
+	_armar_que_hacer()
+	_armar_destinos()
 	_armar_lugar()
 	_info_de = ""
 	maqueta.actualizar("" if viajando else e.lugar)
+
+
+## Arriba a la izquierda: el objetivo del capítulo y el contrato, con lo que llevás cumplido de cada uno.
+func _armar_que_hacer() -> void:
+	var p: PanelContainer = _estado.que
+	for x in p.get_children():
+		p.remove_child(x)
+		x.queue_free()
+	var e := Campania.e
+	var v := ui._columna(7)
+	p.add_child(v)
+	v.add_child(ui._titulo("Qué hacer", 26))
+	var l := [[Capitulos.resumen(), Campania.OBJETIVO.filter(func(k: String): return Campania.propia(k)).size(), Campania.OBJETIVO.size()]]
+	if e.contrato:
+		l.append(["[b]Contrato con %s.[/b] %d de %d victorias, %s" % [e.contrato.jefe, e.contrato.victorias, Campania.CONTRATO.victorias, _plazo()], e.contrato.victorias, Campania.CONTRATO.victorias])
+	elif e.jefe:
+		l.append(["[b]Contrato.[/b] " + _donde_firmar(), 0, 0])
+	else:
+		l.append(["[b]Conseguir un general.[/b] Con %d hombres, presentate ante Güemes, en %s, o Belgrano, en %s" % [Campania.PARA_JEFE, Campania.LUGARES[Campania.sede("Güemes")].nombre, Campania.LUGARES[Campania.sede("Belgrano")].nombre], 0, 0])
+	for x: Array in l:
+		var r := ui._rico(290)
+		r.add_theme_font_size_override("normal_font_size", 19)
+		r.add_theme_font_size_override("bold_font_size", 19)
+		r.text = x[0]
+		v.add_child(r)
+		if x[2]:
+			v.add_child(Adornos.Pasos.new(x[1], x[2]))
+	p.reset_size.call_deferred()
+
+
+## Un botón al lado de cada lugar al que se puede ir desde acá.
+func _armar_destinos() -> void:
+	for x in _destinos.get_children():
+		_destinos.remove_child(x)
+		x.queue_free()
+	var e := Campania.e
+	if viajando or Campania.sitio_en(e.lugar):
+		return
+	for s: Array in Campania.caminos_de(e.lugar):
+		var mia := Campania.propia(s[1])
+		if not mia and not e.jefe:
+			continue
+		var d: Dictionary = Campania.LUGARES[s[1]]
+		var traba := "" if mia else Campania.traba_conquista()
+		var con := "" if mia else Campania.ofensiva_en(s[1])
+		var p := Campania.partida_en(s[0]) if mia else {}
+		var b := _boton(_destinos, ("Viajar" if mia else "Conquistar") + (" con " + con if con else ""), (_confirmar if mia else _confirmar_conquista).bind(s[0]), traba, "pasos" if mia else "batalla")
+		b.name = ("Ir_" if mia else "Tomar_") + s[1]
+		b.set_meta("lugar", s[1])
+		b.set_meta("texto", b.text)
+		b.tooltip_text = "%s, %s" % [d.nombre, _dias(Campania.CAMINOS[s[0]].dias)] + ("\n" + traba if traba else "") + ("\nEn ese camino: %s" % Campania.rumor(p) if p else "")
+		b.add_theme_font_override("font", Interfaz.TEXTO)
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_constant_override("icon_max_width", 20)
+		for c: Array in [["normal", "1f4e96" if mia else "7d211b"], ["hover", "3268b0" if mia else "a32c24"], ["pressed", "1b3d6d" if mia else "5e1712"], ["disabled", "241a14"]]:
+			b.add_theme_stylebox_override(c[0], ui._caja(Color(c[1]), 12, 5, Interfaz.NARANJA if p else (Interfaz.DORADO if traba == "" else Color("6b5636"))))
+		b.add_theme_color_override("font_color", Color.WHITE)
+
+
+## Los acompaña con el mapa. Si el lugar quedó fuera de la vista, van contra el borde y dicen cuál es.
+func _mover_destinos() -> void:
+	_destinos.visible = not viajando and zoom >= 1.2
+	if not _destinos.visible:
+		return
+	var v := get_viewport_rect().size
+	var ve := Rect2(24, 90, v.x - ANCHO_PANEL - 72, v.y - ALTO_BARRA - 130)
+	var ocupado: Array[Rect2] = [_estado.que.get_rect().grow(6)]
+	for b: Button in _destinos.get_children():
+		var k: String = b.get_meta("lugar")
+		var c := a_pantalla(_lugar(k))
+		var fuera := not ve.grow(10).has_point(c)
+		var t: String = b.get_meta("texto") + (" a " + Campania.LUGARES[k].nombre if fuera else "")
+		if fuera and not Campania.propia(k):
+			t = "%s: %s" % [Campania.LUGARES[k].nombre, b.get_meta("texto").to_lower()]
+		if b.text != t:
+			b.text = t
+			b.reset_size()
+		var l: int = Campania.LUGARES[k].lado
+		var p := c + Vector2(Maqueta.radio(k) * zoom * 1.12 + 6, 16 if l == 1 else -18)
+		if Campania.LUGARES[k].has("jefe") and l == 1:
+			p.y += 18  # abajo del nombre va el del general
+		var r := Rect2(p.clamp(ve.position, ve.end - b.size), b.size)
+		for i in ocupado.size():
+			for o in ocupado:
+				if o.intersects(r):
+					if o == ocupado[0]:
+						r.position.x = o.end.x + 2
+					else:
+						r.position.y = o.end.y + 4
+		ocupado.append(r)
+		b.position = r.position
 
 
 func _armar_lugar() -> void:
@@ -729,7 +827,7 @@ func _armar_lugar() -> void:
 	var sitio := Campania.sitio_en(e.lugar)
 	var general := Campania.general_en(e.lugar)
 	var r := ui._rico(ANCHO_PANEL - 56)
-	r.text = "%s   ·   %s   ·   %d voluntarios\n%s" % ["Ciudad" if l.ciudad else "Pueblo", Interfaz._pintar(z[0], z[1]), e.voluntarios[e.lugar], l.texto]
+	r.text = "%s · %s\n%s" % ["Base de %s" % general if general else "Ciudad" if l.ciudad else "Pueblo", Interfaz._pintar(z[0], z[1]), l.texto]
 	if sitio:
 		r.text = Interfaz._pintar("[b]Sitiada[/b] por unos %d realistas. El asalto es en %s." % [_redondo(sitio.hombres), _dias(Campania.faltan())], Interfaz.NARANJA) + "\nLa defienden %d vecinos y vos, con %d hombres." % [e.ciudades[e.lugar].guarnicion, Campania.en_pie()]
 	r.add_theme_font_size_override("normal_font_size", 19)
@@ -738,53 +836,55 @@ func _armar_lugar() -> void:
 	r.add_theme_color_override("font_outline_color", Color("1a1412"))
 	r.add_theme_constant_override("outline_size", 7)
 	v.add_child(r)
-	_boton(v, "Tu tropa y reclutar", _ver_tropa, "", "hombres")
+	_accion(v, "Tu tropa", "%d %s para reclutar" % [e.voluntarios[e.lugar], "voluntario" if e.voluntarios[e.lugar] == 1 else "voluntarios"] if e.voluntarios[e.lugar] else "Sin voluntarios por ahora", "hombres", _ver_tropa)
 	var alcanza := Habilidades.puede_alguna(e.habilidades, e.experiencia)
-	var tuyo := _boton(v, "Tu general: ¡habilidad nueva!" if alcanza else "Tu general: %d puntos" % e.experiencia, _ver_general, "", "G")
+	var tuyo := _accion(v, "Tu general", "Podés aprender una habilidad" if alcanza else "%d puntos de experiencia" % e.experiencia, "G", _ver_general)
 	tuyo.name = "General"
-	tuyo.tooltip_text = "Tenés %d puntos de experiencia para aprender habilidades" % e.experiencia
 	if alcanza:
 		tuyo.add_theme_color_override("font_color", Interfaz.VERDE)
-	_boton(v, "Descansar %d días" % Campania.DESCANSO, _descansar, "" if e.peleas > 0 or e.sin_descanso > 0 else "La tropa ya está descansada", "fogata")
 	if e.jefe:
-		_boton(v, "Defensas: %d vecinos" % e.ciudades[e.lugar].guarnicion, _ver_defensas, "", "defensa").name = "Defensas"
+		_accion(v, "Defensas", "%d vecinos" % e.ciudades[e.lugar].guarnicion, "defensa", _ver_defensas).name = "Defensas"
 	if sitio:
-		_boton(v, "Esperar el asalto", _esperar_asalto, "", "saltear")
-		_boton(v, "Salir a romper el cerco", _romper_cerco, Campania.traba_salida(), "batalla")
-		_panel.reset_size.call_deferred()
-		return
-	if general and e.jefe == "":
+		_accion(v, "Esperar el asalto", "Defenderla con los vecinos", "saltear", _esperar_asalto)
+		_accion(v, "Salir a romper el cerco", "Pelear afuera, a campo abierto", "batalla", _romper_cerco, Campania.traba_salida())
+	elif general and e.jefe == "":
 		var traba := Campania.traba_jefe()
-		_boton(v, "Presentarte ante %s" % general, _presentarse, traba, "G")
-		if traba:
-			var a := ui._rico(ANCHO_PANEL - 56)
-			a.text = Interfaz._pintar("%s para que %s te tome." % [traba, general], Interfaz.APAGADO)
-			a.add_theme_font_size_override("normal_font_size", 18)
-			v.add_child(a)
+		_accion(v, "Presentarte ante %s" % general, "Te ofrece ser capitán", "grado", _presentarse, traba)
 	elif Campania.puede_firmar():
-		_boton(v, "Firmar con %s" % general, _ofrecer, "", "G")
-	elif e.jefe and e.contrato.is_empty():
-		var a := ui._rico(ANCHO_PANEL - 56)
-		a.text = Interfaz._pintar(_donde_firmar(), Interfaz.APAGADO)
-		a.add_theme_font_size_override("normal_font_size", 18)
-		v.add_child(a)
-	if Campania.zonas_de_expedicion():
-		_boton(v, "Ir de expedición", _elegir_expedicion, "", "batalla").name = "Expedicion"
-	v.add_child(ui._titulo("Viajar a", 27))
-	for s: Array in Campania.salidas(e.lugar):
-		var d: Dictionary = Campania.LUGARES[s[1]]
-		var p := Campania.partida_en(s[0])
-		_boton(v, "%s, %s" % [d.nombre, _dias(Campania.CAMINOS[s[0]].dias)], _confirmar.bind(s[0]), "", "choque" if p else "").name = "Ir_" + s[1]
-		if p:
-			var a := ui._rico(ANCHO_PANEL - 56)
-			a.text = Interfaz._pintar("En ese camino: %s" % Campania.rumor(p), Interfaz.NARANJA)
-			a.add_theme_font_size_override("normal_font_size", 18)
-			v.add_child(a)
-	if e.jefe:
-		for s: Array in Campania.frentes(e.lugar):
-			var con := Campania.ofensiva_en(s[1])
-			_boton(v, "Conquistar %s%s, %s" % [Campania.LUGARES[s[1]].nombre, " con " + con if con else "", _dias(Campania.CAMINOS[s[0]].dias)], _confirmar_conquista.bind(s[0]), Campania.traba_conquista(), "batalla").name = "Tomar_" + s[1]
+		_accion(v, "Firmar con %s" % general, "Un contrato nuevo", "grado", _ofrecer)
+	if not sitio and Campania.zonas_de_expedicion():
+		_accion(v, "Ir de expedición", "Buscar pelea en los alrededores", "batalla", _elegir_expedicion).name = "Expedicion"
+	_accion(v, "Descansar %d días" % Campania.DESCANSO, "Se recupera el ánimo", "fogata", _descansar, "" if e.peleas > 0 or e.sin_descanso > 0 else "La tropa ya está descansada")
 	_panel.reset_size.call_deferred()
+
+
+## Un renglón del panel: el ícono, qué se hace y, abajo, un dato. Con una traba queda apagado y la dice.
+func _accion(donde: Container, t: String, dato: String, icono: String, accion: Callable, traba := "") -> Button:
+	var b := Button.new()
+	b.text = t
+	b.disabled = traba != ""
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y = 64
+	b.add_theme_font_size_override("font_size", 23)
+	for e: Array in [["normal", "3a281c"], ["hover", "63452e"], ["pressed", "7a4b22"], ["disabled", "1c1410"]]:
+		var s := ui._caja(Color(e[1], .92), 14, 5, Color("6b5636") if e[0] == "disabled" else Adornos.FILO)
+		s.content_margin_left = 60
+		b.add_theme_stylebox_override(e[0], s)
+	var pie := ui._subtitulo(b, traba if traba else dato, 18)
+	pie.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	pie.offset_left = 60
+	pie.offset_top += 3
+	pie.add_theme_color_override("font_color", Color("8a7a60") if traba else Color("d6c4a0"))
+	var i := ui._icono(icono, 28)
+	b.add_child(i)
+	i.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE)
+	i.offset_left += 16
+	i.offset_right += 16
+	i.modulate.a = .4 if traba else 1.0
+	b.pressed.connect(accion)
+	ui._animar(b)
+	donde.add_child(b)
+	return b
 
 
 ## Achica el hueco de la foto lo que haga falta para que el panel no se salga de la pantalla.
@@ -1465,7 +1565,11 @@ func _preguntar_marcha() -> void:
 
 
 func _pausa_expedicion() -> void:
-	ui.con("pausa", 150).cartel("Pausa", "", [["Seguir", _preguntar], ["Opciones", _ver_opciones.bind(_pausa_expedicion)], ["Cómo se juega", _ayuda.bind(_pausa_expedicion)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
+	ui.pausar("Pausa", _donde_va(), [["Seguir", _preguntar], ["Opciones", _ver_opciones.bind(_pausa_expedicion)], ["Cómo se juega", _ayuda.bind(_pausa_expedicion)], ["Menú principal", _al_menu]])
+
+
+func _donde_va() -> String:
+	return "%s, %s\nLa partida se guarda sola" % [Campania.LUGARES[Campania.e.lugar].nombre, Campania.fecha()]
 
 
 func _volver() -> void:
@@ -1618,8 +1722,8 @@ func _ayuda(volver: Callable) -> void:
 func _pausar() -> void:
 	if viajando:
 		return
-	ui.con("pausa", 150).cartel("Pausa", "", [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
-		["Créditos", func(): ui.cartel("Créditos", Creditos.TEXTO, [["Volver", _pausar]], 1100)], ["Menú principal", _al_menu]], 420, true, "La partida se guarda sola")
+	ui.pausar("Pausa", _donde_va(), [["Seguir", func(): pass], ["Guardar partida", _ver_guardar], ["Cargar partida", _ver_cargar], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
+		["Créditos", func(): ui.cartel("Créditos", Creditos.TEXTO, [["Volver", _pausar]], 1100)], ["Menú principal", _al_menu]])
 
 
 func _ver_guardar() -> void:
@@ -1629,20 +1733,7 @@ func _ver_guardar() -> void:
 
 ## listo recibe lo que pasó al guardar, o nada si se vuelve sin guardar.
 func _elegir_donde(listo: Callable) -> void:
-	var l := []
-	for n in range(1, Campania.PARTIDAS_GUARDADAS + 1):
-		var r := Campania.resumen(n)
-		l.append(["%d. %s" % [n, r if r else "Vacía"], _guardar_en.bind(n, listo) if r == "" else _reemplazar.bind(n, r, listo)])
-	l.append_array([[], ["Volver", (func(): pass) if listo == avisar else listo]])
-	ui.con("despacho", 150).cartel("Guardar partida", "[center]Elegí dónde guardarla.[/center]", l, 640, true)
-
-
-func _reemplazar(n: int, r: String, listo: Callable) -> void:
-	ui.con("despacho").cartel("¿Reemplazar la partida %d?" % n, "[center]Se pierde la que estaba guardada: %s.[/center]" % r, [["Reemplazar", _guardar_en.bind(n, listo)], ["Volver", _elegir_donde.bind(listo)]], 640)
-
-
-func _guardar_en(n: int, listo: Callable) -> void:
-	listo.call("Partida %d guardada" % n if Campania.guardar(n) else "No se pudo guardar: revisá el espacio del disco")
+	Partidas.guardar(ui, listo, (func(): pass) if listo == avisar else listo)
 
 
 func _ver_cargar() -> void:
@@ -1650,11 +1741,11 @@ func _ver_cargar() -> void:
 
 
 func _ver_cargar_o(volver: Callable) -> void:
-	ui.cartel_cargar(Campania, func(): get_tree().reload_current_scene.call_deferred(), volver, true)
+	Partidas.cargar(ui, func(): get_tree().reload_current_scene.call_deferred(), volver, true)
 
 
 func _ver_opciones(volver: Callable) -> void:
-	ui.con("pausa", 150).cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", volver]])
+	ui.opciones(Opciones.valores, _opcion, volver)
 
 
 func _opcion(k: String, v: Variant) -> void:

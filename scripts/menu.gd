@@ -1,6 +1,6 @@
 extends Control
-## Menú principal. El fondo son capas: los Andes, banderas, próceres y chispas.
-## De dónde sale cada imagen: imagenes/CREDITOS.txt.
+## Menú principal: los dos ejércitos formados antes de la batalla y, abajo, la franja de botones.
+## El fondo es una escena del juego (herramientas/sacar_menu.gd) y la bandera flamea encima, sobre el asta.
 
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
@@ -10,15 +10,20 @@ const BANDERA := preload("res://scripts/bandera.gdshader")
 const Campania := preload("res://scripts/campania.gd")
 const Guia := preload("res://scripts/guia.gd")
 const Paginas := preload("res://scripts/paginas.gd")
+const Adornos := preload("res://scripts/adornos.gd")
+const LIENZO := Vector2(1600, 900)
 const BATALLA := "res://escenas/batalla.tscn"
+const Partidas := preload("res://scripts/partidas.gd")
 const Capitulos := preload("res://scripts/capitulos.gd")
 const MAPA := "res://escenas/campania.tscn"
 const PERSONALIZADA := "res://escenas/personalizada.tscn"
 
 var ui: Interfaz
 var son: Sonidos
-var _capas: Array[Array] = []  # [nodo, cuánto se corre con el mouse, posición]
 var _escena: Control
+var _franja: Control
+var _nombre: Control
+var _t := 0.0
 
 
 func _ready() -> void:
@@ -35,117 +40,58 @@ func _ready() -> void:
 	_armar_menu()
 	if Capitulos.al_abrir:
 		Capitulos.al_abrir = false
-		_capitulos()
+		_nueva()
 
 
 # --- Fondo ---
 
 func _armar_fondo() -> void:
-	var fondo := TextureRect.new()
-	fondo.texture = preload("res://imagenes/fondo.jpg")
-	fondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fondo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	add_child(fondo)
-	fondo.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	fondo.pivot_offset_ratio = Vector2(.6, .4)
-	var w := fondo.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-	w.tween_property(fondo, "scale", Vector2.ONE * 1.07, 28.0).from(Vector2.ONE * 1.01)
-	w.tween_property(fondo, "scale", Vector2.ONE * 1.01, 28.0)
-
-	# Todo lo demás se dibuja en 1600 x 900, pegado abajo a la derecha
+	# Se dibuja en 1600 x 900 y se agranda hasta cubrir la ventana
 	_escena = Control.new()
+	_escena.size = LIENZO
+	_escena.pivot_offset = LIENZO / 2
+	_escena.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_escena)
-	_escena.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
-	_bandera_realista(Vector2(1452, 372), Vector2(116, 92))
-	_pano(Rect2(697, 71, 312, 272), false, 14.0)  # en el asta que lleva Belgrano
-	_imagen(preload("res://imagenes/proceres.png"), Rect2(-50, -30, 1680, 945), 14.0)
-	_chispas()
+	var f := TextureRect.new()
+	f.texture = preload("res://imagenes/menu.jpg")
+	f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	f.size = LIENZO
+	f.mouse_filter = MOUSE_FILTER_IGNORE
+	_escena.add_child(f)
+	var p := ColorRect.new()
+	p.position = Vector2(909, 357)
+	p.size = Vector2(168, 184)
+	p.modulate = Color(.80, .75, .70)  # la luz de la tarde
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = BANDERA
+	p.material = m
+	_escena.add_child(p)
 
-	# Oscurece el lado del menú y los bordes
+	# Oscurece arriba, para el título
 	var g := Gradient.new()
-	g.offsets = [0.0, .3, .52]
-	g.colors = [Color(.05, .03, .02, .93), Color(.05, .03, .02, .78), Color(.05, .03, .02, 0)]
+	g.offsets = [0.0, .3, .62]
+	g.colors = [Color(.05, .035, .025, .86), Color(.05, .035, .025, .5), Color(.05, .035, .025, 0)]
 	var t := GradientTexture2D.new()
 	t.gradient = g
+	t.fill_to = Vector2(0, 1)
 	var sombra := TextureRect.new()
 	sombra.texture = t
 	sombra.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sombra.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(sombra)
 	sombra.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	for c in get_children():
-		if c is Control:
-			_sin_mouse(c)
 
 
-func _sin_mouse(c: Control) -> void:
-	c.mouse_filter = MOUSE_FILTER_IGNORE
-	for x in c.get_children():
-		if x is Control:
-			_sin_mouse(x)
-
-
-func _imagen(t: Texture2D, r: Rect2, corre: float) -> TextureRect:
-	var i := TextureRect.new()
-	i.texture = t
-	i.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	i.position = r.position - Vector2(1600, 900)
-	i.size = r.size
-	_escena.add_child(i)
-	_capas.append([i, corre, i.position])
-	return i
-
-
-## El paño de una bandera, que flamea con bandera.gdshader.
-func _pano(r: Rect2, realista: bool, corre: float) -> ColorRect:
-	var p := ColorRect.new()
-	p.position = r.position - Vector2(1600, 900)
-	p.size = r.size
-	var m := ShaderMaterial.new()
-	m.shader = BANDERA
-	m.set_shader_parameter("realista", realista)
-	p.material = m
-	_escena.add_child(p)
-	_capas.append([p, corre, p.position])
-	return p
-
-
-## La de la columna realista, a lo lejos.
-func _bandera_realista(en: Vector2, tam: Vector2) -> void:
-	var p := _pano(Rect2(en, tam), true, 5.0)
-	p.modulate = Color(.95, .84, .74)
-	var a := ColorRect.new()
-	a.color = Color("2e1c12")
-	a.position = Vector2(-3, 4)
-	a.size = Vector2(3, 330)
-	p.add_child(a)
-
-
-func _chispas() -> void:
-	var c := CPUParticles2D.new()
-	c.position = Vector2(-450, 20)
-	c.amount = 46
-	c.lifetime = 7.0
-	c.preprocess = 7.0
-	c.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	c.emission_rect_extents = Vector2(620, 10)
-	c.direction = Vector2(.35, -1)
-	c.spread = 25
-	c.gravity = Vector2(6, -9)
-	c.initial_velocity_min = 40
-	c.initial_velocity_max = 120
-	c.scale_amount_min = 1.5
-	c.scale_amount_max = 3.5
-	var g := Gradient.new()
-	g.offsets = [0.0, .15, .6, 1.0]
-	g.colors = [Color(1, .8, .4, 0), Color(1, .75, .35, .9), Color(1, .45, .15, .6), Color(.8, .2, .05, 0)]
-	c.color_ramp = g
-	_escena.add_child(c)
-
-
+## El fondo respira despacio y se corre apenas con el mouse.
 func _process(delta: float) -> void:
+	_t += delta
+	_nombre.visible = not ui.hay_pantalla()
+	_franja.visible = _nombre.visible
 	var m := (get_local_mouse_position() / size - Vector2(.5, .5)).clampf(-.5, .5)
-	for x in _capas:
-		x[0].position = x[0].position.lerp(x[2] - m * x[1], minf(1, delta * 4))
+	var k := maxf(size.x / LIENZO.x, size.y / LIENZO.y) * (1.035 - .015 * cos(_t * .11))
+	_escena.scale = Vector2.ONE * k
+	_escena.position = _escena.position.lerp((size - LIENZO) / 2 - m * 18, 1.0 if _t == delta else minf(1, delta * 4))
 
 
 # --- Menú ---
@@ -153,52 +99,108 @@ func _process(delta: float) -> void:
 func _armar_menu() -> void:
 	var v := VBoxContainer.new()
 	v.theme = ui.tema
-	v.add_theme_constant_override("separation", 10)
+	v.mouse_filter = MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 2)
 	add_child(v)
-	v.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT)
-	v.grow_vertical = GROW_DIRECTION_BOTH
-	v.offset_left = 90
-	var e := TextureRect.new()
-	e.texture = preload("res://imagenes/armas.png")
-	e.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	e.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	e.custom_minimum_size = Vector2(430, 170)
-	e.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	e.mouse_filter = MOUSE_FILTER_IGNORE
-	v.add_child(e)
-	var t := ui._titulo("Independencia", 78)
-	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, .8))
+	v.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+	v.offset_top = 30
+	_nombre = v
+	var t := ui._titulo("Independencia", 128)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, .7))
 	t.add_theme_constant_override("shadow_offset_y", 4)
 	v.add_child(t)
-	var s := ui._titulo("Provincias Unidas, 1816", 30)
-	s.add_theme_color_override("font_color", Interfaz.CLARO)
-	v.add_child(s)
-	var aire := Control.new()
-	aire.custom_minimum_size.y = 6
-	v.add_child(aire)
-	for x: Array in [
-		["Campaña", _campania], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar", _como_jugar],
-		["Opciones", _ver_opciones], ["Créditos", _ver_creditos], ["Salir", get_tree().quit],
-	]:
+	var h := HBoxContainer.new()
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 22)
+	v.add_child(h)
+	for i in 3:
+		if i == 1:
+			var s := ui._titulo("Provincias Unidas, 1816", 30)
+			s.add_theme_color_override("font_color", Color("f4f1e6"))
+			h.add_child(s)
+			continue
+		var c := Adornos.Cinta.new(6)
+		c.llena = true
+		c.custom_minimum_size.x = 190
+		c.size_flags_horizontal = 0
+		c.size_flags_vertical = SIZE_SHRINK_CENTER
+		h.add_child(c)
+	_armar_franja()
+
+
+## Los botones de abajo. Se rehace si cambian las partidas guardadas.
+func _armar_franja() -> void:
+	if _franja:
+		remove_child(_franja)
+		_franja.queue_free()
+	_franja = VBoxContainer.new()
+	_franja.theme = ui.tema
+	_franja.add_theme_constant_override("separation", 0)
+	add_child(_franja)
+	_franja.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	_franja.grow_vertical = GROW_DIRECTION_BEGIN
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	_franja.add_child(h)
+	var d := Campania.datos(0)
+	var l := []
+	if d:
+		l.append(["Continuar", "%s, %s\n%d hombres" % [Campania.LUGARES[d.lugar].nombre, d.fecha, d.hombres], _continuar])
+	l.append_array([
+		["Nueva campaña", "Tres capítulos,\ndel norte al Perú", _nueva],
+		["Cargar partida", "Tus partidas\nguardadas", _cargar if Campania.hay_para_cargar() else Callable()],
+		["Batalla personalizada", "Armá los dos ejércitos\ny elegí el campo", _ir_a.bind(PERSONALIZADA)],
+		["Cómo jugar", "Una batalla guiada\nde pocos turnos", _como_jugar],
+	])
+	for i in l.size():
+		var b := Button.new()
+		b.text = l[i][0]
+		b.custom_minimum_size.y = 132
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 31)
+		var azul: bool = i == 0
+		for e: Array in [["normal", "1f4e96" if azul else "16100c"], ["hover", "3268b0" if azul else "4a3222"], ["pressed", "1b3d6d" if azul else "3a281c"], ["disabled", "16100c"]]:
+			var s := ui._caja(Color(e[1], 1.0 if azul else .92), 8, 10)
+			s.border_width_bottom = 0
+			s.border_width_right = 0
+			s.border_width_left = 1 if i else 0
+			b.add_theme_stylebox_override(e[0], s)
+		var pie := ui._subtitulo(b, l[i][1], 19, 2)
+		pie.offset_top -= 8
+		pie.offset_bottom -= 8
+		pie.add_theme_color_override("font_color", Color.WHITE if azul else Interfaz.CLARO)
+		if azul:
+			b.add_theme_color_override("font_color", Color.WHITE)
+		b.disabled = not l[i][2].is_valid()
+		if b.disabled:
+			pie.text = "Todavía no hay\nninguna"
+			pie.add_theme_color_override("font_color", Color("8a7a60"))
+		else:
+			b.pressed.connect(l[i][2])
+		ui._animar(b)
+		h.add_child(b)
+	var p := PanelContainer.new()
+	var e := StyleBoxFlat.new()
+	e.bg_color = Color("0a0705", .96)
+	p.add_theme_stylebox_override("panel", e)
+	p.custom_minimum_size.y = 56
+	_franja.add_child(p)
+	var abajo := HBoxContainer.new()
+	abajo.alignment = BoxContainer.ALIGNMENT_CENTER
+	abajo.add_theme_constant_override("separation", 24)
+	p.add_child(abajo)
+	for x: Array in [["Opciones", _ver_opciones], ["Créditos", _ver_creditos], ["Salir", get_tree().quit]]:
 		var b := Button.new()
 		b.text = x[0]
-		b.custom_minimum_size = Vector2(430, 58)
-		b.size_flags_horizontal = SIZE_SHRINK_BEGIN
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 29)
-		v.add_child(b)
+		ui._llano(b, 21, 16)
+		b.add_theme_font_override("font", Interfaz.TEXTO)
+		b.add_theme_color_override("font_color", Interfaz.CLARO)
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
 		b.pressed.connect(x[1])
 		ui._animar(b)
-
-
-func _campania() -> void:
-	var l := []
-	if Campania.hay_guardada():
-		l.append(["Continuar", _continuar])
-	if Campania.hay_para_cargar():
-		l.append(["Cargar partida", func(): ui.cartel_cargar(Campania, _ir_a.bind(MAPA), _campania)])
-	l.append_array([["Nueva campaña", _capitulos], ["La batalla del valle", _valle], ["Volver", func(): pass]])
-	ui.con("marcha", 170).cartel("Campaña", "", l, 640, true)
+		abajo.add_child(b)
 
 
 func _continuar() -> void:
@@ -206,19 +208,12 @@ func _continuar() -> void:
 		_ir_a(MAPA)
 
 
-func _capitulos() -> void:
-	Capitulos.mostrar(ui, _campania, _nueva)
+func _cargar() -> void:
+	Partidas.cargar(ui, _ir_a.bind(MAPA), func(): pass, false, _armar_franja)
 
 
 func _nueva() -> void:
-	var t := "¿Qué tan bien piensan los rivales en las peleas?\nSus tropas valen siempre lo mismo que las tuyas."
-	if Campania.hay_guardada():
-		t += "\n\n[b]Reemplaza a la partida automática.[/b] Las que guardaste aparte quedan como están."
-	ui.con("general", 170).cartel("Capítulo 1: Campaña del Norte", "[center]%s[/center]" % t, [["Fácil", _nombrar.bind("facil")], ["Normal", _nombrar.bind("normal")], ["Difícil", _nombrar.bind("dificil")], [], ["Volver", _capitulos]], 640, true)
-
-
-func _nombrar(nivel: String) -> void:
-	ui.pedir_nombre("", Campania.NOMBRE_MAX, _prologo.bind(nivel), _nueva)
+	Capitulos.nueva(ui, _prologo, func(): pass)
 
 
 ## La campaña arranca con la batalla del valle, que se puede saltear.
@@ -234,8 +229,8 @@ func _valle() -> void:
 
 
 func _como_jugar() -> void:
-	ui.con("tropa", 170).cartel("Cómo jugar", "[center]La batalla guiada es corta: en unos pocos turnos probás todo.[/center]",
-		[["Batalla guiada", _guiada], ["Cómo es la campaña", Paginas.mostrar.bind(ui, _como_jugar)], ["Volver", func(): pass]], 640, true)
+	ui.con("tropa", 170).cartel("Cómo jugar", "[center]La batalla guiada es corta: en unos pocos turnos probás todo.\nLa del valle es entera: la primera de la campaña, suelta.[/center]",
+		[["Batalla guiada", _guiada], ["La batalla del valle", _valle], ["Cómo es la campaña", Paginas.mostrar.bind(ui, _como_jugar)], ["Volver", func(): pass]], 640, true)
 
 
 func _guiada() -> void:
@@ -251,7 +246,7 @@ func _ir_a(escena: String) -> void:
 
 
 func _ver_opciones() -> void:
-	ui.con("pausa", 150).cartel("Opciones", ui.cuerpo_opciones(Opciones.valores, _opcion), [["Volver", func(): pass]])
+	ui.opciones(Opciones.valores, _opcion, func(): pass)
 
 
 func _opcion(k: String, v: Variant) -> void:

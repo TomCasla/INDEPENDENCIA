@@ -47,6 +47,7 @@ func dice(t: String) -> bool:
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	Campania.ARCHIVO = "user://prueba-capitulos.sav"
 	for n in 4: DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(n)))
@@ -63,37 +64,34 @@ func pantalla() -> void:
 	for n in 4: DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(n)))
 	change_scene_to_file.call_deferred("res://escenas/menu.tscn")
 	await escena("Menu")
-	await boton("Campaña")
 	await boton("Nueva campaña")
 	await foto("k-1-capitulos")
-	ok(buscar("Próximamente").disabled, "el 2 no se juega")
 	for i in 3:
-		var b: Array = root.find_children("*", "Button", true, false).filter(func(x): return x.text == "De qué trata" and not x.is_queued_for_deletion())
-		await clic(root.get_final_transform() * b[i].get_global_rect().get_center())
+		await boton("Capitulo%d" % (i + 1))
+		ok((buscar("Empezar la campaña") != null) == (i == 0), "solo se juega el 1")
+		await boton("De qué trata")
 		await foto("k-2-%d" % (i + 1))
 		while buscar("Siguiente"):
 			await boton("Siguiente")
 			await foto("k-2-%d-%d" % [i + 1, 2 if buscar("Siguiente") or i else 3])
 		await boton("Volver")
-		await create_timer(.2).timeout
-	await boton("Jugar")
-	ok(buscar("Normal") != null, "Jugar pide la dificultad")
+	await boton("Capitulo1")
+	ok(buscar("Normal") != null, "se elige la dificultad ahí mismo")
 	await boton("Volver")
-	await boton("Volver")
-	ok(buscar("Nueva campaña") != null, "vuelve al cartel de la campaña")
+	ok(not current_scene.ui.hay_cartel(), "vuelve al menú")
 	for jefe in ["Güemes", "Belgrano"]:
 		var e := partida(jefe)
 		Campania._tomar("tupiza")
 		change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 		await escena("Campania")
-		ok(dice("falta tomar Potosí"), "dice qué falta")
+		ok(dice("Falta tomar Potosí"), "dice qué falta")
 		var m := current_scene
 		if jefe == "Güemes":
 			m._ver_capitulo()
 			await create_timer(.3).timeout
 			await foto("k-3-objetivo")
 			await boton("Los tres capítulos")
-			ok(buscar("Jugar") == null, "desde el mapa solo se leen")
+			ok(buscar("Empezar la campaña") == null, "desde el mapa solo se leen")
 			await boton("Volver")
 			await boton("Volver")
 		Campania._tomar("potosi")
@@ -110,12 +108,12 @@ func pantalla() -> void:
 		await boton("Guardar partida")
 		await boton("Volver")
 		await boton("Guardar partida")
-		await boton("2. " if jefe == "Güemes" else "3. ")
+		await boton("Guardar2" if jefe == "Güemes" else "Guardar3")
 		await foto("k-7-guardada")
 		ok("capítulo 1 cumplido" in Campania.resumen(2), "guardada")
 		if jefe == "Güemes":
 			await boton("Seguir en el norte")
-			ok(not m.ui.hay_cartel() and dice("cumplido"), "sigue en el norte")
+			ok(not m.ui.hay_cartel() and dice("Cumplido"), "sigue en el norte")
 			await foto("k-8-mapa")
 			m._ver_capitulo()
 			await boton("Ver el final")
@@ -123,10 +121,10 @@ func pantalla() -> void:
 		else:
 			await boton("Empezar otra campaña")
 			await escena("Menu")
-			ok(buscar("Jugar") != null, "abre los capítulos")
+			ok(buscar("Empezar la campaña") != null, "abre la de nueva campaña")
 	await boton("Volver")
 	await boton("Cargar partida")
 	await foto("k-9-cargar")
-	await boton("2. ")
+	await boton("Cargar2")
 	await escena("Campania")
 	ok(not current_scene.ui.hay_cartel() and Campania.e.cerrado == 200 and Campania.hombres() == 145, "retoma la partida")

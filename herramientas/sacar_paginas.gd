@@ -46,6 +46,7 @@ func _init() -> void:
 	m._ver_tropa()
 	await foto("tropa", Rect2i(60, 110, 1480, 678))
 	Campania.e.lugar = "salta"
+	Campania.e.nombre = "Pérez"  # sin nombre, primero lo pregunta
 	Campania.e.ejercito[1].hombres = 40
 	m = await recargar()
 	m._presentarse()

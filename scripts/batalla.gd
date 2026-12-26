@@ -186,6 +186,7 @@ func _nueva() -> void:
 	ui.titulo.text = pelea.titulo if escaramuza else "La batalla del valle"
 	ui.rivales.text = "Bandidos" if Figuras.bandidos else "Realistas"
 	ui.estado.text = "" if suelta else Campania.fecha() if escaramuza and Campania.e else "Enero de 1816"
+	ui.explicar("")
 	ui.ronda.text = ""
 	ui.armar_tarjetas(est.fichas.filter(func(f): return f.bando == 0))
 	ui.armar_ordenes(Habilidades.ordenes(est.habilidades))
@@ -280,7 +281,7 @@ func _seguir_pelea(s: Dictionary) -> void:
 			ocupado = false
 			ui.modo("jugador")
 			_mostrar_ronda()
-			ui.estado.text = "Juegan los patriotas"
+			ui.estado.text = "Tu turno"
 			_refrescar_todas()
 			_marcar()
 			_terminada.call_deferred()
@@ -325,7 +326,7 @@ func _inicio() -> void:
 ## El menú de Esc antes de empezar la batalla.
 func _menu() -> void:
 	_menu_abierto = true
-	ui.con("pausa", 150).cartel("Menú", "", [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Menú principal", _al_menu]], 420, true)
+	ui.pausar("Menú", ui.titulo.text, [["Volver", _inicio], ["Opciones", _ver_opciones.bind(_menu)], ["Créditos", _creditos.bind(_menu)], ["Menú principal", _al_menu]])
 
 
 func _ayuda(volver: Callable) -> void:
@@ -355,16 +356,16 @@ func _pausar() -> void:
 		l.insert(5, ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)])
 	elif escaramuza and not suelta:
 		l.remove_at(4)
-	var pie := ""
+	var pie := "%s, ronda %d" % [ui.titulo.text, _ronda()]
 	if _se_guarda():
-		pie = "En Difícil la pelea queda guardada: al volver sigue donde la dejaste"
+		pie += "\nEn Difícil la pelea queda guardada: al volver sigue donde la dejaste"
 	elif escaramuza and not suelta:
-		pie = "Si salís ahora, la campaña sigue desde antes de esta pelea o de este viaje"
-	ui.con("pausa", 150).cartel("Pausa", "", l, 420, true, pie)
+		pie += "\nSi salís ahora, la campaña sigue desde antes de esta pelea o de este viaje"
+	ui.pausar("Pausa", pie, l)
 
 
 func _ver_opciones(volver: Callable) -> void:
-	ui.con("pausa", 150).cartel("Opciones", ui.cuerpo_opciones(opciones, _opcion), [["Volver", volver]])
+	ui.opciones(opciones, _opcion, volver)
 
 
 func _leer_opciones() -> void:
@@ -425,7 +426,8 @@ func _ubicar(n: String) -> void:
 		ui.avisar("Vencelos o pisá una entrada antes de %d rondas" % Reglas.ASALTO)
 	else:
 		ui.avisar("Ellos atacan primero: ganás si resistís %d rondas" % est.aguante if est.aguante else "Ubicá tus unidades en las dos primeras filas")
-	ui.estado.text = "Clic en una unidad y en una casilla celeste"
+	ui.estado.text = ""
+	ui.explicar("Clic en una unidad y en una casilla celeste")
 	_marcar()
 	_guardar()
 
@@ -468,7 +470,7 @@ func _turno_jugador() -> void:
 	salteando = false
 	_confirmar_fin = false
 	_mostrar_ronda()
-	ui.estado.text = "Juegan los patriotas"
+	ui.estado.text = "Tu turno"
 	ui.avisar("Tu turno", 1.2)
 	for f in animadas:
 		ui.anotar("Tu general levanta el ánimo de %s." % _nombre(f))
@@ -608,7 +610,7 @@ func _rompibles(f: Reglas.Ficha) -> Array[Vector2i]:
 func _explicar_casilla() -> void:
 	if not fase in ["ubicar", "jugador"]:
 		return
-	var t := "Clic en una unidad y en una casilla celeste" if fase == "ubicar" else "Juegan los patriotas"
+	var t := "Clic en una unidad y en una casilla celeste" if fase == "ubicar" else ""
 	if Reglas.adentro(_apuntada):
 		t = {
 			"H": "Casa: a cubierto, sin costado ni espalda", "T": "Iglesia: a cubierto, ve todo y tira más lejos",
@@ -616,7 +618,7 @@ func _explicar_casilla() -> void:
 			"W": "Agua: no se cruza, pero no tapa los disparos", "V": "Vado: frena y ahí se defiende peor", "U": "Puente: se cruza sin frenar",
 			"P": "Pirca: frena y cubre de los disparos",
 		}.get(Reglas.terreno(_apuntada), t)
-	ui.estado.text = t
+	ui.explicar(t)
 
 
 ## Bonificadores que tendría la unidad parada en c, para el panel.
@@ -1002,7 +1004,8 @@ func _turno_rival() -> void:
 		ui.anotar("El general realista levanta el ánimo de %s." % _nombre(f))
 	_refrescar_todas()
 	_marcar()
-	ui.estado.text = "Juegan %s" % ellos
+	ui.estado.text = "Turno rival"
+	ui.explicar("")
 	ui.avisar("Turno de %s" % ellos, 1.0)
 	await _espera(.6)
 	if p != partida:
@@ -1406,6 +1409,7 @@ func _refrescar(f: Reglas.Ficha) -> void:
 	e.usada = fase == "jugador" and f.bando == 0 and (f.ataco or f.movidos >= f.pasos)
 	e.recordar = false
 	e.queue_redraw()
+	ui.mostrar_sin_usar(_sin_usar().size())
 	if f.bando == 0 and ui.tarjetas.has_node("T%d" % f.id):
 		var t := ui.tarjetas.get_node("T%d" % f.id)
 		t.hombres = f.hombres

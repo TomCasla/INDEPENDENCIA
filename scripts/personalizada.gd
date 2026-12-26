@@ -216,7 +216,7 @@ static func preparar(a: Dictionary) -> Dictionary:
 
 func _armar_pantalla() -> void:
 	var fondo := TextureRect.new()
-	fondo.texture = preload("res://imagenes/fondo.jpg")
+	fondo.texture = preload("res://imagenes/menu.jpg")
 	fondo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fondo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	fondo.modulate = Color(.42, .38, .36)
@@ -243,6 +243,7 @@ func _armar_pantalla() -> void:
 	_pelear = _boton("A la batalla", _a_la_batalla, 330)
 	_pelear.icon = Interfaz.ICONOS.batalla
 	_pelear.add_theme_font_size_override("font_size", 29)
+	ui._principal(_pelear)
 	pie.add_child(_pelear)
 	_aviso = Label.new()
 	_aviso.add_theme_color_override("font_color", Interfaz.NARANJA)
@@ -516,7 +517,7 @@ func _elegir(que: String, l: Array) -> Control:
 		b.set_pressed_no_signal(armado[que] == x[0])
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		for e: String in ["normal", "hover", "pressed", "hover_pressed"]:
-			b.add_theme_stylebox_override(e, ui._caja({"normal": Color("3a281c"), "hover": Color("63452e")}.get(e, Color("8a5a2c")), 6, 5, Color("6b5636") if e == "normal" else Color("ffe08a")))
+			b.add_theme_stylebox_override(e, ui._caja({"normal": Color("3a281c"), "hover": Color("63452e")}.get(e, Interfaz.AZUL), 6, 5, Color("6b5636") if e == "normal" else Interfaz.DORADO))
 		h.add_child(b)
 	return h
 

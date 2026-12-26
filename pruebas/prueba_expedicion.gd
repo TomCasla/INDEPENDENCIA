@@ -9,9 +9,11 @@ var dir := ""
 
 
 func foto(nombre: String) -> void:
-	await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 2: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false
 
 
 func mouse(p: Vector2) -> void:
@@ -79,15 +81,12 @@ func pelear(foto_en := "") -> void:
 	b.velocidad = 8.0
 	var q := RandomNumberGenerator.new()
 	q.seed = 5
-	RenderingServer.render_loop_enabled = false
 	while b.fase != "fin":
 		while b.fase == "rival": await process_frame
 		if b.fase == "fin": break
 		if foto_en:
-			RenderingServer.render_loop_enabled = true
 			await foto(foto_en)
 			foto_en = ""
-			RenderingServer.render_loop_enabled = false
 		for u in Rival.orden(b.est, 0, q):
 			if b.fase != "jugador" or not b.est.fichas.has(u): continue
 			var d: Dictionary = Rival.decidir(b.est, u, Rival.PLANES.firme, q)
@@ -98,11 +97,11 @@ func pelear(foto_en := "") -> void:
 				await b._clic(d.blanco.pos)
 		if b.fase == "jugador": b._terminar_turno()
 	await cartel()
-	RenderingServer.render_loop_enabled = true
 	print(b.pelea.titulo, " en ", b._ronda(), " rondas: ", b.ui.raiz.find_children("*", "Label", true, false)[-1].text)
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-exp.sav"

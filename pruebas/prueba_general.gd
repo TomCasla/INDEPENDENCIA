@@ -8,9 +8,11 @@ var dir := ""
 
 
 func foto(nombre: String) -> void:
-	await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 2: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false
 
 
 func mouse(p: Vector2) -> void:
@@ -74,6 +76,7 @@ func tarjeta(k: String) -> void:
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba-gen.sav"
@@ -86,7 +89,7 @@ func _init() -> void:
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 	await escena("Campania")
 	root.msaa_3d = Viewport.MSAA_DISABLED
-	await boton("Tu general: 30")
+	await boton("Tu general")
 	await foto("g-1-vacio")
 	await tarjeta("arenga")
 	revisar(e.habilidades.is_empty(), "aprendió sin puntos")
