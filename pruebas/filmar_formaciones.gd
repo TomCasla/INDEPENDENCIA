@@ -65,6 +65,7 @@ func poner(r, c: Vector2i, mira: int) -> void:
 func abrir(titulo: String, que: String, donde: Vector3, lejos: float, giro: float) -> void:
 	rotulo.text = titulo; pie.text = que
 	b.pivote = donde; b.distancia = lejos; b.giro = giro
+	b.asentar_camara()
 	await create_tween().tween_property(velo, "modulate:a", 0.0, .5).finished
 
 

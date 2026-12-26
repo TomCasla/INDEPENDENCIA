@@ -59,7 +59,10 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`). Las manos se cierran sobre lo que indican `gm` y `gi`; `PASO` y `GALOPE` dicen el largo del paso, y `avance()` cuánto camina el cuerpo en una vuelta, para que los pies no patinen. Después de tocar una pose: `herramientas/revisar_posturas.gd` saca primeros planos, y `herramientas/sacar_huesos.gd` con `python herramientas/revisar_choques.py` avisa si un arma entra en el cuerpo o algo baja del piso.
 - `scripts/regimiento.gd`: cómo se mueve cada unidad. `PIEZA` dice dónde trabaja y qué hace cada artillero; `RETROCEDE`, cuánto recula el cañón.
 - `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
-- `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.
+- `scripts/efectos.gd`: humo, fogonazos, polvo, tierra, impactos y cráteres. `TOPE_NUBES` limita cuánto humo hay a la vez.
+- `scripts/huellas.gd`: pisadas en la nieve y el barro, polvo al marchar y lo que tiran los que huyen. Los topes están arriba de todo.
+- Cámara de la batalla: `_mover_camara` en `scripts/batalla.gd`. `_acompañar` la acerca a cargas y cañonazos (opción `seguir`).
+- `sonidos/lluvia.ogg` y `viento.ogg` se rehacen con `python3 herramientas/armar_clima.py sonidos`. La niebla de la mañana, solo en Alta, está en `_amanecer` de `scripts/escenario.gd`.
 - `imagenes/terreno/`: texturas; se rehacen con `herramientas/armar_texturas.py`.
 
 ## Probar y exportar

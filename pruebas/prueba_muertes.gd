@@ -19,6 +19,7 @@ func _init() -> void:
 	b.ui.raiz.visible = false
 	b.distancia = 6.0
 	b.pivote = Vector3(0, 0, 3.6)
+	b.asentar_camara()
 	for f in b.est.fichas:
 		if f.bando == 0:
 			f.pos.y = 8 if f.pos.x % 2 else 9

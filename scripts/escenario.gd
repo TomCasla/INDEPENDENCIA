@@ -564,6 +564,35 @@ func _luz() -> void:
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)
+	if Opciones.alta() and hora == "mañana" and clima == "sol":
+		_amanecer(s, e)
+
+
+## Niebla baja que se junta en el suelo y deja ver los rayos entre los árboles. Solo en Alta: la calcula la placa.
+func _amanecer(s: DirectionalLight3D, e: Environment) -> void:
+	e.volumetric_fog_enabled = true
+	e.volumetric_fog_density = .004
+	e.volumetric_fog_albedo = Color("e9e4da")
+	e.volumetric_fog_anisotropy = .35  # más brillante mirando hacia el sol
+	e.volumetric_fog_length = 48
+	e.volumetric_fog_ambient_inject = .25
+	e.volumetric_fog_sky_affect = 0
+	s.light_volumetric_fog_energy = 1.5
+	var m := FogMaterial.new()
+	m.density = .05
+	m.albedo = Color("e9e4da")
+	m.height_falloff = 1.6
+	m.edge_fade = .3
+	m.density_texture = NoiseTexture3D.new()
+	m.density_texture.width = 48; m.density_texture.height = 12; m.density_texture.depth = 48
+	m.density_texture.seamless = true
+	m.density_texture.noise = FastNoiseLite.new()
+	m.density_texture.noise.frequency = .05
+	var n := FogVolume.new()
+	n.size = Vector3(Reglas.ANCHO + 26, 3.2, Reglas.ALTO + 26)
+	n.position.y = .9
+	n.material = m
+	add_child(n)
 
 
 ## Malla cuadriculada que sigue la altura del terreno.
