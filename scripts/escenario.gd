@@ -868,8 +868,8 @@ func _agua() -> void:
 				st.add_index(k)
 	var m := ShaderMaterial.new()
 	var codigo := AGUA.replace("#GOTAS", GOTAS)
-	if rico:  # agua barrosa, que refleja el cielo
-		codigo = codigo.replace("vec3(0.12, 0.15, 0.10), vec3(0.025, 0.10, 0.125)", "vec3(0.115, 0.095, 0.06), vec3(0.045, 0.055, 0.042)")
+	if rico:  # agua más oscura y verdosa
+		codigo = codigo.replace("vec3(0.12, 0.15, 0.10), vec3(0.025, 0.10, 0.125)", "vec3(0.115, 0.115, 0.075), vec3(0.030, 0.078, 0.085)")
 	m.shader = Rico.shader(codigo)
 	m.set_shader_parameter("ruido", _ruido)
 	var n := MeshInstance3D.new()
