@@ -2,6 +2,7 @@ extends RefCounted
 ## Los soldados y los caballos: una malla por uniforme, que la placa de video mueve según la textura de poses.
 ## vestir() prepara un nodo y posar() lo pone en un momento de una animación.
 
+const Opciones := preload("res://scripts/opciones.gd")
 const Poses := preload("res://scripts/poses.gd")
 
 const PIEL := Color("c99b7e")
@@ -448,7 +449,7 @@ static func correr(m: MeshInstance3D, d: Vector3, apagado := 0.0) -> void:
 
 
 static func rico() -> bool:
-	return Engine.get_meta("campo_rico", false)
+	return Opciones.rico
 
 
 static func material() -> ShaderMaterial:

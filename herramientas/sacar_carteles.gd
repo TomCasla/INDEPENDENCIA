@@ -174,7 +174,8 @@ func _cosa(b: Node, c: Array) -> void:
 		"carpa": m.mesh = Utileria.carpa()
 		"carreta": m.mesh = Utileria.carreta()
 		"bandera", "bandera-caida": m.mesh = _bandera()
-	m.material_override = Figuras.material()
+	if m.mesh.surface_get_material(0) == null: m.material_override = Figuras.material()
+	Figuras.curtir(m)
 	b.campo.add_child(m)
 	m.position = p
 	m.rotation.y = c[3] if c.size() > 3 else 0.0

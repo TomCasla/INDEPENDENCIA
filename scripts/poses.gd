@@ -833,14 +833,13 @@ static func _muere_jinete(cual: int, k: float) -> Pose:
 
 # --- De la pose a los huesos ---
 
-## Un hueso de a hasta b, con el eje Y a lo largo y el Z hacia el polo.
-## En la estética realista, el brazo libre bien estirado y el puño cerrado, que de cerca la mano floja se nota.
+## El brazo libre bien estirado, con el puño cerrado.
 static func _puno_en_alto(p: Pose, o: float) -> void:
-	if Engine.get_meta("campo_rico", false):
-		p.mi = Vector3(.27, 1.07 + .05 * maxf(0, o), .06)
-		p.gi = Vector3(1, .1, .25)
+	p.mi = Vector3(.27, 1.07 + .05 * maxf(0, o), .06)
+	p.gi = Vector3(1, .1, .25)
 
 
+## Un hueso de a hasta b, con el eje Y a lo largo y el Z hacia el polo.
 static func hueso(a: Vector3, b: Vector3, polo: Vector3) -> Transform3D:
 	var y := (b - a).normalized()
 	var z := polo - y * polo.dot(y)

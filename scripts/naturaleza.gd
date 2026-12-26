@@ -1,6 +1,7 @@
 extends RefCounted
 ## Árboles, cardones, piedras, yuyos y pasto del campo de batalla. Se arman una sola vez y se comparten.
 
+const Opciones := preload("res://scripts/opciones.gd")
 const TEX := "res://imagenes/terreno/"
 ## Se mueven con el viento. El color de cada planta sale del color del vértice por el de la planta.
 const HOJA := "
@@ -81,7 +82,7 @@ static var _mat := {}
 
 
 static func rico() -> bool:
-	return Engine.get_meta("campo_rico", false)
+	return Opciones.rico
 
 
 static func _material(cual: String) -> Material:
@@ -99,7 +100,7 @@ static func _material(cual: String) -> Material:
 			m.shader.code = {"copa": HOJA, "mata": HOJA, "pasto": PASTO, "roca": PIEDRA}[cual]
 			if cual in ["copa", "mata"]:
 				if rico():
-					m.shader.code = HOJA.replace("tinte * (0.12 + 2.3 * t.r)", "mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.72) * vec3(1.02, 0.93, 0.80) * tinte * 0.9").replace("BACKLIGHT = tinte * 0.22", "BACKLIGHT = t.rgb * tinte * 0.5")
+					m.shader.code = HOJA.replace("varying vec3 tinte;", "varying vec3 tinte;\nvarying float blanca;").replace("tinte = mix(tinte, vec3(0.31, 0.34, 0.385), nieve * 0.85 * ", "blanca = (nieve * 0.8 * ").replace("	BACKLIGHT", "	ALBEDO = mix(ALBEDO, vec3(0.40, 0.44, 0.50) * (0.6 + 0.8 * t.g), blanca);\n	BACKLIGHT").replace("tinte * (0.12 + 2.3 * t.r)", "mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.72) * vec3(1.02, 0.93, 0.80) * tinte * 0.9").replace("BACKLIGHT = tinte * 0.22", "BACKLIGHT = t.rgb * tinte * 0.5")
 				m.set_shader_parameter("hojas", load(TEX + ("ramas.png" if rico() else cual + ".webp")))
 			elif cual == "roca":
 				m.set_shader_parameter("roca", load(TEX + "roca.webp"))

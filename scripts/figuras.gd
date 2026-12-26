@@ -92,6 +92,66 @@ static func material() -> StandardMaterial3D:
 	return _material
 
 
+## Lo mismo en la estética realista: cal gastada que deja ver el adobe, chorreaduras y barro al pie.
+const CURTIDO := "
+shader_type spatial;
+varying vec3 q;
+varying vec3 m;
+float az(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(az(i), az(i + vec3(1, 0, 0)), f.x), mix(az(i + vec3(0, 1, 0)), az(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(az(i + vec3(0, 0, 1)), az(i + vec3(1, 0, 1)), f.x), mix(az(i + vec3(0, 1, 1)), az(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void vertex() { q = VERTEX; m = NORMAL; }
+void fragment() {
+	vec3 w = q + (MODEL_MATRIX[3].xyz) * 1.7;  // que no haya dos casas iguales
+	float a = vn(w * 5.0);
+	float b = vn(w * 17.0);
+	float c = vn(w * 61.0);
+	float pared = 1.0 - smoothstep(0.4, 0.8, abs(m.y));
+	float cal = smoothstep(0.38, 0.55, dot(COLOR.rgb, vec3(0.3, 0.5, 0.2)));
+	vec3 col = COLOR.rgb * mix(vec3(0.80, 0.715, 0.60), vec3(0.72), step(COLOR.r, COLOR.b)) * (0.60 + 0.28 * a + 0.20 * b + 0.12 * c);
+	float chorrea = vn(vec3((w.x + w.z) * 24.0, w.y * 1.6, 3.0));
+	col *= 1.0 - pared * cal * 0.30 * smoothstep(0.52, 0.85, chorrea);
+	// Donde se cayó el revoque asoman los adobes
+	float falta = a * 0.62 + b * 0.28 + c * 0.10 + 0.13 * smoothstep(0.30, 0.0, q.y) - 0.12 * smoothstep(0.5, 1.2, q.y);
+	float roto = pared * cal * smoothstep(0.655, 0.675, falta) * step(q.y, 1.35);
+	vec2 l = vec2(abs(m.x) > 0.5 ? q.z : q.x, q.y) / vec2(0.11, 0.045);
+	l.x += 0.5 * mod(floor(l.y), 2.0);
+	vec2 junta = abs(fract(l) - 0.5);
+	float barro = smoothstep(0.36, 0.46, max(junta.x * 0.95, junta.y));
+	col = mix(col, mix(vec3(0.27, 0.165, 0.095), vec3(0.15, 0.10, 0.065), barro) * (0.7 + 0.6 * b), roto);
+	col = mix(col, vec3(0.20, 0.145, 0.09) * (0.7 + 0.6 * b), 0.75 * pared * smoothstep(0.17, 0.0, q.y + (b - 0.5) * 0.12));
+	// En los techos, tierra juntada
+	col = mix(col, vec3(0.21, 0.155, 0.10), (1.0 - pared) * smoothstep(0.42, 0.75, a * 0.7 + b * 0.3) * 0.6);
+	ALBEDO = col;
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.2;
+	float alto = (b * 0.5 + c * 0.35) * 0.006 - roto * (0.006 + barro * 0.003);
+	vec3 dx = dFdx(VERTEX);
+	vec3 dy = dFdy(VERTEX);
+	vec3 r1 = cross(dy, NORMAL);
+	vec3 r2 = cross(NORMAL, dx);
+	float det = dot(dx, r1);
+	float cerca = 1.0 - clamp(fwidth(q.x + q.y + q.z) * 40.0, 0.0, 1.0);
+	NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(alto) * r1 + dFdy(alto) * r2) * cerca);
+}"
+static var _curtido: ShaderMaterial
+
+
+## Cambia el material común por el curtido, si va.
+static func curtir(n: GeometryInstance3D) -> void:
+	var malla: Mesh = n.multimesh.mesh if n is MultiMeshInstance3D else (n as MeshInstance3D).mesh
+	if not Cuerpos.rico() or malla == null or malla.get_surface_count() != 1 or not malla.surface_get_material(0) in [null, _material]:
+		return
+	if not _curtido:
+		_curtido = ShaderMaterial.new()
+		_curtido.shader = Shader.new()
+		_curtido.shader.code = CURTIDO
+	n.material_override = _curtido
+
+
 ## Se arma una sola vez y se comparte.
 static func pedir(clave: String, armar: Callable) -> ArrayMesh:
 	if not _hechas.has(clave):
