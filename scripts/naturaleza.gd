@@ -80,13 +80,17 @@ static var _hechas := {}
 static var _mat := {}
 
 
+static func rico() -> bool:
+	return Engine.get_meta("campo_rico", false)
+
+
 static func _material(cual: String) -> Material:
 	if not _mat.has(cual):
 		if cual == "corteza":
 			var c := StandardMaterial3D.new()
 			c.vertex_color_use_as_albedo = true
 			c.albedo_texture = load(TEX + "corteza.webp")
-			c.albedo_color = Color(2, 2, 2)
+			c.albedo_color = Color(1.0, .92, .84) if rico() else Color(2, 2, 2)
 			c.roughness = 1
 			_mat[cual] = c
 		else:
@@ -94,7 +98,9 @@ static func _material(cual: String) -> Material:
 			m.shader = Shader.new()
 			m.shader.code = {"copa": HOJA, "mata": HOJA, "pasto": PASTO, "roca": PIEDRA}[cual]
 			if cual in ["copa", "mata"]:
-				m.set_shader_parameter("hojas", load(TEX + ("copa-rica.png" if cual == "copa" and Engine.get_meta("campo_rico", false) else cual + ".webp")))
+				if rico():
+					m.shader.code = HOJA.replace("tinte * (0.12 + 2.3 * t.r)", "mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.72) * vec3(1.02, 0.93, 0.80) * tinte * 0.9").replace("BACKLIGHT = tinte * 0.22", "BACKLIGHT = t.rgb * tinte * 0.5")
+				m.set_shader_parameter("hojas", load(TEX + ("ramas.png" if rico() else cual + ".webp")))
 			elif cual == "roca":
 				m.set_shader_parameter("roca", load(TEX + "roca.webp"))
 			_mat[cual] = m
@@ -142,6 +148,19 @@ class Malla:
 			u.append(e / 2 + Vector2(.5, .5))
 		idx.append_array([q, q + 1, q + 2, q, q + 2, q + 3])
 
+	## Una rama con hojas de verdad (ramas.png, cuatro dibujos), que sale de un punto hacia un lado.
+	func gajo(en: Vector3, hacia: Vector3, lado: float, gira: float, normal: Vector3, col: Color, cual: int) -> void:
+		var d := hacia.normalized()
+		var x := d.cross(Vector3.FORWARD if absf(d.z) < .9 else Vector3.RIGHT).normalized().rotated(d, gira)
+		var f := x.cross(d)
+		var q := v.size()
+		for e: Vector2 in [Vector2(-1, -.12), Vector2(1, -.12), Vector2(1, 1.88), Vector2(-1, 1.88)]:
+			v.append(en + (x * e.x + d * e.y - f * .22 * e.y * e.y * .3) * lado)
+			n.append((normal + (x * e.x * .5 + d * .3)).normalized())
+			c.append(Color(col, 1).srgb_to_linear())
+			u.append((Vector2(cual % 2, cual / 2) + Vector2(e.x / 2 + .5, 1 - (e.y + .12) / 2)) / 2)
+		idx.append_array([q, q + 1, q + 2, q, q + 2, q + 3])
+
 	func cerrar(m: ArrayMesh, mat: Material) -> void:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -179,6 +198,8 @@ static func arbol(k: int) -> ArrayMesh:
 		var cruz := Vector3(0, alto * .55, 0) + tuerce
 		t.rama([Vector3(0, -.08, 0), Vector3(0, .02, 0), cruz * .5 + tuerce * .3, cruz], [.075, .05, .038, .032], madera)
 		var centro := Vector3(0, alto + ancho * chato * .35, 0) + tuerce
+		if rico() and k == 3:  # que el tronco llegue a la copa
+			t.rama([cruz, centro], [.032, .014], madera, 5)
 		var bolas: int = [9, 9, 7, 5][k]
 		for i in bolas:
 			var g := i * 2.4 + r.randf() * .5
@@ -186,6 +207,17 @@ static func arbol(k: int) -> ArrayMesh:
 			var p := centro + Vector3(cos(g) * rad, (r.randf_range(-.3, .35) + .45 * (1 - rad / ancho)) * ancho * chato, sin(g) * rad)
 			if k != 3:
 				t.rama([cruz - Vector3(0, .05, 0), cruz.lerp(p, .5) + Vector3(0, -.02, 0), p], [.024, .015, .006], madera, 5)
+			if rico():
+				# Copa despareja: cada bola tira gajos para afuera y deja huecos
+				var radio := ancho * r.randf_range(.36, .6)
+				for j in [17, 17, 13, 7][k]:
+					var d := Vector3(r.randfn(), r.randfn() * .75 + .25, r.randfn()).normalized()
+					var fuera := (p - centro) * Vector3(1, 1.0 / chato, 1)
+					d = (d + fuera.normalized() * .45).normalized()
+					var en := p + d * radio * r.randf_range(0, .5) * Vector3(1, chato + .2, 1)
+					var luz := clampf(.66 + .55 * (en.y + d.y * radio * .5 - centro.y) / (ancho * chato), .38, 1.12)
+					h.gajo(en, d, radio * r.randf_range(.42, .62) * (1.5 if k == 3 else 1.0), r.randf() * TAU, (fuera.normalized() * .6 + d + Vector3(0, .35, 0)).normalized(), Color(luz, luz, luz * .95), r.randi() % 4)
+				continue
 			for j in [12, 12, 10, 6][k]:
 				var d := Vector3(r.randf_range(-1, 1), r.randf_range(-.8, 1), r.randf_range(-1, 1))
 				var en := p + d * ancho * .27
@@ -207,6 +239,15 @@ static func mata() -> ArrayMesh:
 		var r := RandomNumberGenerator.new()
 		r.seed = 12
 		var h := Malla.new()
+		if rico():
+			for i in 11:
+				var g := i * 2.4 + r.randf()
+				var d := Vector3(cos(g), r.randf_range(.5, 1.9), sin(g)).normalized()
+				var luz := r.randf_range(.55, .95)
+				h.gajo(Vector3(cos(g), 0, sin(g)) * .02, d, r.randf_range(.055, .1), r.randf() * TAU, (d + Vector3.UP * .6).normalized(), Color(luz, luz * .97, luz * .85), r.randi() % 4)
+			var m2 := ArrayMesh.new()
+			h.cerrar(m2, _material("mata"))
+			return m2
 		for i in 9:
 			var g := i * 2.4
 			var en := Vector3(cos(g) * .06, .07 + .03 * (i % 3), sin(g) * .06)
@@ -261,6 +302,8 @@ static func _liso() -> Material:
 		var c := StandardMaterial3D.new()
 		c.vertex_color_use_as_albedo = true
 		c.roughness = .9
+		if rico():
+			c.albedo_color = Color(.50, .56, .50)
 		_mat["liso"] = c
 	return _mat["liso"]
 

@@ -232,6 +232,7 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 				p.t = Vector3(-.08, .12 * o, 0)
 				p.cab.x = -.15
 				p.md = Vector3(-.21, 1.0 + .05 * o, .11); p.mi = Vector3(.19, .92 + .1 * maxf(0, o), .16)
+				_puno_en_alto(p, o)
 	if grupo == "I":
 		_fusilero(p, pose, k, g)
 		return _agarrar(p)
@@ -402,6 +403,7 @@ static func _fusilero(p: Pose, pose: String, k: float, g: float) -> void:
 			var eje := Vector3(-.08 + .05 * o, 1, .05).normalized()
 			_con_fusil(p, mano - eje * .2, eje, .2)
 			p.mi = Vector3(.19, .92 + .1 * maxf(0, o), .16)
+			_puno_en_alto(p, o)
 		"festejo_gorro":
 			# Con el fusil descansando, saluda con el morrión en alto
 			_con_fusil(p, Vector3(-.215, .03 + y, .085), Vector3(.005, 1, -.01), .52)
@@ -622,6 +624,13 @@ static func _muere_jinete(cual: int, k: float) -> Pose:
 # --- De la pose a los huesos ---
 
 ## Un hueso de a hasta b, con el eje Y a lo largo y el Z hacia el polo.
+## En la estética realista, el brazo libre bien estirado y el puño cerrado, que de cerca la mano floja se nota.
+static func _puno_en_alto(p: Pose, o: float) -> void:
+	if Engine.get_meta("campo_rico", false):
+		p.mi = Vector3(.27, 1.07 + .05 * maxf(0, o), .06)
+		p.gi = Vector3(1, .1, .25)
+
+
 static func hueso(a: Vector3, b: Vector3, polo: Vector3) -> Transform3D:
 	var y := (b - a).normalized()
 	var z := polo - y * polo.dot(y)
