@@ -31,7 +31,7 @@ const JUICIO := {
 	"": "La columna no alcanzó a los heridos. En Buenos Aires leyeron otra cosa: un coronel que peleó cuando tenía orden de no pelear.",
 }
 const CASTIGO := "%s\n\n[i]«Por desobedecer lo mandado, queda usted separado de su grado. Su tropa será repartida entre los demás cuerpos».[/i] No hubo lugar para explicaciones."
-const LEALES := "Se llevaron el regimiento compañía por compañía. [b]Treinta hombres[/b] no se presentaron a su nuevo destino: a la mañana siguiente estaban en tu puerta, con el fusil al hombro.\n\nPasó el invierno. En julio, el Congreso declaró la independencia en Tucumán, y en agosto Belgrano reemplazó a Rondeau. La guerra sigue, y en el norte faltan oficiales."
+const LEALES := "Se llevaron el regimiento compañía por compañía. [b]Treinta hombres[/b] no se presentaron a su nuevo destino: a la mañana siguiente estaban en tu puerta, con el fusil al hombro.\n\nPasaron los meses. En julio, el Congreso declaró la independencia en Tucumán, y en agosto Belgrano reemplazó a Rondeau. La guerra sigue, y en el norte faltan oficiales."
 const VUELTA := "[b]Septiembre de 1816.[/b] Estás en Jujuy, sin grado, con [b]30 hombres[/b] y [b]20 pesos[/b]. Buenos Aires no te va a devolver nada: el grado te lo vas a tener que ganar peleando junto a los generales del norte.\n\nEnfrentá a las partidas que andan por los caminos, juntá [b]50 hombres[/b] y presentate ante [b]Güemes[/b], en Salta, o ante [b]Belgrano[/b], en Tucumán. Cumplí sus contratos hasta volver a ser [b]coronel[/b] y luchá por la independencia de las Provincias Unidas."
 
 

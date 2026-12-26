@@ -12,6 +12,7 @@ banco de instrumentos.
 EFECTOS
 tambores, multitud, campanas, fuego y galope (cinemáticas): hechos para el juego con herramientas/armar_ambiente.py; los
 tambores, con el mismo banco de instrumentos.
+pluma y campo (charlas y encuentros): hechos para el juego con herramientas/armar_charla.py.
 
 Espadas (choque*.ogg): armadas a partir de sonidos de MegaGlest (megaglest.org), Copyright 2001-2008 The Glest Team y
 2008-2017 The MegaGlest Team, licencia Creative Commons Atribución-CompartirIgual 3.0:

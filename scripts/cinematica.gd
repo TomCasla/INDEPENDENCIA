@@ -57,6 +57,8 @@ var _titulo: Label
 var _aviso: Label
 var _caja: PanelContainer
 var _sonando := {}
+var _oculto: Node3D  # el que escucha, cuando la cámara le pasa por encima del hombro
+var _pluma: AudioStreamPlayer  # suena mientras se escribe cada frase
 var _bandidos := false
 var _nombre: Label
 var _dice: Label
@@ -87,7 +89,8 @@ func _empezar(x: Dictionary) -> void:
 	_armar_pantalla()
 	_titulo.text = x.get("titulo", "")
 	get_viewport().disable_3d = true
-	son.callar(true)
+	# En las charlas la música queda de fondo; en el resto se calla del todo
+	son.callar(true, -14.0 if x.clase in ["presentarse", "informe", "camino", "jefe_vencido"] else -60.0)
 	# Que se llegue a leer el título antes de armar todo
 	await esperar(.8)
 	mundo = SubViewport.new()
@@ -266,7 +269,7 @@ func formar(ejercito: Array) -> float:
 		g.x = x
 		columna.append(g)
 		return g
-	var yo: Dictionary = suma.call("K", 0.0, 0.0, "paso", 4, 2)
+	var yo: Dictionary = suma.call("K", 0.0, 0.0, "paso", 64, 2)
 	yo.yo = true
 	z = .95
 	var abandera: Dictionary = suma.call("D", 0.0, z, "porta_anda", 0, 2)
@@ -597,11 +600,15 @@ func habla(g: Dictionary, nombre: String, texto: String, escuchan: Array = []) -
 	_caja.reset_size()
 	var w := _dice.create_tween()
 	w.tween_property(_dice, "visible_ratio", 1.0, texto.length() / 55.0 / prisa)
+	_escribir(true)
+	w.tween_callback(_escribir.bind(false))
 	await _toque
 	if not saltada and _dice.visible_ratio < 1:
 		w.kill()
 		_dice.visible_ratio = 1
+		_escribir(false)
 		await _toque
+	_escribir(false)
 	if saltada:
 		_caja.visible = false
 	elif not g.tipo in ["K", "C"]:
@@ -640,6 +647,7 @@ func elige(opciones: Array) -> int:
 
 func callar() -> void:
 	conversa = false
+	_mostrar_al_que_escucha()
 	if _caja:
 		_caja.visible = false
 	_aviso.text = "Clic para saltear"
@@ -649,10 +657,35 @@ func callar() -> void:
 func sobre_el_hombro(quien: Dictionary, otro: Dictionary, lado := 1.0, cerca := .95) -> void:
 	var a := cara_de(quien)
 	var b := cara_de(otro)
+	# Si no, se le mete el sombrero en el cuadro
+	_mostrar_al_que_escucha()
+	_oculto = otro.m
+	_oculto.visible = false
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 	var p := Vector3(-d.z, 0, d.x) * lado
 	a.y -= .1 if quien.tipo in ["K", "C"] else -.05  # más arriba en el cuadro, que abajo va el cartel
-	mirar(12, a + d * cerca + p * .42 + Vector3(0, .05, 0), a - Vector3(0, .13, 0) + d * .08, a + d * (cerca - .13) + p * .36 + Vector3(0, .04, 0), Vector3.INF, 36)
+	mirar(12, a + d * cerca + p * .56 + Vector3(0, .05, 0), a - Vector3(0, .13, 0) + d * .08, a + d * (cerca - .13) + p * .5 + Vector3(0, .04, 0), Vector3.INF, 36)
+
+
+## Los dos de perfil, para cuando contesta el jugador.
+func de_a_dos(quien: Dictionary, otro: Dictionary) -> void:
+	_mostrar_al_que_escucha()
+	var a := cara_de(quien)
+	var b := cara_de(otro)
+	var medio := (a + b) * .5
+	var d := Vector3(b.x - a.x, 0, b.z - a.z)
+	var p := Vector3(-d.z, 0, d.x).normalized()
+	if p.z < 0:
+		p = -p  # del lado de la cámara, sin las carpas en el medio
+	var lejos := maxf(1.3, d.length() * 1.55)
+	var mira := medio - Vector3(0, .17, 0)  # las caras arriba, que abajo va el cartel
+	mirar(12, medio + p * lejos + Vector3(0, .1, 0), mira, medio + p * (lejos - .14) + Vector3(0, .09, 0), Vector3.INF, 36)
+
+
+func _mostrar_al_que_escucha() -> void:
+	if is_instance_valid(_oculto):
+		_oculto.visible = true
+	_oculto = null
 
 
 func cara_de(g: Dictionary) -> Vector3:
@@ -681,6 +714,20 @@ func apagar(cual: String, tarda := .8) -> void:
 		var a: AudioStreamPlayer = _sonando[cual]
 		_sonando.erase(cual)
 		a.create_tween().tween_property(a, "volume_db", -50.0, tarda)
+
+
+func _escribir(si: bool) -> void:
+	if _pluma == null:
+		_pluma = AudioStreamPlayer.new()
+		_pluma.bus = "Efectos"
+		_pluma.stream = Sonidos.EFECTOS.pluma[0].duplicate()
+		_pluma.stream.loop = true
+		_pluma.volume_db = -5
+		add_child(_pluma)
+	if si:
+		_pluma.play()
+	else:
+		_pluma.stop()
 
 
 # --- Teclas ---

@@ -104,7 +104,10 @@ func _init() -> void:
 	await escena("Campania")
 	root.msaa_3d = Viewport.MSAA_DISABLED
 	await boton("Presentarte")
+	await boton("Seguir")  # el nombre, que esta partida no tenía
+	await boton("Firmar")
 	Campania.e.ataque = 99999  # los sitios tienen su propia prueba
+	Campania.e.proxima_ofensiva = 99999  # y las ofensivas
 	await foto("k-1-capitan")
 	await boton("Seguir")
 	await foto("k-2-panel")
@@ -139,7 +142,7 @@ func _init() -> void:
 	await boton("Descansar")
 	await foto("k-11-vencido")
 	await boton("Seguir")
-	Campania.e.ejercito[1].hombres = 5
+	Campania.e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 5, cat = 0, exp = 0.0}]  # sin lo que regalaron los generales
 	await llevar("salta")
 	await boton("Firmar con")
 	await foto("k-12-segunda")
