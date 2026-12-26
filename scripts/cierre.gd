@@ -196,7 +196,6 @@ func _campo_vacio(donde: Vector3) -> void:
 	if como == "pierde":
 		_asta = MeshInstance3D.new()
 		_asta.mesh = Figuras.bandera(0)
-		_asta.material_override = Figuras.material()
 		b.campo.add_child(_asta)
 		_asta.position = _foco + Vector3(-.25, -.05, .3)
 		b.fx.nube(_foco + Vector3(-1.2, .3, -1.4), 18, Color("5a534b"), .8, 7.0, Vector3(.1, .7, 0), 30, .5)

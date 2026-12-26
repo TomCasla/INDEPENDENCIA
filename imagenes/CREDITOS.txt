@@ -1,3 +1,6 @@
+Soldados y generales (modelos/tropa.bin): los cuerpos salen de MakeHuman (makehumancommunity.org, repositorio mpfb2),
+cuya malla base y rasgos son de dominio público (CC0). Uniformes, sombreros, equipo, caballos y cañones son propios.
+
 Salvo las texturas de terreno/, las imágenes de esta carpeta se hicieron para el juego.
 
 fondo.jpg, proceres.png y armas.png: modelos y dibujo con herramientas/dibujar_menu.py (Blender) y acabado de óleo con

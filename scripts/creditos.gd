@@ -3,6 +3,7 @@ extends RefCounted
 
 const TEXTO := "[center]Imágenes del menú: hechas para este juego con Blender y Python.
 Mapa de la campaña: dibujado con datos de Natural Earth (dominio público) y alturas de Terrain Tiles, de Mapzen, con datos SRTM, GMTED2010 y ETOPO1, cortesía del U.S. Geological Survey y la NOAA.
+Cuerpos de soldados y generales: a partir de MakeHuman (makehumancommunity.org), dominio público (CC0).
 Texturas del campo de batalla: hechas con materiales de Poly Haven (polyhaven.com), dominio público (CC0).
 
 Música del menú: \"Royal Troops\" y \"Fearless Sailors\", de Alexander Zhelanov y Stian Grenborgen, hechas para FreeCol.

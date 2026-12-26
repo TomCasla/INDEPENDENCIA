@@ -285,8 +285,8 @@ func formar(ejercito: Array) -> float:
 		match f.tipo:
 			"C":
 				for i in n:
-					suma.call("C", (i % 2 - .5) * .46 if i < n - n % 2 else 0.0, z + (i / 2) * .72, "paso", i * 2 + f.hombres, f.cat)
-				z += ceili(n / 2.0) * .72 + .25
+					suma.call("C", (i % 2 - .5) * .52 if i < n - n % 2 else 0.0, z + (i / 2) * .76, "paso", i * 2 + f.hombres, f.cat)
+				z += ceili(n / 2.0) * .76 + .25
 			"A":
 				var canon := cosa(Figuras.canon(), 0, 0, 0, Vector3.ONE * .95)
 				columna.append({m = canon, x = 0.0, atras = z + .3, cosa = true})
@@ -297,8 +297,8 @@ func formar(ejercito: Array) -> float:
 				for i in n:
 					var fila := i / 4
 					var en_fila := mini(4, n - fila * 4)
-					suma.call(f.tipo, (i % 4 - (en_fila - 1) / 2.0) * .2, z + fila * .27, "desfila", 0, f.cat)
-				z += ceili(n / 4.0) * .27 + .3
+					suma.call(f.tipo, (i % 4 - (en_fila - 1) / 2.0) * .235, z + fila * .3, "desfila", 0, f.cat)
+				z += ceili(n / 4.0) * .3 + .3
 	return z
 
 

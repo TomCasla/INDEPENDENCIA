@@ -82,10 +82,35 @@ func nube(en: Vector3, cuantas: int, col: Color, tam: float, dura := 2.2, empuje
 
 ## El tiro de un fusil: humo blanco que sale para adelante y queda flotando.
 func fusil(en: Vector3, hacia: Vector3) -> void:
+	_llama(en + hacia * .05, hacia)
 	nube(en, 7, Color("eeebe4"), .26, 3.4, hacia * .95 + Vector3(0, .12, 0), 16, .5)
 
 
+## El fogonazo: una lengua de fuego que dura un parpadeo. El resplandor de Alta la hace encandilar.
+func _llama(en: Vector3, hacia: Vector3, largo := .13) -> void:
+	if not _mallas.has("llama"):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(2.6, 1.6, .6, .9)
+		var e := SphereMesh.new()
+		e.radius = .5; e.height = 1; e.radial_segments = 8; e.rings = 4
+		e.material = mat
+		_mallas["llama"] = e
+	var m := MeshInstance3D.new()
+	m.mesh = _mallas["llama"]
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	var d := hacia.normalized()
+	m.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP if absf(d.y) < .99 else Vector3.RIGHT).scaled_local(Vector3(largo * .35, largo * .35, largo)), en + d * largo * .4)
+	var t := m.create_tween()
+	t.tween_interval(.07)
+	t.tween_callback(m.queue_free)
+
+
 func canon(en: Vector3, hacia: Vector3) -> void:
+	_llama(en, hacia, .55)
 	nube(en, 26, Color("eeebe4"), .55, 5.0, hacia * 2.2 + Vector3(0, .2, 0), 22, .62)
 	nube(en - hacia * .5, 8, Color("ddd8cf"), .4, 3.5, Vector3(0, .5, 0), 80, .4)
 	nube(Vector3(en.x, Escenario.piso(en.x, en.z) + .05, en.z), 9, polvo, .4, 2.4, hacia * .8, 80, .4)

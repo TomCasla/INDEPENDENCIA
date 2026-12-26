@@ -94,7 +94,7 @@ static func _material(cual: String) -> Material:
 			m.shader = Shader.new()
 			m.shader.code = {"copa": HOJA, "mata": HOJA, "pasto": PASTO, "roca": PIEDRA}[cual]
 			if cual in ["copa", "mata"]:
-				m.set_shader_parameter("hojas", load(TEX + cual + ".webp"))
+				m.set_shader_parameter("hojas", load(TEX + ("copa-rica.png" if cual == "copa" and Engine.get_meta("campo_rico", false) else cual + ".webp")))
 			elif cual == "roca":
 				m.set_shader_parameter("roca", load(TEX + "roca.webp"))
 			_mat[cual] = m

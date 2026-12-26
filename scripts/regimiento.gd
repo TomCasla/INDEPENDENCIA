@@ -8,6 +8,11 @@ const Poses := preload("res://scripts/poses.gd")
 const ESCALA := 0.5
 const PASA := .16  # lo que tarda en pasar de una pose a la otra
 const POR_FIGURA := {"I": 2.0, "F": 2.0, "C": 4.0, "A": 3.0, "G": 3.0}
+## Jinetes con su caballo entero: los de atrás van en los huecos de los de adelante.
+const JINETES := [Vector2(0, .27), Vector2(-.32, .22), Vector2(.32, .22), Vector2(-.16, -.32), Vector2(.17, -.32)]
+## El general adelante y despegado; los suyos atrás, en dos filas centradas.
+const ESCOLTA_A_CABALLO := [Vector2(0, .28), Vector2(-.33, .02), Vector2(.33, .02), Vector2(-.16, -.38), Vector2(.16, -.38)]
+const ESCOLTA := [Vector2(0, .38), Vector2(-.345, .03), Vector2(-.115, .03), Vector2(.115, .03), Vector2(.345, .03), Vector2(-.23, -.24), Vector2(0, -.24), Vector2(.23, -.24)]
 
 ## vel: ciclos por segundo (o duración, si es de una sola vez). suelto: cuánto va cada uno a su aire.
 const ANIM := {
@@ -54,17 +59,12 @@ func armar(f: Reglas.Ficha) -> void:
 	rotation.y = angulo(f.mira)
 	var lugares: Array[Vector2] = []
 	match tipo:
-		"C": lugares = [Vector2(0, .24), Vector2(-.3, .18), Vector2(.3, .2), Vector2(-.16, -.27), Vector2(.17, -.25)]
+		"C": lugares.assign(JINETES)
 		"A":
 			lugares = [Vector2(-.33, .08), Vector2(.33, .04), Vector2(-.27, -.32), Vector2(.28, -.34)]
 			_fijo(Figuras.canon(), Vector2(0, .06), .95)
 		"G":
-			if montados:
-				lugares = [Vector2(.02, .26), Vector2(-.31, .04), Vector2(.31, .06), Vector2(-.15, -.3), Vector2(.17, -.28)]
-			else:
-				lugares = [Vector2(.02, .3)]
-				for i in 7:
-					lugares.append(Vector2((i % 4 - 1.5) * .22, -.02 - (i / 4) * .24))
+			lugares.assign(ESCOLTA_A_CABALLO if montados else ESCOLTA)
 			_bandera()
 		_:
 			for l: Dictionary in _lugares("", clampi(ceili(inicial / POR_FIGURA[tipo]), 3, 15 if tipo == "I" else 12)):
@@ -114,21 +114,26 @@ func _lugares(cual: String, n: int) -> Array[Dictionary]:
 			"linea":
 				var por := ceili(n / 2.0)
 				var en_fila := por if i < por else n - por
-				r.append({p = Vector2((i % por - (en_fila - 1) / 2.0) * .175, .13 if i < por else -.09), r = 0.0, rodilla = i < por})
+				r.append({p = Vector2((i % por - (en_fila - 1) / 2.0) * .195 + (0.0 if i < por else .045), .14 if i < por else -.11), r = 0.0, rodilla = i < por})
 			"columna":
-				r.append({p = Vector2((i % 3 - 1) * .15, .34 - (i / 3) * .175), r = 0.0, rodilla = false})
+				r.append({p = Vector2((i % 3 - 1) * .22, .34 - (i / 3) * .2), r = 0.0, rodilla = false})
 			"cuadro":
 				var cara := i % 4
 				var en_cara := (n - cara + 3) / 4
 				var giro := cara * PI / 2
 				r.append({p = Vector2((i / 4 - (en_cara - 1) / 2.0) * .17, .33).rotated(-giro), r = giro, rodilla = (i / 4) % 2 == 0})
+			_ when tipo == "G":
+				var sitios := ESCOLTA_A_CABALLO if montados else ESCOLTA
+				r.append({p = sitios[i % sitios.size()], r = 0.0, rodilla = false})
 			_ when montados:
-				r.append({p = [Vector2(0, .24), Vector2(-.3, .18), Vector2(.3, .2), Vector2(-.16, -.27), Vector2(.17, -.25)][i % 5], r = 0.0, rodilla = false})
+				r.append({p = JINETES[i % 5], r = 0.0, rodilla = false})
 			_ when tipo == "A":
 				r.append({p = [Vector2(-.33, .08), Vector2(.33, .04), Vector2(-.27, -.32), Vector2(.28, -.34)][i % 4], r = 0.0, rodilla = false})
 			_:
-				var por_fila := 5 if tipo == "I" else 4
-				r.append({p = Vector2((i % por_fila - (por_fila - 1) / 2.0) * .18, .24 - (i / por_fila) * .24), r = 0.0, rodilla = false})
+				# De a cuatro, con lugar para los codos, y cada fila corrida para asomar entre los de adelante
+				var en_fila := mini(4, n - (i / 4) * 4)
+				var corre := .045 if (i / 4) % 2 else -.045
+				r.append({p = Vector2((i % 4 - (en_fila - 1) / 2.0) * .23 + corre, .27 - (i / 4) * .25), r = 0.0, rodilla = false})
 	return r
 
 
@@ -143,7 +148,8 @@ func formar(cual: String) -> void:
 	_formando = FORMA + .3
 	for l in _lugares(cual, figuras.size()):
 		var va: MeshInstance3D = libres[0]
-		for m: MeshInstance3D in libres:
+		# El general se queda con su puesto, al frente
+		for m: MeshInstance3D in (libres if tipo != "G" or not orden.is_empty() else libres.slice(0, 1)):
 			if Vector2(m.position.x, m.position.z).distance_squared_to(l.p) < Vector2(va.position.x, va.position.z).distance_squared_to(l.p):
 				va = m
 		libres.erase(va)
@@ -248,7 +254,6 @@ func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
 
 func _bandera(en := Vector2(-.36, .28)) -> MeshInstance3D:
 	_fijo(Figuras.bandera(bando), en, 1.0)
-	_fijos[-1].material_override = Figuras.material()
 	return _fijos[-1]
 
 
