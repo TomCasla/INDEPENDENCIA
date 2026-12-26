@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://v4t4xouew67l"
-path="res://.godot/imported/armas.png-93b5746acdf9266260bccfefe81f21ae.ctex"
+uid="uid://louc0ly7j4ge"
+path="res://.godot/imported/alta.webp-2ec8621e11d989b8080ff235216dee38.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://imagenes/armas.png"
-dest_files=["res://.godot/imported/armas.png-93b5746acdf9266260bccfefe81f21ae.ctex"]
+source_file="res://imagenes/opciones/alta.webp"
+dest_files=["res://.godot/imported/alta.webp-2ec8621e11d989b8080ff235216dee38.ctex"]
 
 [params]
 

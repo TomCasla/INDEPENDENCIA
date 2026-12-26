@@ -9,12 +9,11 @@ var dir := ""
 
 
 func foto(nombre: String) -> void:
-	var antes := RenderingServer.render_loop_enabled
 	RenderingServer.render_loop_enabled = true
-	await process_frame
+	for i in 2: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
-	RenderingServer.render_loop_enabled = antes
+	RenderingServer.render_loop_enabled = false
 
 
 func clic(p: Vector2) -> void:
@@ -73,6 +72,7 @@ func partida(lugar: String) -> Dictionary:
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	var args := OS.get_cmdline_user_args()
 	dir = args[0]
@@ -176,7 +176,7 @@ func mapa() -> void:
 	for k in ["yavi", "suipacha"]: e.ciudades[k].bando = 0
 	Campania.dado.seed = 3
 	await recargar()
-	await boton("Conquistar Tupiza")
+	await boton("Conquistar")
 	await foto("s-12-conquista")
 	await boton("Marchar")
 	while not current_scene.ui.hay_cartel(): await process_frame
@@ -258,7 +258,6 @@ func jugar(letra: String) -> void:
 	var b := current_scene
 	b.azar.seed = 7
 	b.velocidad = 10.0
-	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 	b.opciones.avisar = false
 	await foto(letra + "-1-ubicar")
 	await boton("Empezar la batalla")
@@ -298,6 +297,5 @@ func jugar(letra: String) -> void:
 	while not b.ui.hay_cartel(): await process_frame
 	await create_timer(.4).timeout
 	await foto(letra + "-8-resumen")
-	RenderingServer.render_loop_enabled = true
 	await boton("Seguir")
 	await escena("Campania")

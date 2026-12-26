@@ -3,8 +3,7 @@ cuya malla base y rasgos son de dominio público (CC0). Uniformes, sombreros, eq
 
 Salvo las texturas de terreno/, las imágenes de esta carpeta se hicieron para el juego.
 
-fondo.jpg, proceres.png y armas.png: modelos y dibujo con herramientas/dibujar_menu.py (Blender) y acabado de óleo con
-herramientas/armar_fondo.py. De izquierda a derecha: Belgrano con la bandera, San Martín y Güemes. No son retratos.
+menu.jpg y opciones/: escenas del juego (herramientas/sacar_menu.gd).
 
 Banderas (scripts/bandera.gdshader):
 - Celeste, blanca y celeste, sin sol: la adoptó el Congreso de Tucumán el 20 de julio de 1816. El sol se agregó en 1818.

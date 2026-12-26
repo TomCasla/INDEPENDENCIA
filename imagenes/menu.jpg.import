@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c37wvcrgpyf5v"
-path="res://.godot/imported/proceres.png-b09648093b584d1b4513f2b0a9873a27.ctex"
+uid="uid://cu5hoh1ws3ldt"
+path="res://.godot/imported/menu.jpg-404ac44e1b693a97f553bfeab90b5bbe.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://imagenes/proceres.png"
-dest_files=["res://.godot/imported/proceres.png-b09648093b584d1b4513f2b0a9873a27.ctex"]
+source_file="res://imagenes/menu.jpg"
+dest_files=["res://.godot/imported/menu.jpg-404ac44e1b693a97f553bfeab90b5bbe.ctex"]
 
 [params]
 

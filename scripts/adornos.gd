@@ -1,68 +1,29 @@
 extends RefCounted
-## Lo que le da estilo a los paneles: el marco con esquineros, la cinta patria, las fotos y la barra de fuerzas.
+## Lo que le da estilo a los paneles: el marco, la cinta patria, las fotos y la barra de fuerzas.
 
 const ORO := Color("b98f45")
 const ORO_CLARO := Color("f0cf86")
-const CUERO := Color("2a1d15")
+const CUERO := Color("16100c")
 const CELESTE := Color("7db4dc")
+const FILO := Color("8d6d38")
 const FOTOS := "res://imagenes/carteles/%s.webp"
 
 
-class Marco extends StyleBox:
-	## Cuero con doble filete y esquineros de bronce.
-	var fondo := Color(CUERO, .95)
-	var _base := StyleBoxFlat.new()
-
-	func _init(mx := 18, my := 14, c := Color(CUERO, .95)) -> void:
-		fondo = c
+## Panel liso y oscuro, con un filete fino.
+class Marco extends StyleBoxFlat:
+	func _init(mx := 18, my := 14, c := Color(CUERO, .93)) -> void:
+		bg_color = c
+		border_color = FILO
+		set_border_width_all(1)
 		content_margin_left = mx; content_margin_right = mx
 		content_margin_top = my; content_margin_bottom = my
-		_base.bg_color = c
-		_base.border_color = ORO
-		_base.set_border_width_all(2)
-		_base.set_corner_radius_all(5)
-		_base.shadow_color = Color(0, 0, 0, .45)
-		_base.shadow_size = 7
-		_base.shadow_offset = Vector2(0, 3)
-
-	func _draw(ci: RID, r: Rect2) -> void:
-		_base.draw(ci, r)
-		# Un poco de luz arriba, como si el cuero tuviera relieve
-		var a := r.grow(-2)
-		var h := minf(a.size.y, 70)
-		var luz := Color(1, .85, .6, .07)
-		var nada := Color(1, .85, .6, 0)
-		RenderingServer.canvas_item_add_polygon(ci, PackedVector2Array([a.position, Vector2(a.end.x, a.position.y), Vector2(a.end.x, a.position.y + h), Vector2(a.position.x, a.position.y + h)]),
-			PackedColorArray([luz, luz, nada, nada]))
-		esquineros(ci, r)
-
-	static func _raya(ci: RID, a: Vector2, b: Vector2, c: Color, ancho: float) -> void:
-		RenderingServer.canvas_item_add_line(ci, a, b, c, ancho)
-
-	static func esquineros(ci: RID, r: Rect2) -> void:
-		var f := r.grow(-6)
-		var l := minf(22, minf(f.size.x, f.size.y) * .3)
-		for sx: int in [0, 1]:
-			for sy: int in [0, 1]:
-				var e := f.position + f.size * Vector2(sx, sy)
-				var dx := Vector2(1 - 2 * sx, 0)
-				var dy := Vector2(0, 1 - 2 * sy)
-				_raya(ci, e + dx * 7, e + dx * l, ORO_CLARO, 2)
-				_raya(ci, e + dy * 7, e + dy * l, ORO_CLARO, 2)
-				var c := e + (dx + dy) * 2.5
-				RenderingServer.canvas_item_add_polygon(ci, PackedVector2Array([c + Vector2(0, -4), c + Vector2(4, 0), c + Vector2(0, 4), c + Vector2(-4, 0)]), PackedColorArray([ORO_CLARO]))
-		# El filete entre los esquineros
-		var tenue := Color(ORO, .4)
-		for y: float in [f.position.y, f.end.y]:
-			_raya(ci, Vector2(f.position.x + l + 5, y), Vector2(f.end.x - l - 5, y), tenue, 1)
-		for x: float in [f.position.x, f.end.x]:
-			_raya(ci, Vector2(x, f.position.y + l + 5), Vector2(x, f.end.y - l - 5), tenue, 1)
 
 
 class Cinta extends Control:
 	## Celeste, blanca y celeste para los patriotas; blanca y roja para los realistas. Se pierde hacia las puntas.
 	var realista := false
 	var al_medio := true
+	var llena := false  # sin perderse en las puntas
 
 	func _init(alto := 6, medio := true) -> void:
 		custom_minimum_size.y = alto
@@ -77,7 +38,9 @@ class Cinta extends Control:
 			var c: Color = franjas[i]
 			var n := Color(c, 0)
 			var y := h * i
-			if al_medio:
+			if llena:
+				_tramo(0, size.x, y, h, c, c)
+			elif al_medio:
 				_tramo(0, size.x * .3, y, h, n, c)
 				_tramo(size.x * .3, size.x * .7, y, h, c, c)
 				_tramo(size.x * .7, size.x, y, h, c, n)
@@ -132,12 +95,8 @@ class Fuerzas extends Control:
 	func _draw() -> void:
 		var total: int = maxi(1, hombres[0] + hombres[1])
 		var x: float = size.x * hombres[0] / total
-		draw_rect(Rect2(0, 0, x, size.y), Color("2f6cb8"))
-		draw_rect(Rect2(x, 0, size.x - x, size.y), Color("b0322a"))
-		draw_rect(Rect2(0, 0, size.x, size.y * .4), Color(1, 1, 1, .13))
-		draw_rect(Rect2(Vector2.ZERO, size), ORO, false, 2)
-		if hombres[0] and hombres[1]:
-			draw_polygon([Vector2(x, -4), Vector2(x + 7, size.y / 2), Vector2(x, size.y + 4), Vector2(x - 7, size.y / 2)], [ORO_CLARO])
+		draw_rect(Rect2(0, 0, x, size.y), Color("2562b4"))
+		draw_rect(Rect2(x, 0, size.x - x, size.y), Color("a52d28"))
 		for i in 2:
 			if hombres[i]:
 				var p := Vector2(12, size.y / 2 + 7)
@@ -148,6 +107,24 @@ class Fuerzas extends Control:
 ## La foto de un cartel, o null si no hay.
 static func foto(clave: String) -> Texture2D:
 	return load(FOTOS % clave) if clave and ResourceLoader.exists(FOTOS % clave) else null
+
+
+## Las barritas de "Qué hacer": cuántos pasos hay y cuántos van.
+class Pasos extends Control:
+	var van := 0
+	var son := 1
+
+	func _init(van_: int, son_: int) -> void:
+		van = van_
+		son = son_
+		custom_minimum_size.y = 8
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w := (size.x - 6 * (son - 1)) / son
+		for i in son:
+			draw_rect(Rect2(i * (w + 6), 0, w, size.y), Color("f2b13a") if i < van else Color("4a3a26"))
 
 
 ## La del panel de un lugar: según su tablero. Los que comparten tablero salen a distinta hora.

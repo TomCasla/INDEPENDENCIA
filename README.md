@@ -43,13 +43,14 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/habilidades.gd`: el árbol del general: costos, experiencia por combate y textos. Los puntos que da cada orden están en `scripts/reglas.gd` (`B_ORDEN`).
 - `scripts/personalizada.gd`: batalla personalizada: topes, regimientos de cada bando y pantalla. Al cambiar un campo o cómo se ve, rehacer las fotos de `imagenes/campos/` con `herramientas/sacar_campos.gd`.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
-- `scripts/menu.gd`: menú principal.
+- `scripts/menu.gd`: menú principal. La bandera va dibujada sobre el asta del fondo: si se rehace `imagenes/menu.jpg` con otra cámara, hay que acomodarla en `_armar_fondo`.
+- `scripts/partidas.gd`: la pantalla para cargar, guardar y eliminar partidas.
 - `scripts/guia.gd`: la batalla guiada: las tropas, los pasos y sus textos.
 - `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
-- `scripts/capitulos.gd`: los tres capítulos, sus textos históricos y el cierre del primero. Los mapas de `imagenes/capitulos/` se rehacen con `python herramientas/dibujar_capitulos.py imagenes` y `cierre.webp`, con `herramientas/sacar_historia.gd -- cierre`.
+- `scripts/capitulos.gd`: la pantalla de nueva campaña, los tres capítulos, sus textos históricos y el cierre del primero. Los mapas de `imagenes/capitulos/` se rehacen con `python herramientas/dibujar_capitulos.py imagenes` y `cierre.webp`, con `herramientas/sacar_historia.gd -- cierre`.
 - `scripts/cinematica.gd`: con qué se filman las cinemáticas (planos, desfiles, gente, diálogos); `scripts/escenas.gd`, qué pasa en cada una; `scripts/momentos.gd`, cuándo aparecen en la campaña; `scripts/charlas.gd`, los diálogos y los encuentros en el camino, y `scripts/utileria.gd`, banderas, fuegos, carpas y edificios. Se apagan en las opciones. Los sonidos se rehacen con `python3 herramientas/armar_ambiente.py sonidos`.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
-- `scripts/interfaz.gd`: paneles, botones, menús y colores. Los íconos están en `iconos/`.
+- `scripts/interfaz.gd`: paneles, botones, menús y colores. `cartel` es el del medio; `pantalla`, una entera (opciones, partidas, nueva campaña), y `pausar`, la franja de la izquierda. Los íconos están en `iconos/`.
 - `scripts/adornos.gd`: marcos, cintas, la barra de fuerzas y las fotos de los carteles. Las imágenes de `imagenes/carteles/` se rehacen con `herramientas/sacar_carteles.gd`; para ponerle una a un cartel: `ui.con("nombre").cartel(...)`.
 - `scripts/tropa.gd`: la pantalla «Tu tropa». Las estampas de `imagenes/tropa/` se rehacen con `herramientas/sacar_uniformes.gd` si cambian los uniformes.
 - `scripts/cierre.gd`: el final de la batalla (cámara, general, cartel de victoria o derrota). Sus toques de clarín se rehacen con `herramientas/armar_toques.py`.
@@ -112,14 +113,7 @@ godot --headless --path . --export-release Windows exportado/Independencia.exe
 
 La primera prueba compara con la tabla de ejemplos de las reglas; el número son las batallas simuladas por nivel (opcional). `prueba_campania` revisa las cuentas de la campaña y simula partidas (con dos números, de qué semilla a cuál, simula los contratos hasta coronel); `prueba_asalto` revisa las reglas de las ciudades y `prueba_guerra`, los sitios y conquistas en el mapa; `prueba_habilidades` revisa el árbol y cada habilidad (con un número y una lista, mide cuánto se gana con ellas); `prueba_general` las recorre con clics; `prueba_categorias` revisa las categorías, los rivales y unir unidades (con un número, mide cuánto pesa cada categoría), y `prueba_unir` recluta, asciende y une con clics; `prueba_formaciones` revisa las formaciones y mide cuánto pesan (con `pantalla`, las prueba con clics); `prueba_mapa` recorre la campaña con clics, `prueba_paneles` mide que el panel de cada lugar entre en la pantalla, `prueba_historia`, el comienzo con cada final de la batalla del valle, `prueba_capitulos`, los capítulos, el cierre y el guardado, `prueba_cinematicas`, todas las cinemáticas y cuándo aparecen, `prueba_expedicion`, las expediciones, y `prueba_contratos`, los contratos y ascensos; `prueba_sitios` recorre los sitios con clics (`mapa`, `asalto` o `defensa`); `prueba_ciudades` saca una foto de cada ciudad; `prueba_campos` saca una foto de cada campo; `prueba_escenarios` mide si cada campo es parejo y juega uno en pantalla; `prueba_pantalla` juega la batalla del valle entera, `prueba_menu` recorre el menú, `prueba_guia` hace la batalla guiada con clics y pasa las páginas, y `prueba_personalizada` llena todos los campos y, con carpeta, arma y pelea una batalla con clics. `filmar_escena` muestra una cinemática suelta (con `--write-movie`, la graba). `muestrario` muestra las figuras (con `muertes`, las caídas; con `categorias`, los uniformes), `prueba_muertes`, una fila de caídos sobre el terreno, y `prueba_vistas`, un campo desde varios ángulos.
 
-El fondo del menú se rehace así (necesita `pip install bpy numpy pillow`; después de `armas`, achicar el PNG a 400 de ancho):
-
-```
-python herramientas/dibujar_menu.py jinetes tmp/jinetes.png 1920 48
-python herramientas/dibujar_menu.py andes tmp/andes.png 1920 24
-python herramientas/dibujar_menu.py armas tmp/armas.png 1000 90
-python herramientas/armar_fondo.py tmp imagenes
-```
+El fondo del menú y las muestras de calidad de las opciones se rehacen con `herramientas/sacar_menu.gd`; cómo, está al comienzo del archivo.
 
 El mapa de la campaña (el dibujo, las alturas y los ríos) se rehace con `python herramientas/dibujar_mapa.py datos imagenes`; qué datos bajar está al comienzo del archivo.
 

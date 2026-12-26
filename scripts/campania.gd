@@ -286,15 +286,30 @@ static func guardar(n := 0) -> bool:
 	return f.store_var(e)
 
 
-## Una línea para reconocer la partida, o "" si no hay.
-static func resumen(n: int) -> String:
+## Lo que muestra la tarjeta de una partida, o vacío si no hay.
+static func datos(n: int) -> Dictionary:
 	var d := _leer(n)
 	if d.is_empty():
-		return ""
+		return {}
 	var total := 0
 	for f: Dictionary in d.ejercito:
 		total += de_ficha(f)
-	return "%s%s, %s, %d hombres%s" % [d.nombre + ": " if d.get("nombre", "") else "", LUGARES[d.lugar].nombre, fecha(d.dia), total, ", capítulo 1 cumplido" if d.cerrado else ""]
+	return {nombre = d.get("nombre", ""), lugar = d.lugar, fecha = fecha(d.dia), hombres = total, grado = GRADOS[d.grado].nombre if d.jefe else "Sin grado", cerrado = d.cerrado > 0}
+
+
+## Una línea para reconocer la partida, o "" si no hay.
+static func resumen(n: int) -> String:
+	var d := datos(n)
+	if d.is_empty():
+		return ""
+	return "%s%s, %s, %d hombres%s" % [d.nombre + ": " if d.nombre else "", LUGARES[d.lugar].nombre, d.fecha, d.hombres, ", capítulo 1 cumplido" if d.cerrado else ""]
+
+
+## Borra el archivo de una partida. Devuelve si ya no está.
+static func borrar(n: int) -> bool:
+	if FileAccess.file_exists(archivo(n)):
+		DirAccess.remove_absolute(archivo(n))
+	return not FileAccess.file_exists(archivo(n))
 
 
 static func hay_guardada() -> bool:
@@ -302,7 +317,7 @@ static func hay_guardada() -> bool:
 
 
 static func hay_para_cargar() -> bool:
-	return range(PARTIDAS_GUARDADAS + 1).any(func(n: int): return resumen(n) != "")
+	return range(PARTIDAS_GUARDADAS + 1).any(func(n: int): return not _leer(n).is_empty())
 
 
 static func cargar(n := 0) -> bool:

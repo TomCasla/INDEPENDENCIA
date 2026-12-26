@@ -6,6 +6,7 @@ extends RefCounted
 
 const Interfaz := preload("res://scripts/interfaz.gd")
 const Paginas := preload("res://scripts/paginas.gd")
+const Adornos := preload("res://scripts/adornos.gd")
 const Campania := preload("res://scripts/campania.gd")
 const FOTOS := "res://imagenes/capitulos/%s.webp"
 
@@ -40,30 +41,199 @@ const CIERRE := {
 }
 const CARTA := "Un chasqui llega de [b]Mendoza[/b] con una carta sellada:\n\n[i]«Señor %s: %s me escribe que no hay en el norte oficial más porfiado que usted. Es justo lo que necesito.\n\nPreparo un ejército para pasar los Andes y dar libertad a Chile. Le pido que venga a Cuyo con sus mejores tropas. La cordillera no perdona, pero lo que nos espera del otro lado vale la marcha.\n\nLo aguardo para cruzar.\n\n[b]José de San Martín[/b]»[/i]"
 
-## El menú abre los capítulos apenas aparece: se eligió empezar otra desde el cierre.
+## El menú abre la pantalla de nueva campaña apenas aparece: se eligió empezar otra desde el cierre.
 static var al_abrir := false
 
 
-## Los tres, uno al lado del otro. jugar se llama al elegir el primero; sin ella, solo se leen.
-static func mostrar(ui: Interfaz, volver: Callable, jugar := Callable()) -> void:
+const NIVELES := [["facil", "Fácil", "Se equivoca seguido"], ["normal", "Normal", "Pelea con criterio"], ["dificil", "Difícil", "No perdona errores"]]
+
+## Lo elegido en la pantalla de nueva campaña, para no perderlo al ir a leer de qué trata.
+static var _elige := {cual = 0, nombre = "", nivel = "normal"}
+
+
+## Todo lo de empezar una campaña en una pantalla. empezar(nombre, nivel) se llama con lo elegido.
+static func nueva(ui: Interfaz, empezar: Callable, volver: Callable) -> void:
+	var otra := nueva.bind(ui, empezar, volver)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 40)
+	var izq := ui._columna(18)
+	h.add_child(izq)
+	for i in TODOS.size():
+		izq.add_child(_solapa(ui, i, otra))
+	var c: Dictionary = TODOS[_elige.cual]
+	var der := ui._columna(24)
+	der.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(der)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Adornos.Marco.new(1, 1))
+	der.add_child(p)
+	var v := ui._columna(0)
+	p.add_child(v)
+	var foto := TextureRect.new()
+	foto.texture = Adornos.foto("puertas") if _elige.cual == 0 else _mapa(_elige.cual)
+	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	foto.custom_minimum_size.y = 244 if c.listo else 420
+	v.add_child(foto)
+	var aire := MarginContainer.new()
+	for x: Array in [["left", 34], ["right", 34], ["top", 20], ["bottom", 26]]:
+		aire.add_theme_constant_override("margin_" + x[0], x[1])
+	v.add_child(aire)
+	var d := ui._columna(16)
+	aire.add_child(d)
+	var sobre := HBoxContainer.new()
+	sobre.add_theme_constant_override("separation", 24)
+	d.add_child(sobre)
+	var t := ui._rico(600)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_theme_font_size_override("normal_font_size", 23)
+	t.add_theme_font_size_override("bold_font_size", 23)
+	t.text = c.corto
+	sobre.add_child(t)
+	var leer_ := Button.new()
+	leer_.text = "De qué trata"
+	leer_.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	leer_.pressed.connect(leer.bind(ui, _elige.cual, otra))
+	ui._animar(leer_)
+	sobre.add_child(leer_)
+	if not c.listo:
+		_mostrar_pronto(ui, d)
+		ui.pantalla("Nueva campaña", h, volver)
+		return
+	var n := LineEdit.new()
+	n.name = "Nombre"
+	n.text = _elige.nombre
+	n.placeholder_text = "Así te van a llamar los generales y tu tropa"
+	n.max_length = Campania.NOMBRE_MAX
+	n.custom_minimum_size.y = 52
+	n.add_theme_font_size_override("font_size", 24)
+	n.text_changed.connect(func(x: String): _elige.nombre = x)
+	_fila(ui, d, "Tu nombre", n)
+	var tres := ui.segmentos(NIVELES.map(func(x: Array): return [x[0], x[1]]), NIVELES.find_custom(func(x: Array): return x[0] == _elige.nivel), 0,
+		func(i: int): _elige.nivel = NIVELES[i][0])
+	tres.add_theme_constant_override("separation", 10)
+	for i in NIVELES.size():
+		var b: Button = tres.get_child(i)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 25)
+		b.tooltip_text = "Sus tropas valen siempre lo mismo que las tuyas"
+		ui._elegible(b, 14, "3a281c", 25)
+		b.add_theme_color_override("font_color", Interfaz.DORADO)
+		ui._subtitulo(b, NIVELES[i][2])
+	_fila(ui, d, "El rival piensa", tres)
+	var abajo := HBoxContainer.new()
+	abajo.add_theme_constant_override("separation", 40)
+	der.add_child(abajo)
+	var nota := ui._rico(400)
+	nota.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nota.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nota.add_theme_font_size_override("normal_font_size", 19)
+	nota.text = "Reemplaza a la partida automática. Las que guardaste aparte quedan como están." if Campania.hay_guardada() else ""
+	abajo.add_child(nota)
+	var ya := Button.new()
+	ya.text = "Empezar la campaña"
+	ya.custom_minimum_size = Vector2(400, 68)
+	ya.add_theme_font_size_override("font_size", 30)
+	ui._principal(ya)
+	ui._animar(ya)
+	var listo := func(): empezar.call(_elige.nombre, _elige.nivel)
+	ya.pressed.connect(listo)
+	n.text_submitted.connect(func(_x: String): listo.call())
+	abajo.add_child(ya)
+	ui.pantalla("Nueva campaña", h, volver)
+
+
+static func _mostrar_pronto(ui: Interfaz, d: Control) -> void:
+	var l := ui._titulo("Próximamente", 30)
+	l.add_theme_color_override("font_color", Interfaz.APAGADO)
+	d.add_child(l)
+
+
+static func _fila(ui: Interfaz, donde: Control, nombre: String, que: Control) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 20)
+	donde.add_child(h)
+	var l := ui._titulo(nombre, 26)
+	l.custom_minimum_size.x = 172
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	que.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(que)
+
+
+## Un capítulo de la lista de la izquierda.
+static func _solapa(ui: Interfaz, i: int, otra: Callable) -> Button:
+	var c: Dictionary = TODOS[i]
+	var b := Button.new()
+	b.name = "Capitulo%d" % (i + 1)
+	b.custom_minimum_size = Vector2(470, 172)
+	var va: bool = i == _elige.cual
+	for e: Array in [["normal", "3a281c" if va else "16100c"], ["hover", "4a3222"], ["pressed", "4a3222"]]:
+		var s := ui._caja(Color(e[1], .95), 0, 0, Interfaz.DORADO if va else Adornos.FILO)
+		s.set_border_width_all(2 if va else 1)
+		b.add_theme_stylebox_override(e[0], s)
+	b.pressed.connect(func():
+		_elige.cual = i
+		otra.call())
+	ui._animar(b)
+	var foto := TextureRect.new()
+	foto.texture = _mapa(i)
+	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	foto.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foto.position = Vector2(2, 2)
+	foto.size = Vector2(168, 168)
+	if not c.listo:
+		foto.modulate = Color(.62, .6, .58)
+	b.add_child(foto)
+	var v := ui._columna(2)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	b.add_child(v)
+	v.position = Vector2(190, 6)
+	v.size = Vector2(268, 160)
+	for x: Array in [["Capítulo %d · %s" % [i + 1, c.epoca], false], [c.nombre, true], ["" if c.listo else "Próximamente", false]]:
+		if x[0] == "":
+			continue
+		var l: Label = ui._titulo(x[0], 29) if x[1] else Label.new()
+		l.text = x[0]
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.custom_minimum_size.x = 268
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_constant_override("line_spacing", -4)
+		if not x[1]:
+			l.add_theme_font_size_override("font_size", 18)
+			l.add_theme_color_override("font_color", Interfaz.APAGADO)
+		elif not c.listo:
+			l.add_theme_color_override("font_color", Interfaz.CLARO)
+		v.add_child(l)
+	return b
+
+
+## La parte del mapa del capítulo donde están los objetivos.
+static func _mapa(i: int) -> AtlasTexture:
+	var parte := AtlasTexture.new()
+	parte.atlas = load(FOTOS % str(i + 1))
+	parte.region = Rect2(0, TODOS[i].desde, 820, 615)
+	return parte
+
+
+## Los tres, uno al lado del otro, para leer.
+static func mostrar(ui: Interfaz, volver: Callable) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 22)
 	for i in TODOS.size():
-		h.add_child(_carta(ui, i, volver, jugar))
+		h.add_child(_carta(ui, i, volver))
 	ui.cartel("Los capítulos", h, [["Volver", volver]])
 
 
-static func _carta(ui: Interfaz, i: int, volver: Callable, jugar: Callable) -> Control:
+static func _carta(ui: Interfaz, i: int, volver: Callable) -> Control:
 	var c: Dictionary = TODOS[i]
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", ui._caja(Color("3a281c") if c.listo else Color("241a14"), 16, 14, Color("b98f45") if c.listo else Color("6b5636")))
+	p.add_theme_stylebox_override("panel", ui._caja(Color("3a281c") if c.listo else Color("241a14"), 16, 14, Adornos.FILO if c.listo else Color("6b5636")))
 	var v := ui._columna(9)
 	p.add_child(v)
 	var foto := TextureRect.new()
-	var parte := AtlasTexture.new()  # la parte del mapa donde están los objetivos
-	parte.atlas = load(FOTOS % str(i + 1))
-	parte.region = Rect2(0, c.desde, 820, 615)
-	foto.texture = parte
+	foto.texture = _mapa(i)
 	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	foto.custom_minimum_size = Vector2(400, 300)
@@ -83,11 +253,9 @@ static func _carta(ui: Interfaz, i: int, volver: Callable, jugar: Callable) -> C
 	var b := HBoxContainer.new()
 	b.add_theme_constant_override("separation", 10)
 	v.add_child(b)
-	var otra := mostrar.bind(ui, volver, jugar)
+	var otra := mostrar.bind(ui, volver)
 	if not c.listo:
 		_boton(ui, b, "Próximamente", Callable())
-	elif jugar.is_valid():
-		_boton(ui, b, "Jugar", jugar)
 	_boton(ui, b, "De qué trata", leer.bind(ui, i, otra))
 	return p
 
@@ -122,9 +290,9 @@ static func leer(ui: Interfaz, i: int, volver: Callable, cual := 0) -> void:
 ## Una línea para el mapa: qué falta tomar.
 static func resumen() -> String:
 	if Campania.e.cerrado:
-		return "[b]Capítulo 1[/b]   ·   " + Interfaz._pintar("cumplido", Interfaz.VERDE)
+		return "[b]Capítulo 1.[/b] " + Interfaz._pintar("Cumplido", Interfaz.VERDE)
 	var faltan := Campania.OBJETIVO.filter(func(k: String): return not Campania.propia(k)).map(func(k: String): return Campania.LUGARES[k].nombre)
-	return "[b]Capítulo 1[/b]   ·   falta tomar " + " y ".join(faltan)
+	return "[b]Capítulo 1.[/b] " + ("Tomar " if faltan.size() == Campania.OBJETIVO.size() else "Falta tomar ") + " y ".join(faltan)
 
 
 ## El cartel del objetivo, desde el mapa. ver_cierre vuelve a contar el final.

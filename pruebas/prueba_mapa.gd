@@ -8,9 +8,11 @@ var dir := ""
 
 
 func foto(nombre: String) -> void:
-	await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 2: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false
 
 
 func mouse(p: Vector2) -> void:
@@ -59,20 +61,20 @@ func en(k: String) -> Vector2:
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false  # solo se dibuja para las fotos
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	Campania.ARCHIVO = "user://prueba.sav"
 	for n in 4: DirAccess.remove_absolute(ProjectSettings.globalize_path(Campania.archivo(n)))
 	change_scene_to_file.call_deferred("res://escenas/menu.tscn")
 	await escena("Menu")
-	await boton("Campaña")
-	if buscar("Continuar"): push_error("ofrece continuar sin partida")
+	if buscar("Continuar") or not buscar("Cargar partida").disabled: push_error("ofrece continuar o cargar sin partida")
 	await foto("c-1-menu")
 	await boton("Nueva campaña")
-	await boton("Jugar")
 	await foto("c-2-nivel")
+	await boton("Difícil")
 	await boton("Normal")
-	await boton("Seguir")  # el nombre
+	await boton("Empezar la campaña")
 	await escena("Batalla")
 	await foto("c-3-prologo")
 	await boton("Saltear la historia")
@@ -106,11 +108,11 @@ func _init() -> void:
 	m._pausar()
 	await foto("c-8b-pausa")
 	await boton("Guardar partida")
-	await boton("1. Vacía")
+	await boton("Guardar1")
 	if not "guardada" in m.aviso.text: push_error("no avisó que guardó")
 	Campania.e.plata = 7
 	m._ver_guardar()
-	await boton("1. Jujuy")
+	await boton("Reemplazar1")
 	await foto("c-8c-reemplazar")
 	await boton("Volver")
 	await foto("c-8d-guardar")
@@ -118,7 +120,8 @@ func _init() -> void:
 	m._pausar()
 	await boton("Cargar partida")
 	await foto("c-8e-cargar")
-	await boton("1. Jujuy")
+	if buscar("Eliminar0"): push_error("deja eliminar la partida que se está jugando")
+	await boton("Cargar1")
 	await escena("Campania")
 	m = current_scene
 	if Campania.e.plata != 60: push_error("no cargó: %d" % Campania.e.plata)
@@ -141,7 +144,6 @@ func _init() -> void:
 	var q := RandomNumberGenerator.new()
 	q.seed = 5
 	var fotos := 0
-	RenderingServer.render_loop_enabled = false
 	while b.fase != "fin" and b._ronda() < 40:
 		for u in Rival.orden(b.est, 0, q):
 			if b.fase != "jugador" or not b.est.fichas.has(u): continue
@@ -153,15 +155,12 @@ func _init() -> void:
 				b._elegir(u)
 				if fotos == 0:
 					fotos = 1
-					RenderingServer.render_loop_enabled = true
 					await mouse(root.get_final_transform() * b.cam.unproject_position(Escenario.centro(d.blanco.pos)))
 					await foto("c-12-pelea")
-					RenderingServer.render_loop_enabled = false
 				await b._clic(d.blanco.pos)
 		if b.fase == "jugador": b._terminar_turno()
 		while b.fase == "rival": await process_frame
 	while not b.ui.hay_cartel(): await process_frame
-	RenderingServer.render_loop_enabled = true
 	await create_timer(.4).timeout
 	await foto("c-13-final")
 	print("Escaramuza en %d rondas" % b._ronda())
@@ -180,7 +179,18 @@ func _init() -> void:
 	await foto("c-15-jefe")
 	await boton("Menú principal")
 	await escena("Menu")
-	await boton("Campaña")
+	# Eliminar pide confirmación y borra solo esa
+	await boton("Cargar partida")
+	await boton("Eliminar1")
+	await foto("c-16-eliminar")
+	await boton("Volver")
+	if Campania.resumen(1) == "": push_error("eliminó sin confirmar")
+	await boton("Eliminar1")
+	await boton("Eliminar")
+	if FileAccess.file_exists(Campania.archivo(1)) or Campania.resumen(0) == "": push_error("no eliminó la 1, o borró otra")
+	if buscar("Cargar1"): push_error("la eliminada sigue en la pantalla")
+	await foto("c-17-eliminada")
+	await boton("Volver")
 	await boton("Continuar")
 	await escena("Campania")
 	if Campania.e.lugar != "salta" or Campania.e.jefe != "Güemes": push_error("no guardó")

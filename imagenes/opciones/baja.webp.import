@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c40prakpfvwo0"
-path="res://.godot/imported/fondo.jpg-4099e8f50840d183f94d326ba4f8b652.ctex"
+uid="uid://b5lnnm7b7lity"
+path="res://.godot/imported/baja.webp-b825311c5c5db1ac703d193b27e0d107.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://imagenes/fondo.jpg"
-dest_files=["res://.godot/imported/fondo.jpg-4099e8f50840d183f94d326ba4f8b652.ctex"]
+source_file="res://imagenes/opciones/baja.webp"
+dest_files=["res://.godot/imported/baja.webp-b825311c5c5db1ac703d193b27e0d107.ctex"]
 
 [params]
 

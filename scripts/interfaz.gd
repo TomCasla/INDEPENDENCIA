@@ -122,13 +122,10 @@ class Barra extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("120d0a"))
-		var a := size - Vector2(4, 4)
-		draw_rect(Rect2(2, 2, a.x * valor, a.y), Color("d8402c"))
-		draw_rect(Rect2(2, 2, a.x * maxf(0, valor - caen), a.y), Color("f0a03c"))
-		draw_rect(Rect2(2, 2, a.x * maxf(0, valor - quizas), a.y), tono)
-		draw_rect(Rect2(2, 2, a.x * valor, a.y * .35), Color(1, 1, 1, .16))
-		draw_rect(Rect2(Vector2.ZERO, size), Color("b98f45"), false, 1.5)
+		draw_rect(Rect2(Vector2.ZERO, size), Color("0c0806"))
+		draw_rect(Rect2(0, 0, size.x * valor, size.y), Color("d8402c"))
+		draw_rect(Rect2(0, 0, size.x * maxf(0, valor - caen), size.y), Color("f0a03c"))
+		draw_rect(Rect2(0, 0, size.x * maxf(0, valor - quizas), size.y), tono)
 
 
 class Tarjeta extends Control:
@@ -143,24 +140,22 @@ class Tarjeta extends Control:
 	var encima := false
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(190, 44)
+		custom_minimum_size = Vector2(190, 46)
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		var marcada := elegida or recordar
-		draw_rect(Rect2(r.position + Vector2(0, 2), r.size), Color(0, 0, 0, .35))
-		draw_rect(r, Color("4a3222") if encima or elegida else Color("2a1d15", .94))
-		draw_rect(Rect2(0, 0, size.x, size.y * .45), Color(1, .85, .6, .05))
-		draw_rect(Rect2(0, 0, 38, size.y), Color("55524e") if usada else Color("2f5f9f"))
-		var c := Color(1, 1, 1, .45 if usada else 1.0)
-		draw_texture_rect(ICONOS[tipo], Rect2(6, size.y / 2 - 13, 26, 26), false, c)
-		draw_string(TEXTO, Vector2(47, 21), Reglas.TIPOS[tipo].nombre, HORIZONTAL_ALIGNMENT_LEFT, 82, 17, Color(CLARO, c.a))
-		draw_string(NEGRITA, Vector2(size.x - 50, 23), str(hombres), HORIZONTAL_ALIGNMENT_RIGHT, 41, 20, Color(DORADO, c.a))
-		Galones.pintar(self, Vector2(size.x - 56, 22), cat, Color("f2c95c", c.a), .85)
+		draw_rect(r, Color("3a281c", .95) if encima or elegida else Color("16100c", .6 if usada else .85))
+		draw_rect(Rect2(0, 0, 38, size.y), Color("3b3f47") if usada else AZUL)
+		var c := Color(1, 1, 1, .5 if usada else 1.0)
+		draw_texture_rect(ICONOS[tipo], Rect2(7, size.y / 2 - 12, 24, 24), false, c)
+		draw_string(TEXTO, Vector2(48, 23), Reglas.TIPOS[tipo].nombre, HORIZONTAL_ALIGNMENT_LEFT, 84, 18, Color(CLARO, c.a))
+		draw_string(TEXTO, Vector2(size.x - 50, 23), str(hombres), HORIZONTAL_ALIGNMENT_RIGHT, 40, 19, Color(1, 1, 1, c.a))
+		Galones.pintar(self, Vector2(size.x - 52, 22), cat, Color("f2c95c", c.a), .85)
 		var f := float(hombres) / inicial
-		draw_rect(Rect2(47, 30, size.x - 56, 6), Color("120d0a"))
-		draw_rect(Rect2(48, 31, (size.x - 58) * f, 4), Color("8fd05e") if f > .5 else (Color("f0b23c") if f > .3 else Color("ea4a35")))
-		draw_rect(r, Color("ffe680") if marcada else Color("b98f45"), false, 3.0 if marcada else 1.5)
+		draw_rect(Rect2(48, 33, size.x - 58, 4), Color("0c0806"))
+		draw_rect(Rect2(48, 33, (size.x - 58) * f, 4), Color("7f8a72") if usada else (VERDE if f > .5 else (Color("f0b23c") if f > .3 else Color("ea4a35"))))
+		draw_rect(r, DORADO if marcada else Color("6b5636"), false, 2.0 if marcada else 1.0)
 
 
 var solo_carteles := false  # el menú principal usa los carteles y el tema, sin los paneles
@@ -169,7 +164,8 @@ var tema: Theme
 var etiquetas: Control
 var titulo: Label
 var rivales: Label  # cómo se llama el otro bando
-var estado: Label
+var estado: Label  # de quién es el turno
+var pista: Label  # qué es la casilla que se apunta
 var ronda: Label
 var fuerzas: Adornos.Fuerzas
 var derecha: VBoxContainer  # los datos de la batalla y, debajo, el ataque o lo último que pasó
@@ -181,6 +177,7 @@ var barra: HBoxContainer
 var tarjetas: VBoxContainer
 var ordenes: HBoxContainer  # las habilidades del general que se usan en la batalla
 var b_fin: Button
+var _b_fin_pie: Label
 var b_girar: Button
 var b_deshacer: Button
 var b_retirada: Button
@@ -237,7 +234,7 @@ func _ready() -> void:
 	ordenes.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ordenes.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	ordenes.offset_right = -24
-	ordenes.offset_bottom = -100
+	ordenes.offset_bottom = -108
 
 	barra = HBoxContainer.new()
 	barra.alignment = BoxContainer.ALIGNMENT_END
@@ -246,7 +243,8 @@ func _ready() -> void:
 	b_retirada = _boton("Retirada", retirada, "retirada", "Abandonar el campo y salvar a los que quedan")
 	b_deshacer = _boton("Deshacer", deshacer, "deshacer", "Volver atrás el último movimiento (Z)")
 	b_girar = _boton("Girar", girar, "girar", "Girar la unidad elegida (G, o clic derecho en una casilla)")
-	b_fin = _boton("Fin del turno", fin_turno, "fin", "Terminar el turno (Enter)")
+	b_fin = _boton("Fin del turno", fin_turno, "", "Terminar el turno (Enter)")
+	b_fin.custom_minimum_size = Vector2(226, 72)
 	b_batalla = _boton("Empezar la batalla", batalla, "batalla", "")
 	b_rapido = _boton("Rápido", rapido, "rapido", "Cámara rápida en el turno del rival (Espacio la acelera un momento)")
 	b_rapido.toggle_mode = true
@@ -255,6 +253,9 @@ func _ready() -> void:
 		_principal(b)
 	for b: Button in [b_retirada, b_deshacer, b_girar, b_fin, b_batalla, b_rapido, b_saltear]:
 		barra.add_child(b)
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+		b.custom_minimum_size.y = maxf(52, b.custom_minimum_size.y)
+	_b_fin_pie = _subtitulo(b_fin, "", 18)
 	_esquina(barra, Control.PRESET_BOTTOM_RIGHT)
 	modo("nada")
 
@@ -282,21 +283,23 @@ func _armar_tema() -> void:
 	tema.set_color("font_pressed_color", "Button", Color.WHITE)
 	tema.set_color("font_disabled_color", "Button", Color("8a7a60"))
 	tema.set_color("icon_disabled_color", "Button", Color(1, 1, 1, .35))
-	tema.set_stylebox("normal", "Button", _caja(Color("3a281c", .97), 16, 9))
+	tema.set_stylebox("normal", "Button", _caja(Color("3a281c", .95), 16, 9))
 	tema.set_stylebox("hover", "Button", _caja(Color("63452e"), 16, 9, Color("ffe08a")))
 	tema.set_stylebox("pressed", "Button", _caja(Color("7a4b22"), 16, 9, Color("ffe08a")))
 	tema.set_stylebox("hover_pressed", "Button", _caja(Color("8a5a2c"), 16, 9, Color("ffe08a")))
 	tema.set_stylebox("disabled", "Button", _caja(Color("241a14", .85), 16, 9, Color("6b5636")))
-	tema.set_font("font", "CheckButton", TEXTO)
-	tema.set_font_size("font_size", "CheckButton", 23)
-	tema.set_color("font_color", "CheckButton", CLARO)
-	tema.set_stylebox("panel", "PopupMenu", _caja(Color("2a1d15", .99), 10, 8))
+	for e: Array in [["normal", Adornos.FILO], ["focus", DORADO]]:
+		tema.set_stylebox(e[0], "LineEdit", _caja(Color("0c0806", .9), 16, 8, e[1]))
+	tema.set_color("font_color", "LineEdit", Color.WHITE)
+	tema.set_color("font_placeholder_color", "LineEdit", Color("8a7a60"))
+	for e: Array in [["slider", "4a4038"], ["grabber_area", "5b97d6"], ["grabber_area_highlight", "7db4e8"]]:
+		var s := _caja(Color(e[1]), 0, 4, Color("0c0806"))
+		tema.set_stylebox(e[0], "HSlider", s)
+	tema.set_stylebox("panel", "PopupMenu", _caja(Color("16100c", .99), 10, 8))
 	tema.set_stylebox("hover", "PopupMenu", _caja(Color("63452e"), 6, 2, Color("ffe08a")))
 	tema.set_font_size("font_size", "PopupMenu", 20)
 	tema.set_color("font_color", "PopupMenu", CLARO)
 	tema.set_color("font_disabled_color", "PopupMenu", Color("8a7a60"))
-	for e in ["normal", "hover", "pressed", "hover_pressed"]:
-		tema.set_stylebox(e, "CheckButton", StyleBoxEmpty.new())
 
 
 func _armar_estado() -> void:
@@ -316,33 +319,36 @@ func _armar_estado() -> void:
 	derecha.add_child(p)
 	var v := _columna(5)
 	p.add_child(v)
+	p.custom_minimum_size.x = 420
 	var t := HBoxContainer.new()
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
-	titulo = _titulo("La batalla del valle", 29)
+	titulo = _titulo("La batalla del valle", 27)
 	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_child(titulo)
 	ronda = _titulo("", 22)
 	t.add_child(ronda)
-	v.add_child(Adornos.Cinta.new(6, false))
-	estado = Label.new()
-	estado.add_theme_font_size_override("font_size", 19)
-	v.add_child(estado)
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(h)
-	for i in 2:
+	for i in 3:
 		var l := Label.new()
-		l.text = ["Patriotas", "Realistas"][i]
+		l.text = ["Patriotas", "", "Realistas"][i]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.horizontal_alignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT][i]
-		l.add_theme_font_size_override("font_size", 18)
-		l.add_theme_color_override("font_color", [Color("a9d3f2"), Color("ffb4a2")][i])
+		l.horizontal_alignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT][i]
+		l.add_theme_font_size_override("font_size", 19)
+		l.add_theme_color_override("font_color", [Color("a9d3f2"), CLARO, Color("ffb4a2")][i])
 		h.add_child(l)
 		if i == 1:
+			estado = l
+		elif i == 2:
 			rivales = l
 	fuerzas = Adornos.Fuerzas.new(NEGRITA)
 	v.add_child(fuerzas)
+	pista = Label.new()
+	pista.add_theme_font_size_override("font_size", 19)
+	pista.visible = false
+	v.add_child(pista)
 	registro = Label.new()
 	registro.add_theme_font_size_override("font_size", 18)
 	registro.add_theme_color_override("font_color", Color.WHITE)
@@ -355,49 +361,43 @@ func _armar_estado() -> void:
 
 
 func _armar_ficha() -> void:
-	panel_ficha = _panel()
-	var v := _columna(7)
+	panel_ficha = PanelContainer.new()
+	panel_ficha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel_ficha.add_theme_stylebox_override("panel", Adornos.Marco.new(16, 13))
+	var v := _columna(12)
 	panel_ficha.add_child(v)
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 14)
+	h.add_theme_constant_override("separation", 16)
 	v.add_child(h)
 	_f.marco = PanelContainer.new()
 	_f.marco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_f.marco.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	h.add_child(_f.marco)
-	_f.retrato = Retrato.new(140)
+	_f.retrato = Retrato.new(112)
 	_f.marco.add_child(_f.retrato)
-	var d := _columna(3)
-	d.custom_minimum_size.x = 304
+	var d := _columna(5)
+	d.custom_minimum_size.x = 324
 	h.add_child(d)
 	var arriba := HBoxContainer.new()
 	arriba.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	d.add_child(arriba)
-	_f.titulo = _titulo("", 31)
+	_f.titulo = _titulo("", 29)
 	_f.titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arriba.add_child(_f.titulo)
 	_f.galones = Galones.new()
 	arriba.add_child(_f.galones)
-	_f.cinta = Adornos.Cinta.new(6, false)
-	d.add_child(_f.cinta)
-	var hh := HBoxContainer.new()
-	hh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	d.add_child(hh)
-	_f.barra = Barra.new(16)
-	_f.barra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hh.add_child(_f.barra)
 	_f.hombres = Label.new()
-	_f.hombres.add_theme_font_override("font", NEGRITA)
-	hh.add_child(_f.hombres)
+	arriba.add_child(_f.hombres)
+	_f.barra = Barra.new(8)
+	d.add_child(_f.barra)
+	_f.bonos = _rico(324)
+	_f.bonos.add_theme_font_size_override("normal_font_size", 19)
+	d.add_child(_f.bonos)
 	_f.datos = HBoxContainer.new()
 	_f.datos.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_f.datos.add_theme_constant_override("separation", 5)
-	_f.datos.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	d.add_child(_f.datos)
-	_f.bonos = _rico(464)
-	v.add_child(_f.bonos)
-	_f.accion = _rico(464)
-	v.add_child(_f.accion)
+	_f.datos.add_theme_constant_override("separation", 6)
+	v.add_child(_f.datos)
 	_f.formas = HBoxContainer.new()
 	_f.formas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_f.formas.add_theme_constant_override("separation", 8)
@@ -447,7 +447,7 @@ func mostrar_formas(l: Dictionary, actual: String, traba_unir := "no") -> void:
 		b.visible = l.has(cual)
 		b.disabled = not l.get(cual, false)
 		var es := cual == actual
-		b.add_theme_stylebox_override("disabled", _caja(Color("27446b") if es else Color("241a14", .85), 11, 6, Color("ffe08a") if es else Color("6b5636")))
+		b.add_theme_stylebox_override("disabled", _caja(AZUL if es else Color("241a14", .85), 11, 6, DORADO if es else Color("6b5636")))
 		b.add_theme_color_override("font_disabled_color", Color.WHITE if es else Color("8a7a60"))
 		b.add_theme_color_override("icon_disabled_color", Color.WHITE if es else Color(1, 1, 1, .35))
 	_ajustar.call_deferred(panel_ficha)
@@ -502,17 +502,13 @@ func _armar_ataque() -> void:
 
 # --- Piezas ---
 
-func _caja(c: Color, mx: int, my: int, borde := Color("b98f45")) -> StyleBoxFlat:
+func _caja(c: Color, mx: int, my: int, borde := Adornos.FILO) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = c
 	s.border_color = borde
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(6)
+	s.set_border_width_all(1)
 	s.content_margin_left = mx; s.content_margin_right = mx
 	s.content_margin_top = my; s.content_margin_bottom = my
-	s.shadow_color = Color(0, 0, 0, .4)
-	s.shadow_size = 5
-	s.shadow_offset = Vector2(0, 2)
 	return s
 
 
@@ -553,9 +549,9 @@ func _rico(ancho: int) -> RichTextLabel:
 func _casillero(icono: String, n: Variant, nombre: String) -> Control:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.custom_minimum_size.x = 56
+	p.custom_minimum_size = Vector2(56, 58)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.add_theme_stylebox_override("panel", _lisa(Color("150e0a", .8), 2, 2))
+	p.add_theme_stylebox_override("panel", _lisa(Color("0c0806", .6), 2, 3))
 	var v := _columna(-4)
 	p.add_child(v)
 	var h := HBoxContainer.new()
@@ -571,25 +567,90 @@ func _casillero(icono: String, n: Variant, nombre: String) -> Control:
 	var d := Label.new()
 	d.text = nombre
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	d.add_theme_font_size_override("font_size", 14)
+	d.add_theme_font_size_override("font_size", 16)
 	d.add_theme_color_override("font_color", APAGADO)
 	v.add_child(d)
 	return p
 
 
 func _lisa(c: Color, mx: int, my: int) -> StyleBoxFlat:
-	var s := _caja(c, mx, my, Color("6b5636"))
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(4)
-	s.shadow_size = 0
-	return s
+	return _caja(c, mx, my, Color("6b5636"))
 
 
 ## El botón que más se usa de cada grupo, en azul.
 func _principal(b: Button) -> void:
-	for e: Array in [["normal", "24508c"], ["hover", "3268b0"], ["pressed", "1b3d6d"]]:
-		b.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 18, 9, Color("f0cf86")))
+	for e: Array in [["normal", "1f4e96"], ["hover", "3268b0"], ["pressed", "1b3d6d"]]:
+		b.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 18, 9, DORADO))
 	b.add_theme_color_override("font_color", Color.WHITE)
+
+
+## Para lo que no tiene vuelta atrás, como eliminar una partida.
+func _peligro(b: Button) -> void:
+	for e: Array in [["normal", "7d211b"], ["hover", "a32c24"], ["pressed", "5e1712"]]:
+		b.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 18, 9, Color("ffb4a2")))
+	b.add_theme_color_override("font_color", Color.WHITE)
+
+
+## Un renglón chico debajo del texto de un botón. El texto sube para dejarle lugar.
+func _subtitulo(b: Button, texto: String, tam := 18, lineas := 1) -> Label:
+	var alto := roundi(tam * 1.3 * lineas)
+	for e: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var s: StyleBox = b.get_theme_stylebox(e) if b.has_theme_stylebox_override(e) else tema.get_stylebox(e, "Button")
+		s = s.duplicate()
+		s.content_margin_bottom += alto - 4
+		b.add_theme_stylebox_override(e, s)
+	var l := Label.new()
+	l.text = texto
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	l.add_theme_font_size_override("font_size", tam)
+	l.add_theme_constant_override("line_spacing", 0)
+	b.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	l.offset_top = -alto - 10
+	l.offset_bottom = -6
+	return l
+
+
+## Un botón que es solo texto, sin caja.
+func _llano(b: Button, tam: int, mx := 0) -> void:
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", tam)
+	for e: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(1, .85, .6, .1 if e == "hover" else 0.0)
+		s.content_margin_left = mx; s.content_margin_right = mx
+		s.content_margin_top = 5; s.content_margin_bottom = 5
+		b.add_theme_stylebox_override(e, s)
+
+
+## Botones pegados, de los que uno queda elegido (en azul). l: [[nombre del nodo, texto], ...]. elegir recibe cuál.
+func segmentos(l: Array, actual: int, ancho: int, elegir: Callable) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	var grupo := ButtonGroup.new()
+	for i in l.size():
+		var b := Button.new()
+		b.name = l[i][0]
+		b.text = l[i][1]
+		b.toggle_mode = true
+		b.button_group = grupo
+		b.button_pressed = i == actual
+		b.custom_minimum_size.x = ancho
+		_elegible(b, 7)
+		b.pressed.connect(func(): elegir.call(i))
+		_animar(b)
+		h.add_child(b)
+	return h
+
+
+## Los colores de un botón que puede quedar elegido.
+func _elegible(b: Button, my: int, apagado := "16100c", tam := 22) -> void:
+	b.add_theme_font_size_override("font_size", tam)
+	for e: Array in [["normal", apagado], ["hover", "3a281c"], ["pressed", "1f4e96"], ["hover_pressed", "1f4e96"]]:
+		b.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 10, my, Adornos.FILO if e[0] in ["normal", "hover"] else DORADO))
+	b.add_theme_color_override("font_color", APAGADO)
 
 
 func _icono(cual: String, tam := 24) -> TextureRect:
@@ -613,20 +674,13 @@ func _boton(t: String, s: Signal, icono := "", ayuda := "") -> Button:
 	return b
 
 
-## Los botones crecen al pasar el mouse y suenan.
+## Los botones suenan al pasar el mouse y al tocarlos.
 func _animar(b: Button) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func(): sonar.emit("clic"))
-	var a := func(k: float):
-		b.pivot_offset = b.size / 2
-		b.create_tween().tween_property(b, "scale", Vector2.ONE * k, .09)
 	b.mouse_entered.connect(func():
 		if not b.disabled:
-			sonar.emit("paso")
-			a.call(1.06))
-	b.mouse_exited.connect(a.bind(1.0))
-	b.button_down.connect(a.bind(.95))
-	b.button_up.connect(a.bind(1.0))
+			sonar.emit("paso"))
 
 
 func _esquina(c: Control, donde: Control.LayoutPreset) -> void:
@@ -646,7 +700,7 @@ func _ajustar(p: Control) -> void:
 ## Las tarjetas van entre la pausa y el panel de la unidad: si son muchas, se achican.
 func _que_entren_tarjetas() -> void:
 	tarjetas.reset_size()
-	var hay := raiz.size.y - 24 - maxf(330, panel_ficha.size.y) - 10 - tarjetas.position.y
+	var hay := raiz.size.y - 24 - maxf(256, panel_ficha.size.y) - 10 - tarjetas.position.y
 	tarjetas.scale = Vector2.ONE * minf(1, hay / maxf(1, tarjetas.size.y))
 
 
@@ -664,6 +718,18 @@ func modo(m: String) -> void:
 	b_fin.text = "Fin del turno"
 	if m != "jugador":
 		mostrar_ataque(null, null, {}, "", false)
+
+
+## Una línea debajo de las fuerzas, o nada.
+func explicar(t: String) -> void:
+	if pista.text != t:
+		pista.text = t
+		pista.visible = t != ""
+
+
+## Cuántas unidades propias quedan sin usar, en el botón de terminar el turno.
+func mostrar_sin_usar(n: int) -> void:
+	_b_fin_pie.text = "Usaste todas" if n == 0 else ("Queda 1 sin usar" if n == 1 else "Quedan %d sin usar" % n)
 
 
 func mostrar_fuerzas(est: Reglas) -> void:
@@ -764,8 +830,6 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	_f.galones.cat = 0 if f.tipo == "G" else f.cat
 	_f.galones.visible = _f.galones.cat > 0
 	_f.galones.queue_redraw()
-	_f.cinta.realista = f.bando == 1
-	_f.cinta.queue_redraw()
 	_f.titulo.text = Reglas.TIPOS[f.tipo].nombre + ("" if f.bando == 0 else (" realistas" if f.tipo in ["F", "A"] else " realista"))
 	if f.bando == 1 and Figuras.bandidos:
 		_f.titulo.text = Reglas.BANDIDOS[f.tipo].replace("bandidos", "Bandidos")
@@ -774,7 +838,7 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	_f.barra.valor = float(f.hombres) / f.inicial
 	_f.barra.tono = Color("8fd05e") if _f.barra.valor > .5 else (Color("f0b23c") if _f.barra.valor > .3 else Color("ea4a35"))
 	_f.barra.queue_redraw()
-	_f.hombres.text = " %d / %d" % [f.hombres, f.inicial]
+	_f.hombres.text = "%d de %d" % [f.hombres, f.inicial]
 	for x in _f.datos.get_children():
 		_f.datos.remove_child(x)
 		x.queue_free()
@@ -784,29 +848,30 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	for x: Array in datos:
 		_f.datos.add_child(_casillero(x[0], x[1], AYUDA_DATOS[x[0]]))
 	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + ("" if f.tipo == "G" else _pintar(Reglas.Categorias.TODAS[f.cat].nombre, DORADO) + "  ·  ") + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
-	for x: Array in bonos:
-		t += "  ·  " + _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)
-	_f.bonos.text = t
+	# Abajo va una sola cosa, la que más importa ahora: el peligro, qué ya no puede hacer, los puntos o qué puede hacer
+	var puntos := ", ".join(bonos.map(func(x: Array): return _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)))
 	var q := f.pasos - f.movidos
+	var abajo := puntos
 	if peligro:
-		t = _pintar("Ahí te pueden atacar: %s" % peligro, NARANJA)
+		abajo = _pintar("Ahí te pueden atacar: %s" % peligro, NARANJA)
 	elif f.bando == 1 or not jugando:
-		t = _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * f.huye) - 1), APAGADO)
+		abajo = (puntos + "\n" if puntos else "") + _pintar("Huye con %d hombres o menos" % (ceili(f.inicial * f.huye) - 1), APAGADO)
 	elif f.ataco:
-		t = _pintar("Ya actuó" if f.partes else "Ya atacó", APAGADO)
+		abajo = _pintar("Ya actuó" if f.partes else "Ya atacó", APAGADO)
 	elif q <= 0:
-		t = _pintar("Ya no puede moverse ni atacar", APAGADO)
+		abajo = _pintar("Ya no puede moverse ni atacar", APAGADO)
 	elif f.forma == "cuadro":
-		t = _pintar("En cuadro no se mueve ni carga%s. Para salir, elegí otra formación" % (", pero puede tirar" if f.tiro else ""), DORADO)
-	elif f.tipo == "A":
-		t = _pintar("Puede mover una casilla o disparar", DORADO)
+		abajo = _pintar("En cuadro no se mueve ni carga%s" % (", pero puede tirar" if f.tiro else ""), DORADO)
 	elif f.frenada:
-		t = _pintar("El bosque la frenó, pero puede atacar", DORADO)
-	elif q > 1:
-		t = _pintar("Le quedan %d acciones; atacar es lo último" % q, DORADO)
-	else:
-		t = _pintar("Le queda una acción: mover o atacar", DORADO)
-	_f.accion.text = t
+		abajo = _pintar("El bosque la frenó, pero puede atacar", DORADO)
+	elif puntos == "":
+		if f.tipo == "A":
+			abajo = _pintar("Puede mover una casilla o disparar", DORADO)
+		elif q > 1:
+			abajo = _pintar("Le quedan %d acciones; atacar es lo último" % q, DORADO)
+		else:
+			abajo = _pintar("Le queda una acción: mover o atacar", DORADO)
+	_f.bonos.text = t + "\n" + abajo
 	_ajustar.call_deferred(panel_ficha)
 
 
@@ -881,6 +946,11 @@ func hay_cartel() -> bool:
 	return _cartel != null
 
 
+## Lo que haya atrás se puede esconder: hay una pantalla entera encima.
+func hay_pantalla() -> bool:
+	return _cartel != null and _cartel.has_meta("entera")
+
+
 ## La imagen que va a llevar el próximo cartel: ui.con("bandidos").cartel(...). Están en imagenes/carteles/.
 func con(foto: String, alto := 210.0) -> Variant:
 	_foto = foto
@@ -912,19 +982,109 @@ func pedir_nombre(actual: String, largo: int, listo: Callable, volver: Callable)
 	n.grab_focus.call_deferred()
 
 
-## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos y uno sin acción válida queda apagado.
-func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false, pie := "") -> void:
+## Oscurece todo y queda listo para poner algo encima.
+func _tapar(c: Color) -> void:
 	if _cartel:
 		_cartel.queue_free()
 	_cartel = ColorRect.new()
-	_cartel.color = Color(0.05, 0.03, 0.02, .55)
+	_cartel.color = c
 	raiz.add_child(_cartel)
 	_cartel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## Cierra lo que esté abierto y hace lo del botón, que puede abrir otra cosa.
+func elegir(accion: Callable) -> void:
+	if _cartel:
+		_cartel.queue_free()
+		_cartel = null
+	accion.call()
+	if _cartel == null and _al_cerrar.is_valid():
+		cerrar_cartel()
+
+
+## Una pantalla entera, sobre lo que haya atrás: el título, "Volver" y el cuerpo, de 1440 de ancho.
+func pantalla(titulo_: String, cuerpo: Control, volver: Callable) -> void:
+	_foto = ""
+	_tapar(Color(.055, .035, .024, .88))
+	_cartel.set_meta("entera", true)
+	var c := CenterContainer.new()
+	_cartel.add_child(c)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := _columna(30)
+	v.custom_minimum_size = Vector2(1440, 812)
+	c.add_child(v)
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(h)
+	var t := _titulo(titulo_, 56)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(t)
+	var b := Button.new()
+	b.text = "Volver"
+	b.custom_minimum_size = Vector2(116, 52)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(elegir.bind(volver))
+	_animar(b)
+	h.add_child(b)
+	v.add_child(cuerpo)
+	v.modulate.a = 0
+	v.create_tween().tween_property(v, "modulate:a", 1.0, .12)
+
+
+## La pausa, en una franja a la izquierda. El primer botón va en azul y el último, abajo de todo.
+func pausar(titulo_: String, texto: String, botones: Array) -> void:
+	_foto = ""
+	_tapar(Color(.055, .035, .024, .55))
+	var p := PanelContainer.new()
+	var e := StyleBoxFlat.new()
+	e.bg_color = Color("120c08", .97)
+	e.border_color = Adornos.FILO
+	e.border_width_right = 1
+	for x: Array in [["left", 70], ["right", 70], ["top", 60], ["bottom", 60]]:
+		e.set("content_margin_" + x[0], x[1])
+	p.add_theme_stylebox_override("panel", e)
+	_cartel.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	p.offset_right = 520
+	var v := _columna(8)
+	p.add_child(v)
+	v.add_child(_titulo(titulo_, 58))
+	var r := _rico(380)
+	r.add_theme_font_size_override("normal_font_size", 20)
+	r.text = texto
+	v.add_child(r)
+	for i in botones.size():
+		if i <= 1 or i == botones.size() - 1:
+			var aire := Control.new()
+			aire.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			aire.custom_minimum_size.y = 10
+			if i == botones.size() - 1:
+				aire.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			v.add_child(aire)
+		var b := Button.new()
+		b.text = botones[i][0]
+		_animar(b)
+		if i == 0:
+			_principal(b)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 31)
+			b.custom_minimum_size.y = 64
+		else:
+			_llano(b, 31)
+		b.pressed.connect(elegir.bind(botones[i][1]))
+		v.add_child(b)
+	p.position.x = -40
+	p.create_tween().tween_property(p, "position:x", 0.0, .12)
+
+
+## Cartel central. cuerpo: texto o Control. botones: [[texto, acción], ...]; uno vacío separa grupos y uno sin acción válida queda apagado.
+func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, vertical := false, pie := "") -> void:
+	_tapar(Color(.05, .03, .02, .55))
 	var c := CenterContainer.new()
 	_cartel.add_child(c)
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Adornos.Marco.new(4, 4, Color("2a1d15", .985)))
+	p.add_theme_stylebox_override("panel", Adornos.Marco.new(4, 4, Color(Adornos.CUERO, .98)))
 	c.add_child(p)
 	var foto := Adornos.foto(_foto)
 	_foto = ""
@@ -976,14 +1136,12 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 			b.custom_minimum_size.x = 320
 			b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		b.disabled = not x[1].is_valid()
-		b.pressed.connect(func():
-			_cartel.queue_free()
-			_cartel = null
-			x[1].call()
-			if _cartel == null and _al_cerrar.is_valid():
-				cerrar_cartel())
+		b.pressed.connect(elegir.bind(x[1]))
 		_animar(b)
-		if not destacado and not x[0] in ["Anterior", "Volver"]:
+		if x[0] == "Eliminar":
+			destacado = true
+			_peligro(b)
+		elif not destacado and not x[0] in ["Anterior", "Volver"]:
 			destacado = true
 			_principal(b)
 		h.add_child(b)
@@ -1013,57 +1171,110 @@ func _que_entre(r: Variant, p: Variant) -> void:
 		p.reset_size()
 
 
-## Lista de partidas para cargar; la usan el menú y el mapa. En el mapa avisa que se deja la actual.
-func cartel_cargar(campania: GDScript, al_cargar: Callable, volver: Callable, en_curso := false) -> void:
-	var l := []
-	for n in campania.PARTIDAS_GUARDADAS + 1:
-		var r: String = campania.resumen(n)
-		if r:
-			l.append(["%s. %s" % ["Automática" if n == 0 else str(n), r], func():
-				if campania.cargar(n):
-					al_cargar.call()])
-	var t := "Se deja la partida actual. Si la querés conservar, guardala antes." if en_curso else "Elegí con cuál seguir."
-	l.append_array([[], ["Volver", volver]])
-	con("despacho", 150).cartel("Cargar partida", "[center]%s[/center]" % t, l, 640, true)
-
-
 func al_cerrar(f: Callable) -> void:
 	_al_cerrar = f
 
 
-## Controles para las opciones. cambiar(clave, valor) se llama al tocar cada uno.
-func cuerpo_opciones(op: Dictionary, cambiar: Callable) -> Control:
-	var v := _columna(14)
-	v.custom_minimum_size.x = 560
-	for x in [["musica", "Música"], ["efectos", "Efectos"]]:
-		var h := HBoxContainer.new()
-		v.add_child(h)
-		var l := Label.new()
-		l.text = x[1]
-		l.custom_minimum_size.x = 150
-		l.add_theme_font_size_override("font_size", 23)
-		h.add_child(l)
+## Las opciones, en dos paneles. cambiar(clave, valor) se llama al tocar cada una.
+func opciones(op: Dictionary, cambiar: Callable, volver: Callable) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 30)
+	var lados := []
+	for i in 2:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Adornos.Marco.new(34, 26))
+		p.custom_minimum_size = Vector2(705, 640)
+		p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		h.add_child(p)
+		var v := _columna(0)
+		p.add_child(v)
+		lados.append(v)
+	var v: VBoxContainer = lados[0]
+	v.add_child(_titulo("Sonido", 31))
+	for x: Array in [["musica", "Música"], ["efectos", "Efectos"]]:
 		var s := HSlider.new()
 		s.name = x[0]
 		s.min_value = 0; s.max_value = 1; s.step = .05
 		s.value = op[x[0]]
 		s.focus_mode = Control.FOCUS_NONE
-		s.custom_minimum_size = Vector2(380, 30)
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		s.value_changed.connect(func(n: float): cambiar.call(x[0], n))
+		s.custom_minimum_size = Vector2(290, 30)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var n := Label.new()
+		n.custom_minimum_size.x = 74
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		n.text = "%d %%" % roundi(s.value * 100)
+		s.value_changed.connect(func(k: float):
+			n.text = "%d %%" % roundi(k * 100)
+			cambiar.call(x[0], k))
 		if x[0] == "efectos":
 			s.drag_ended.connect(func(_c: bool): sonar.emit("fusiles"))
-		h.add_child(s)
-	for x in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["completa", "Pantalla completa"], ["detalle", "Mapa de campaña con todo el detalle"], ["escenas", "Cinemáticas en la campaña"], ["calidad", "Gráficos en calidad alta (cambia al reiniciar el juego)"], ["cuadros", "Mostrar los cuadros por segundo"]]:
-		var b := CheckButton.new()
-		b.text = x[1]
-		b.focus_mode = Control.FOCUS_NONE
-		b.button_pressed = op[x[0]]
-		b.toggled.connect(func(n: bool):
-			sonar.emit("clic")
-			cambiar.call(x[0], n))
-		v.add_child(b)
-	return v
+		_renglon(v, x[1], "", [s, n])
+	var aire := Control.new()
+	aire.custom_minimum_size.y = 22
+	v.add_child(aire)
+	v.add_child(_titulo("La partida", 31))
+	for x: Array in [["rapido", "Turno del rival en cámara rápida"], ["avisar", "Avisar si quedan unidades sin usar"], ["escenas", "Cinemáticas en la campaña"]]:
+		_renglon(v, x[1], "", [_dos(op, x[0], "No", "Sí", cambiar)])
+	v = lados[1]
+	v.add_child(_titulo("Imagen", 31))
+	_renglon(v, "Pantalla completa", "", [_dos(op, "completa", "No", "Sí", cambiar)])
+	var muestra := TextureRect.new()
+	var ver := func(alta: bool): muestra.texture = load("res://imagenes/opciones/%s.webp" % ("alta" if alta else "baja"))
+	_renglon(v, "Calidad de los gráficos", "Cambia al reiniciar el juego", [_dos(op, "calidad", "Baja", "Alta", func(k: String, n: bool):
+		ver.call(n)
+		cambiar.call(k, n))])
+	_renglon(v, "Detalle del mapa de campaña", "", [_dos(op, "detalle", "Poco", "Todo", cambiar)])
+	_renglon(v, "Mostrar cuadros por segundo", "", [_dos(op, "cuadros", "No", "Sí", cambiar)])
+	ver.call(op.calidad)
+	muestra.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	muestra.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	muestra.custom_minimum_size = Vector2(637, 206)
+	aire = Control.new()
+	aire.custom_minimum_size.y = 20
+	v.add_child(aire)
+	v.add_child(muestra)
+	var pie := Label.new()
+	pie.text = "Así se ven las batallas con la calidad elegida"
+	pie.add_theme_font_size_override("font_size", 18)
+	pie.add_theme_color_override("font_color", APAGADO)
+	v.add_child(pie)
+	pantalla("Opciones", h, volver)
+
+
+## Un renglón de las opciones: el nombre, una aclaración y, a la derecha, lo que se toca. Abajo lleva una raya.
+func _renglon(donde: Control, nombre: String, nota: String, cosas: Array) -> void:
+	var p := PanelContainer.new()
+	var e := StyleBoxFlat.new()
+	e.bg_color = Color(0, 0, 0, 0)
+	e.border_color = Color(Adornos.FILO, .35)
+	e.border_width_bottom = 1
+	p.add_theme_stylebox_override("panel", e)
+	p.custom_minimum_size.y = 68
+	donde.add_child(p)
+	var h := HBoxContainer.new()
+	p.add_child(h)
+	var v := _columna(-4)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	var l := Label.new()
+	l.text = nombre
+	l.add_theme_font_size_override("font_size", 23)
+	v.add_child(l)
+	if nota:
+		var n := Label.new()
+		n.text = nota
+		n.add_theme_font_size_override("font_size", 17)
+		n.add_theme_color_override("font_color", APAGADO)
+		v.add_child(n)
+	for c: Control in cosas:
+		h.add_child(c)
+
+
+func _dos(op: Dictionary, clave: String, no: String, si: String, cambiar: Callable) -> Control:
+	var h := segmentos([[clave + "_no", no], [clave + "_si", si]], int(op[clave]), 112, func(i: int): cambiar.call(clave, i == 1))
+	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return h
 
 
 ## Tabla del final. filas: [tipo, bando, hombres, inicial, hizo, sufrio, hizo_huir, es_la_mejor, nombre]
