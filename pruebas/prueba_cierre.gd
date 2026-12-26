@@ -34,7 +34,9 @@ func _init() -> void:
 		quit()
 		return
 	for t: float in [.6, 1.3, 1.75, 2.1, 2.6, 4.5]:
+		RenderingServer.render_loop_enabled = false  # solo se dibuja lo que se guarda; va con --fixed-fps 60
 		while b._cierre._t < t: await process_frame
+		RenderingServer.render_loop_enabled = true
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/%s-%.1f.png" % [args[0], como, t])
 	if b.ui.raiz.visible: push_error("los paneles tapan la animación")
