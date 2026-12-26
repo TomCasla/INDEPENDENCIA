@@ -316,12 +316,15 @@ static var _cauces: Array[Vector2] = []  # por dónde sale el río del tablero: 
 static var _alturas := PackedFloat32Array()  # el suelo cerca del tablero, punto por punto
 static var _na := 0
 static var _nb := 0
+static var _afuera := {}  # las casillas de cerro de afuera del tablero
 static var _con_puente := false
 static var _firme := {}  # casillas que tienen que ser planas
 static var _ondas: FastNoiseLite
 static var _cumbres: FastNoiseLite
 static var _suelo_de := []  # el terreno que tenían esas alturas
 static var _huellas: Array[Dictionary] = []  # caminos: por dónde pasan (x), a qué altura del campo cruzan (z), ancho y ruedas
+static var _pisado := PackedByteArray()  # los mismos caminos, dibujados: lo que va a la placa
+static var _pisado_lados := Vector2i.ONE
 static var _ocupa: Array[Vector3] = []  # casas y corrales de afuera del tablero: x, z y radio
 static var _estorbos := {}  # casilla -> troncos y piedras: Vector3(x, z, radio)
 var _marcas := {}
@@ -386,6 +389,14 @@ static func _pared(c: Vector2i, x: float, z: float) -> float:
 ## Corre un punto para que nadie quede adentro de un tronco o de una piedra.
 static func esquivar(x: float, z: float) -> Vector2:
 	var p := Vector2(x, z)
+	if Reglas.CERROS:  # ni trepado a la ladera
+		var en := casilla(Vector3(x, 0, z))
+		var medio_ := Vector2(en) + Vector2(.5, .5) - medio()
+		var y := altura(medio_.x, medio_.y)
+		for i in 5:
+			if altura(p.x, p.y) < y + .16:
+				break
+			p = p.lerp(medio_, .3)
 	if _estorbos.is_empty():
 		return p
 	var c := casilla(Vector3(x, 0, z))
@@ -434,6 +445,7 @@ static func _medir() -> void:
 	_suelo_de = que
 	PASO = .125 if Reglas.CERROS else .2
 	_cauces.clear()
+	_afuera.clear()
 	_con_puente = Reglas.MAPA.any(func(f: String): return "U" in f)
 	_firme.clear()
 	_estorbos.clear()
@@ -476,7 +488,9 @@ static func _letra(c: Vector2i) -> String:
 	if Reglas.adentro(c):
 		return Reglas.MAPA[c.y][c.x]
 	if Reglas.CERROS:
-		return "R" if _al_cerro(c.x + .5 - medio().x, c.y + .5 - medio().y) > 0 else "."
+		if not _afuera.has(c):
+			_afuera[c] = "R" if _al_cerro(c.x + .5 - medio().x, c.y + .5 - medio().y) > 0 else "."
+		return _afuera[c]
 	if _cauces and c.y >= 0 and c.y < Reglas.ALTO:
 		var t: String = Reglas.MAPA[c.y][clampi(c.x, 0, Reglas.ANCHO - 1)]
 		return "W" if t in ["W", "V"] else "."
@@ -503,7 +517,7 @@ static func _al_cerro(x: float, z: float) -> float:
 ## Lo que suben las laderas en ese punto. cubre: de 0 a 1, cuántas de las casillas de alrededor son cerro.
 static func _ladera(x: float, z: float, cubre: float) -> float:
 	var entra := _al_cerro(x, z)
-	var k := smoothstep(.20, .74, cubre)
+	var k := smoothstep(.41, .74, cubre)  # la casilla de al lado queda llana
 	if k <= 0 and entra < 0:
 		return 0.0
 	var cerca := 1 - smoothstep(3.0, 7.0, entra)  # más lejos el suelo tiene menos puntos: ahí va liso
@@ -526,8 +540,9 @@ static func _relieve(x: float, z: float) -> float:
 	var firme := 0.0
 	var cerro := 0.0
 	var rampa := 0.0
-	var entre_cerros := Reglas.CERROS and fuera < 60
-	if entre_cerros and _al_cerro(x, z) > 2:
+	var al_cerro := _al_cerro(x, z) if Reglas.CERROS else 0.0
+	var entre_cerros := Reglas.CERROS and fuera < 60 and al_cerro > -2
+	if Reglas.CERROS and al_cerro > 2:
 		cerro = 1.0
 	elif fuera < 1.5 or entre_cerros or (_cauces and absf(z) < medio().y + 1.5 + MEANDRO):
 		var c := Vector2i(floori(g.x), floori(g.y))
@@ -548,7 +563,7 @@ static func _relieve(x: float, z: float) -> float:
 						vado += w
 				if _firme.has(q):
 					firme += w
-				elif _con_puente and (_letra(q + Vector2i(0, 1)) == "U" or _letra(q - Vector2i(0, 1)) == "U"):
+				elif _con_puente and fuera < 1.5 and (_letra(q + Vector2i(0, 1)) == "U" or _letra(q - Vector2i(0, 1)) == "U"):
 					rampa += w  # el terraplén por el que se sube al puente
 	var onda := _ondas.get_noise_2d(x, z)
 	var h := smoothstep(.04, .72, loma) * ALTURA_LOMA * (1 + .16 * _ondas.get_noise_2d(x * 3, z * 3))
@@ -725,7 +740,7 @@ func _amanecer(s: DirectionalLight3D, e: Environment) -> void:
 
 
 ## Malla cuadriculada que sigue la altura del terreno.
-static func _tela(x0: float, z0: float, lado: float, n: int, alza: float) -> ArrayMesh:
+static func _tela(x0: float, z0: float, lado: float, n: int, alza: float, tope := 99.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in n + 1:
@@ -733,7 +748,7 @@ static func _tela(x0: float, z0: float, lado: float, n: int, alza: float) -> Arr
 			var x := x0 + lado * i / n
 			var z := z0 + lado * j / n
 			st.set_uv(Vector2(i, j) / n)
-			st.add_vertex(Vector3(x, altura(x, z) + alza, z))
+			st.add_vertex(Vector3(x, minf(altura(x, z), tope) + alza, z))
 	for j in n:
 		for i in n:
 			var a := j * (n + 1) + i
@@ -870,6 +885,8 @@ func _dibujar_sendas(lados: Vector2i) -> ImageTexture:
 				var d := Vector2((i + .5) / POR_CASILLA - lados.x / 2.0 - o.x, (j + .5) / POR_CASILLA - lados.y / 2.0 - o.y).length()
 				var q := (j * ancho + i) * 2
 				b[q] = maxi(b[q], int(235 * (1 - smoothstep(o.z * .5, o.z, d))))
+	_pisado = b
+	_pisado_lados = lados
 	return ImageTexture.create_from_image(Image.create_from_data(ancho, alto, false, Image.FORMAT_RG8, b))
 
 
@@ -880,10 +897,13 @@ static func _senda_x(s: Dictionary, z: float) -> float:
 
 
 static func _en_senda(x: float, z: float) -> bool:
-	for s in _huellas:
-		if absf(x - _senda_x(s, z)) < s.ancho * .55:
-			return true
-	return false
+	if _huellas.is_empty():
+		return false
+	var i := int((x + _pisado_lados.x / 2.0) * POR_CASILLA)
+	var j := int((z + _pisado_lados.y / 2.0) * POR_CASILLA)
+	if i < 0 or j < 0 or i >= _pisado_lados.x * POR_CASILLA or j >= _pisado_lados.y * POR_CASILLA:
+		return false
+	return _pisado[(j * _pisado_lados.x * POR_CASILLA + i) * 2] > 150
 
 
 static func _en_casa(x: float, z: float, margen := 0.0) -> bool:
@@ -1181,9 +1201,17 @@ func _nevar(n: GeometryInstance3D) -> void:
 func _agua() -> void:
 	var xs := _lineas(medio().x)
 	var zs := PackedFloat32Array()
-	var sigue := 24.0 if Reglas.TERRENO == "bañado" else 3.0
-	for i in roundi((medio().y + sigue) * 2 / PASO) + 1:
-		zs.append(i * PASO - medio().y - sigue)
+	for i in roundi((medio().y + 3) * 2 / PASO) + 1:
+		zs.append(i * PASO - medio().y - 3)
+	if Reglas.TERRENO == "bañado":  # las lagunas de afuera, con menos puntos
+		for i in 42:
+			zs.append(zs[-1] + .5)
+			zs.insert(0, zs[0] - .5)
+		var pocos := PackedFloat32Array()
+		for x in xs:
+			if absf(x) < 34:
+				pocos.append(x)
+		xs = pocos
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for z in zs:
@@ -1254,7 +1282,7 @@ func _construcciones() -> void:
 								juncos.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.7, 1.2)), Vector3(o.x, altura(o.x, o.y), o.y)))
 	# Afuera del tablero siguen los juncos: en las orillas del río y alrededor de las lagunas
 	if _cauces or Reglas.TERRENO == "bañado":
-		for i in 5000 if Reglas.TERRENO == "bañado" else 2600:
+		for i in 3600 if Reglas.TERRENO == "bañado" else 2600:
 			var x := r.randf_range(-medio().x - 20, medio().x + 20)
 			var z := r.randf_range(-medio().y - 18, medio().y + 5) if Reglas.TERRENO == "bañado" else r.randf_range(-medio().y - 2, medio().y + 2)
 			if Reglas.adentro(casilla(Vector3(x, 0, z))):
@@ -1346,7 +1374,8 @@ func _casillas() -> void:
 	for y in Reglas.ALTO:
 		for x in Reglas.ANCHO:
 			var n := MeshInstance3D.new()
-			n.mesh = _tela(x - medio().x, y - medio().y, 1.0, 5, .025)
+			# Entre cerros, la marca no trepa por la ladera
+			n.mesh = _tela(x - medio().x, y - medio().y, 1.0, 5, .025, centro(Vector2i(x, y)).y + .1 if Reglas.CERROS and Reglas.MAPA[y][x] != "L" else 99.0)
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.visible = false
 			if Reglas.MAPA[y][x] == "U":

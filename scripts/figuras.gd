@@ -433,7 +433,7 @@ static func junco() -> ArrayMesh:
 			var o := Vector3(cos(a), 0, sin(a)) * .021 * sqrt(i)
 			var alto := r.randf_range(.17, .38)
 			var punta := o * r.randf_range(1.6, 2.6) + Vector3(0, alto, 0)
-			var col := Color("4b5a2c").lerp(Color("7b7543"), r.randf() * .8)
+			var col := Color("44522a").lerp(Color("6b663c"), r.randf() * .8)
 			p.palo(o, punta, .0065, .002, col, 3)
 			if i % 5 == 0:
 				p.palo(punta - Vector3(0, .05, 0), punta, .009, .008, Color("4f3823"), 5))
