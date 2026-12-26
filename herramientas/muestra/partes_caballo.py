@@ -93,7 +93,7 @@ def huesos_de(p, parte):
 
 ROLES = {"pelaje": 12, "crin": 13, "matra": 16}
 BRILLO = {"plata": .85, "ojo": .7, "casco": .35, "cuero_suela": .35, "cuero_pardo": .35, "cuero_negro": .35, "pelaje": .1}
-CUAL = {"caballo": 3200, "crines": 900, "recado": 900, "cabezada": 320}
+CUAL = {"caballo": 3200, "crines": 1900, "recado": 1500, "cabezada": 320}
 SALIDA_PARTES = {}
 for nombre, obs in grupos.items():
     bpy.ops.object.select_all(action="DESELECT")
