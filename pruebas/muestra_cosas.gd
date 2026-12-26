@@ -1,6 +1,6 @@
 extends SceneTree
 ## Lo del pueblo que no es gente, para revisar los modelos: animales, casas, iglesia, cabildo, arco o carreta.
-## godot --path . --script res://pruebas/muestra_cosas.gd -- salida.jpg animales|casas|plaza|carreta [ángulo] [distancia]
+## godot --path . --script res://pruebas/muestra_cosas.gd -- salida.jpg animales|casas|plaza|carreta|menudo [ángulo] [distancia]
 const Figuras := preload("res://scripts/figuras.gd")
 const Utileria := preload("res://scripts/utileria.gd")
 
@@ -31,6 +31,11 @@ func _init() -> void:
 		"plaza":
 			mallas = [[Utileria.cabildo(), Vector3(-1.6, 0, 0), false], [Utileria.arco(), Vector3(2.7, 0, 0), false]]
 			lejos = 8.5
+		"menudo":
+			for i in 3: mallas.append([Figuras.barricada(i), Vector3((i - 1) * 1.15, 0, 0), false])
+			mallas.append([Utileria.sombrero(), Vector3(0, 0, 1.2), false])
+			mallas.append([Utileria.carpa(), Vector3(2.4, 0, -.6), false])
+			lejos = 3.4
 		"carreta":
 			mallas = [[Figuras.carreta(true), Vector3(0, 0, 0), false]]
 			lejos = 5.5

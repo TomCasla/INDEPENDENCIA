@@ -407,26 +407,9 @@ static func animal() -> ShaderMaterial:
 	return _animal
 
 
-## Carretas volcadas, barriles y bolsas que cortan la calle.
+## Tablones, ruedas de carreta, barriles y bolsas que cortan la calle.
 static func barricada(v: int) -> ArrayMesh:
-	return pedir("barricada%d" % v, func(p: Pieza):
-		var r := RandomNumberGenerator.new()
-		r.seed = 90 + v
-		for i in 9:
-			var x := -.4 + i * .1
-			p.caja(.09, r.randf_range(.26, .42), .035, MADERA.lerp(Color("8a6238"), r.randf()), Vector3(x, .19, .02), Vector3(r.randf_range(-.25, .25), 0, r.randf_range(-.18, .18)))
-		p.palo(Vector3(-.46, .2, .06), Vector3(.46, .27, .06), .022, .022, Color("4d2f19"), 5)
-		var t := TorusMesh.new()
-		t.inner_radius = .15; t.outer_radius = .19; t.rings = 14; t.ring_segments = 5
-		var lado_ := -.24 if v % 2 else .24
-		p.sumar(t, Transform3D(Basis.from_euler(Vector3(1.25, 0, .15)), Vector3(lado_, .22, .16)), Color("4d2f19"))
-		for i in 4:
-			var a := i * PI / 4 + .2
-			p.palo(Vector3(lado_ - cos(a) * .17, .22 - sin(a) * .17, .16), Vector3(lado_ + cos(a) * .17, .22 + sin(a) * .17, .16), .012, .012, MADERA, 4)
-		for i in 7:
-			p.bola(.1, Color("b7a077").darkened(r.randf() * .15), Vector3(-.36 + i * .12, .05 + .08 * (i % 2), -.14), Vector3(1.1, .6, .8), 7)
-		for z: float in [.1, -.02]:
-			p.palo(Vector3(-lado_, 0, z + .1), Vector3(-lado_, .24, z + .1), .075, .075, Color("7a4f2b"), 9))
+	return _de_modelo("barricada%d" % (v % 3), [["barricada%d" % (v % 3), Transform3D.IDENTITY]])
 
 
 static func escombros(v: int) -> ArrayMesh:

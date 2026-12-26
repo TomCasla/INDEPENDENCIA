@@ -109,6 +109,9 @@ func _empezar(x: Dictionary) -> void:
 	cam = Camera3D.new()
 	mundo.add_child(cam)
 	cam.current = true
+	if Opciones.alta():
+		cam.attributes = CameraAttributesPractical.new()
+		cam.attributes.dof_blur_far_enabled = true
 	var escenas: Object = load("res://scripts/escenas.gd").new(self)
 	await escenas.call(x.clase, x)
 	await fundir(true, .5 if not saltada else .2)
@@ -403,7 +406,18 @@ func _filmar(delta: float) -> void:
 	# Apenas un temblor, como si alguien la llevara
 	de += Vector3(sin(_t * .9), sin(_t * 1.3 + 1), 0) * .006
 	cam.fov = _plano.fov
-	cam.look_at_from_position(de, _plano.a.lerp(_plano.a2, k))
+	var mira: Vector3 = _plano.a.lerp(_plano.a2, k)
+	cam.look_at_from_position(de, mira)
+	enfocar(cam, de.distance_to(mira))
+
+
+## Desenfoca lo que está detrás de lo que se mira: mucho en los primeros planos y casi nada en los planos abiertos.
+static func enfocar(c: Camera3D, lejos: float) -> void:
+	var f := c.attributes as CameraAttributesPractical
+	if f:
+		f.dof_blur_far_distance = lejos * 1.3 + .25
+		f.dof_blur_far_transition = lejos * 1.6 + .5
+		f.dof_blur_amount = lerpf(.085, .02, smoothstep(1.2, 6.0, lejos))
 
 
 func esperar(dura: float) -> void:

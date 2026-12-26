@@ -225,11 +225,7 @@ static func mesa() -> ArrayMesh:
 
 
 static func sombrero() -> ArrayMesh:
-	return Figuras.pedir("sombrero", func(p: Figuras.Pieza):
-		var c := Color("3d2c1e")
-		p.palo(Vector3.ZERO, Vector3(0, .012, 0), .155, .15, c, 14)
-		p.palo(Vector3(0, .01, 0), Vector3(0, .1, 0), .072, .058, c, 12)
-		p.palo(Vector3(0, .012, 0), Vector3(0, .035, 0), .074, .071, Color("c9a34a"), 12))
+	return Figuras._de_modelo("sombrero", [["sombrero", Transform3D.IDENTITY]])
 
 
 ## Papel doblado con su lacre.
@@ -334,19 +330,9 @@ void fragment() {
 
 
 static func carpa() -> ArrayMesh:
-	if Figuras.Cuerpos.rico():
-		if not Figuras._hechas.has("carpa_rica"):
-			Figuras._hechas["carpa_rica"] = carpa_rica()
-		return Figuras._hechas["carpa_rica"]
-	return Figuras.pedir("carpa", func(p: Figuras.Pieza):
-		var tela := Color("d9cbaa")
-		for s: float in [-1.0, 1.0]:
-			p.caja(.03, 1.0, 1.15, tela, Vector3(s * .29, .4, 0), Vector3(0, 0, s * .62))
-		for i in 7:  # el fondo, en escalones
-			var y := .05 + i * .115
-			p.caja((.8 - y) * 1.4, .12, .02, tela.darkened(.12), Vector3(0, y, -.5))
-		p.palo(Vector3(0, 0, .56), Vector3(0, .9, .56), .018, .015, MADERA, 5)
-		p.palo(Vector3(0, .82, .56), Vector3(0, .82, -.56), .014, .014, MADERA, 5))
+	if not Figuras._hechas.has("carpa"):
+		Figuras._hechas["carpa"] = carpa_rica()
+	return Figuras._hechas["carpa"]
 
 
 ## Una fogata encendida, con su luz y su humo.

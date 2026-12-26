@@ -467,4 +467,71 @@ for s in (-1, 1):
     torno([(.040, -.04), (.048, 0), (.040, .04)], (s * .30, .90, 2.48), COL("b49a68"), 9, "x")
     torno([(.040, -.012), (.040, .012)], (s * .39, .90, 2.48), COL("b49a68"), 9, "x")
 guardar("yugo")
+
+# ---------- las barricadas ----------
+def barril(p, r, h, acostado=False):
+    col = COL("9a7048")
+    e = "x" if acostado else "y"
+    torno([(r * .82, 0), (r * .94, h * .22), (r, h * .5), (r * .94, h * .78), (r * .82, h), (r * .74, h), (r * .74, h * .96)], p, col, 14, e)
+    for t in (.10, .32, .68, .90):
+        rr = r * (.82 + .18 * math.sin(math.pi * t)) * 1.035
+        torno([(rr, h * t - .008), (rr, h * t + .008)], p, HIERRO, 14, e)
+
+
+def bolsa(p, t, giro):
+    o = torno([(.02, -1), (.45, -.95), (.80, -.70), (.97, -.25), (1, .15), (.90, .6), (.62, .9), (.30, .97), (.02, 1)], (0, 0, 0), tuple(k * random.uniform(.75, 1.1) for k in COL("b8a47c")), 11, "x")
+    R = Euler((0, giro, 0)).to_matrix()
+    for v in o.data.vertices:
+        q = V((v.co.x * t[0], v.co.y * t[1], v.co.z * t[2]))
+        q.y *= .75 if q.y < 0 else 1
+        q += V((0, noise.noise(q * 9 + V(p) * 5) * .02, 0))
+        v.co = R @ q + V(p)
+
+
+for v in range(3):
+    random.seed(90 + v)
+    lado = -1 if v % 2 else 1
+    # tablones clavados en punta, cada uno a su altura
+    x = -.44
+    while x < .44:
+        w = random.uniform(.055, .095)
+        alto = random.uniform(.26, .43)
+        caja((w, alto, .022), (x + w / 2, alto / 2 - .01, random.uniform(-.005, .03)), tuple(k * random.uniform(.65, 1.15) for k in COL("a07a50")), (random.uniform(-.16, .10), random.uniform(-.06, .06), random.uniform(-.10, .10)), .004)
+        x += w + random.uniform(-.004, .018)
+    palo((-.47, .17, .055), (.47, .25, .05), .021, .017, COL("7d5a3a"), 8)
+    palo((-.45, .31, -.03), (.46, .24, -.035), .018, .016, COL("7d5a3a"), 8)
+    for k in range(3):   # los puntales de atrás
+        xx = -.32 + k * .32
+        palo((xx, .0, -.24), (xx + random.uniform(-.04, .04), .29, -.03), .017, .014, COL("866440"), 7)
+    # una rueda de carreta apoyada
+    c0, R = V((lado * .24, .205, .135)), Euler((-.28, .12 * lado, 0)).to_matrix()
+    n = 20
+    vs = [c0 + R @ V((math.cos(math.tau * k / n) * r, math.sin(math.tau * k / n) * r, q)) for k in range(n) for r in (.165, .205) for q in (-.014, .014)]
+    fs = []
+    for k in range(n):
+        e, g = k * 4, (k + 1) % n * 4
+        fs += [[e, g, g + 1, e + 1], [e + 2, e + 3, g + 3, g + 2], [e, e + 2, g + 2, g], [e + 1, g + 1, g + 3, e + 3]]
+    poner(vs, fs, COL("7d5a3a"), True)
+    for k in range(10):
+        d = R @ V((math.cos(math.tau * k / 10), math.sin(math.tau * k / 10), 0))
+        palo(c0 + d * .025, c0 + d * .172, .010, .007, COL("a07a50"), 6)
+    palo(c0 - R @ V((0, 0, .035)), c0 + R @ V((0, 0, .04)), .034, .026, COL("7d5a3a"), 10)
+    # barriles y bolsas
+    barril((-lado * .30, 0, .15), .082, .25)
+    if v != 1:
+        barril((-lado * .12, 0, .19), .074, .22)
+    else:
+        barril((-lado * .24, .07, .235), .07, .21, True)
+    for fila, (cuantas, y) in enumerate(((6, .045), (5, .115), (3, .185))):
+        for i in range(cuantas):
+            bolsa(((i - (cuantas - 1) / 2) * .150 + random.uniform(-.012, .012), y, -.14 + random.uniform(-.015, .015) - .01 * fila), (.088, .046, .062), random.uniform(-.18, .18))
+    guardar("barricada%d" % v)
+
+# ---------- el sombrero de los pobladores ----------
+o = torno([(.050, .006), (.074, .008), (.110, .002), (.145, .010), (.158, .020), (.156, .025), (.142, .017), (.108, .010), (.078, .018), (.070, .062), (.066, .092), (.052, .108), (.028, .104), (.002, .098)], (0, 0, 0), COL("54402e"), 22)
+for q in o.data.vertices:   # el ala, vencida adelante y atrás
+    k = max(0, (V((q.co.x, 0, q.co.z)).length - .08) / .08)
+    q.co.y += k * k * .022 * (abs(q.co.x) - abs(q.co.z)) / .158
+torno([(.0785, .016), (.0795, .019), (.0775, .036), (.0745, .036)], (0, 0, 0), COL("a8863e"), 22)
+guardar("sombrero")
 pickle.dump(partes, open(SALIDA, "wb"))

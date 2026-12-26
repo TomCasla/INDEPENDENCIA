@@ -457,7 +457,7 @@ func camino(x: Dictionary) -> void:
 		c.cosa(Figuras.carreta(true), 2.75, -.95, -PI / 2 - .12, Vector3.ONE * Cinematica.TAM)
 	elif t.quien in ["vecina", "vecino"]:
 		c.cosa(Figuras.casa(absi(hash(t.id)) % 4), 2.1, -1.9, -.5, Vector3(2.1, 2.0, 2.0), .05)
-		c.bicho("llama" if x.terreno in ["quebrada", "puna"] else "vaca", 1.15, -1.45, -65)
+		c.bicho("llama" if x.terreno in ["quebrada", "puna"] else "vaca", -.95, -2.3, -50)
 		c.bicho("mula", 3.3, -.35, -100)
 	elif t.quien == "Güemes":
 		for i in 2:
