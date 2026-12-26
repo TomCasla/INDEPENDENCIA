@@ -156,6 +156,13 @@ func cosa(malla: Mesh, x: float, z: float, giro := 0.0, tam := Vector3.ONE, baja
 	return m
 
 
+## Un animal suelto: vaca, buey, mula o llama. Mira como la gente, en grados.
+func bicho(cual: String, x: float, z: float, mira := 0.0) -> MeshInstance3D:
+	var m := cosa(Figuras.bicho(cual), x, z, deg_to_rad(mira), Vector3.ONE * TAM * azar.randf_range(.96, 1.04))
+	m.material_override = Figuras.animal()
+	return m
+
+
 ## La plaza de una ciudad: el cabildo y la iglesia al fondo, casas a los costados y el arco por donde se entra.
 func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> void:
 	lugar(Reglas.PAISAJE_CIUDAD.get(tablero, "lomas"), hora, true, clima)
@@ -180,6 +187,10 @@ func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> voi
 			cosa(Figuras.casa(azar.randi() % 4), s * (7 + i * 2.3), -11.5 - azar.randf() * 2, 0, Vector3(2.1, azar.randf_range(1.9, 2.8), 2.1), .05)
 	for i in 5:
 		cosa(Figuras.casa(azar.randi() % 4), -5.0 + i * 2.5, -14.5, 0, Vector3(2.2, azar.randf_range(1.9, 2.5), 2.1), .05)
+	# En la calle del costado, una carreta con su yunta y las mulas de carga
+	cosa(Figuras.carreta(true), -4.75, -1.0, PI / 2, Vector3.ONE * TAM)
+	bicho("mula", -3.2, -1.55, 70)
+	bicho("mula", -3.45, -.35, 115)
 	if fiesta:
 		for z: float in [-6.6, -3.4, -.4, 2.6]:
 			var g := Utileria.guirnalda(Vector3(-2.75, 1.5, z), Vector3(2.75, 1.45, z + azar.randf_range(-.4, .4)))
@@ -226,7 +237,7 @@ func vecinos(cuantos: int, de := -7.5, a := 5.5, poses := ["saluda", "aplaude", 
 		if s < 0 and z > -1.9 and z < .3:
 			continue  # ahí se para el general
 		var chico := azar.randf() < .16 and fila == 0
-		var g := poner("M" if azar.randf() < .48 else "V", 0, s * (1.32 + fila * .3 + azar.randf_range(-.06, .06)), z, -90 * s + azar.randf_range(-22, 22), poses[azar.randi() % poses.size()], azar.randi() % 24, 1, .66 if chico else azar.randf_range(.93, 1.02))
+		var g := poner("M" if azar.randf() < .48 else "V", 0, s * (1.32 + fila * .3 + azar.randf_range(-.06, .06)), z, -90 * s + azar.randf_range(-22, 22), poses[azar.randi() % poses.size()], azar.randi() % 24 + (100 if chico else 0), 1, .66 if chico else azar.randf_range(.93, 1.02))
 		g.vel = azar.randf_range(.85, 1.15)
 		if fila == 2:
 			Cuerpos.detallar(g.m, false)

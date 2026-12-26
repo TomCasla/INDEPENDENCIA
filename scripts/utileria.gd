@@ -174,61 +174,12 @@ static func flamear(t: Node3D, viento: Vector3) -> void:
 
 ## El cabildo: dos plantas de arcos y la torre en el medio. Mira hacia +Z y mide 5 de ancho.
 static func cabildo() -> ArrayMesh:
-	return Figuras.pedir("cabildo", func(p: Figuras.Pieza):
-		var c := Color("dccfb0")
-		var o := Color("4a372a")
-		var teja := Color("a9502f")
-		p.caja(5, 2.3, 1.1, c, Vector3(0, 1.15, -.55))
-		p.caja(5.12, .09, 1.5, c.darkened(.12), Vector3(0, 1.16, -.35))
-		p.caja(5.2, .08, 1.6, teja, Vector3(0, 2.34, -.35), Vector3(.05, 0, 0))
-		for piso in 2:
-			var y := piso * 1.2
-			for i in 9:
-				var x := -2.24 + i * .56
-				# El arco: un hueco oscuro atrás y los pilares adelante
-				p.caja(.4, .72, .02, o, Vector3(x, y + .36, .01))
-				p.palo(Vector3(x, y + .72, .0), Vector3(x, y + .72, .02), .2, .2, o, 16)
-			for i in 10:
-				p.caja(.15, .98, .16, c, Vector3(-2.52 + i * .56, y + .49, .3))
-				p.caja(.2, .05, .2, c.darkened(.1), Vector3(-2.52 + i * .56, y + .8, .3))
-			for i in 9:
-				var x := -2.24 + i * .56
-				for k in 5:
-					var a := PI * (k + .5) / 5
-					p.caja(.14, .1, .14, c, Vector3(x + cos(a) * .22, y + .8 + sin(a) * .2, .3), Vector3(0, 0, a + PI / 2))
-			p.caja(5.12, .16, .2, c, Vector3(0, y + 1.09, .3))
-		p.palo(Vector3(-2.5, 1.5, .34), Vector3(2.5, 1.5, .34), .02, .02, o, 5)
-		for i in 46:
-			p.palo(Vector3(-2.5 + i * .111, 1.2, .34), Vector3(-2.5 + i * .111, 1.5, .34), .009, .009, o, 4)
-		# La torre
-		p.caja(.95, 1.5, .95, c, Vector3(0, 3.05, -.45))
-		p.caja(1.1, .09, 1.1, c.darkened(.12), Vector3(0, 3.8, -.45))
-		p.palo(Vector3(0, 3.25, .02), Vector3(0, 3.25, .05), .25, .25, Color("efe9da"), 20)
-		p.palo(Vector3(0, 3.25, .05), Vector3(0, 3.42, .055), .012, .008, Figuras.NEGRO, 4)
-		p.palo(Vector3(0, 3.25, .05), Vector3(.1, 3.2, .055), .012, .008, Figuras.NEGRO, 4)
-		p.caja(.3, .4, .02, o, Vector3(0, 2.65, .03))
-		for sx: float in [-.36, .36]:
-			for sz: float in [-.36, .36]:
-				p.caja(.16, .5, .16, c, Vector3(sx, 4.1, -.45 + sz))
-		p.bola(.17, Figuras.BRONCE, Vector3(0, 4.1, -.45), Vector3(1, 1.15, 1), 10)
-		p.caja(1.02, .08, 1.02, c.darkened(.12), Vector3(0, 4.38, -.45))
-		p.bola(.46, teja, Vector3(0, 4.42, -.45), Vector3(1, .95, 1), 16)
-		p.palo(Vector3(0, 4.8, -.45), Vector3(0, 5.2, -.45), .02, .012, Figuras.NEGRO, 5))
+	return Figuras._de_modelo("cabildo", [["cabildo", Transform3D.IDENTITY]])
 
 
 ## El arco de entrada a la plaza, sin bandera.
 static func arco() -> ArrayMesh:
-	return Figuras.pedir("arco", func(p: Figuras.Pieza):
-		var c := Color("d8caaa")
-		for s: float in [-1.0, 1.0]:
-			p.caja(.42, 1.75, .5, c, Vector3(s * 1.0, .87, 0))
-			p.caja(.52, .08, .6, c.darkened(.13), Vector3(s * 1.0, 1.78, 0))
-			p.caja(.5, .2, .58, c.darkened(.25), Vector3(s * 1.0, .1, 0))
-		for k in 9:
-			var a := PI * (k + .5) / 9
-			p.caja(.36, .3, .46, c, Vector3(cos(a) * .92, 1.75 + sin(a) * .62, 0), Vector3(0, 0, a + PI / 2))
-		p.caja(2.4, .38, .46, c, Vector3(0, 2.58, 0))
-		p.caja(2.6, .1, .62, Color("a9502f"), Vector3(0, 2.82, 0)))
+	return Figuras._de_modelo("arco", [["arco", Transform3D.IDENTITY]])
 
 
 ## Banderines celestes y blancos entre dos puntos, con la panza que les da el peso.
@@ -396,23 +347,6 @@ static func carpa() -> ArrayMesh:
 			p.caja((.8 - y) * 1.4, .12, .02, tela.darkened(.12), Vector3(0, y, -.5))
 		p.palo(Vector3(0, 0, .56), Vector3(0, .9, .56), .018, .015, MADERA, 5)
 		p.palo(Vector3(0, .82, .56), Vector3(0, .82, -.56), .014, .014, MADERA, 5))
-
-
-static func carreta() -> ArrayMesh:
-	return Figuras.pedir("carreta", func(p: Figuras.Pieza):
-		var m := MADERA
-		p.caja(.95, .06, .5, m, Vector3(0, .36, 0))
-		for s: float in [-1.0, 1.0]:
-			p.caja(.95, .2, .03, m.lightened(.1), Vector3(0, .47, s * .25))
-			for k in 10:  # la rueda
-				var a := k * TAU / 10
-				var q := (k + 1) * TAU / 10
-				var c := Vector3(0, .3, s * .32)
-				p.palo(c + Vector3(cos(a), sin(a), 0) * .3, c + Vector3(cos(q), sin(q), 0) * .3, .022, .022, m.darkened(.3), 5)
-				p.palo(c, c + Vector3(cos(a), sin(a), 0) * .3, .012, .012, m, 4)
-		for i in 5:
-			p.bola(.15, Color("b79a68"), Vector3(-.34 + i * .17, .56 + (i % 2) * .05, (i % 3 - 1) * .09), Vector3(1, .8, 1))
-		p.palo(Vector3(.45, .36, 0), Vector3(1.05, .3, 0), .025, .02, m, 5))
 
 
 ## Una fogata encendida, con su luz y su humo.

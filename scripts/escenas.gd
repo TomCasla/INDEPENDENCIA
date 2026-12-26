@@ -189,7 +189,7 @@ func defendida(x: Dictionary) -> void:
 	c.contar("%s sale a la calle" % x.lugar)
 	for i in 30:
 		var s := -1.0 if i % 2 else 1.0
-		var g := c.poner("M" if c.azar.randf() < .55 else "V", 0, s * c.azar.randf_range(1.8, 2.5), c.azar.randf_range(-7, -2.2), 0, "carga", c.azar.randi() % 24, 1, .68 if i % 9 == 0 else 1.0)
+		var g := c.poner("M" if c.azar.randf() < .55 else "V", 0, s * c.azar.randf_range(1.8, 2.5), c.azar.randf_range(-7, -2.2), 0, "carga", c.azar.randi() % 24 + (100 if i % 9 == 0 else 0), 1, .68 if i % 9 == 0 else 1.0)
 		g.vel = c.azar.randf_range(.9, 1.15)
 		c.caminar(g, c.azar.randf_range(-1.7, 1.7), c.azar.randf_range(-1.6, -.2), c.azar.randf_range(.8, 1.15), "carga", ["festejo", "saluda", "aplaude"][i % 3])
 	for g: Dictionary in tropa:
@@ -258,7 +258,10 @@ func _campamento(x: Dictionary) -> Array:
 	c.bandera(0, 1.35, -1.5, 2.2, .95)
 	if guemes:
 		Utileria.fuego(c.campo, c.fx, c.piso(1.25, .35), .65)
-		c.cosa(Utileria.carreta(), -2.6, -1.0, .5)
+		c.cosa(Figuras.carreta(), -2.9, -1.5, .9, Vector3.ONE * Cinematica.TAM)
+		c.bicho("buey", -1.9, -.75, 120)
+		c.bicho("buey", -2.75, -.35, 60)
+		c.bicho("vaca", 3.1, -1.1, -60)
 		for i in 4:  # los gauchos en el fogón
 			var a := -.6 + i * .75
 			var g := c.poner("I", 0, 1.25 + cos(a) * .62, .35 + sin(a) * .62, 0, "quieto", 0, 0)
@@ -402,7 +405,7 @@ func campo(x: Dictionary) -> void:
 			var g := c.poner("D", 1 if i == 2 and k else 0, de + k * .2, z, -90, "herido" if k else "ayuda", 0, 1)
 			c.caminar(g, de + k * .2 - 5, z + .3, .2, "herido" if k else "ayuda", "quieto")
 			g.fase = 0.0
-	c.cosa(Utileria.carreta(), -1.4, -3.3, .3, Vector3.ONE * .9)
+	c.cosa(Figuras.carreta(true), -1.9, -3.3, 1.9, Vector3.ONE * Cinematica.TAM)
 	for i in 3:
 		c.poner(["M", "V", "D"][i], 0, -.75 + i * .22, -3.0 - i * .1, 100, ["escucha", "habla", "quieto"][i], i * 7)
 	if x.que == "canon":
@@ -451,9 +454,11 @@ func camino(x: Dictionary) -> void:
 		g.fase = 0.0
 		c.caminar(g, g.x + 2.0, g.z, .5, "marcha", "quieto")
 	if t.id in ["carretera", "cura"]:
-		c.cosa(Utileria.carreta(), 1.7, -.8, .15)
+		c.cosa(Figuras.carreta(true), 2.75, -.95, -PI / 2 - .12, Vector3.ONE * Cinematica.TAM)
 	elif t.quien in ["vecina", "vecino"]:
 		c.cosa(Figuras.casa(absi(hash(t.id)) % 4), 2.1, -1.9, -.5, Vector3(2.1, 2.0, 2.0), .05)
+		c.bicho("llama" if x.terreno in ["quebrada", "puna"] else "vaca", 1.15, -1.45, -65)
+		c.bicho("mula", 3.3, -.35, -100)
 	elif t.quien == "Güemes":
 		for i in 2:
 			c.poner("C", 0, 1.6 + i * .3, -.75 + i * .8, -90, "quieto", i * 4, 0)

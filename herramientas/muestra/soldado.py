@@ -20,7 +20,10 @@ AZUL, ROJO, CREMA = (34, 43, 68), (122, 34, 32), (196, 184, 156)
 BASE = dict(semilla=7, casaca=AZUL, vivo=ROJO, pantalon=CREMA, pelo=(36, 24, 17), gorro="morrion", poncho=None, banda=None,
     sombrero=(46, 36, 30), mochila=True, correaje=True, arma="fusil", jefe=False, montado=False, barba=.85, bigote=1.0,
     rasgos={}, peinado=None, alzado=False, claro=1.0, iris=(58, 36, 22), faja=None, botas_altas=False, chiripa=False, botas=(34, 29, 27), escarapela=((116, 172, 223), (228, 224, 212)),
-    cuerpo=(.6, .15, .25), gordo=0.0)
+    cuerpo=(.6, .15, .25), gordo=0.0, pueblo=False, mujer=False, edad="young")
+# La gente del pueblo (la ropa está en vecinos.py): sin uniforme, con la camisa abierta y alpargatas
+PUEBLO = dict(pueblo=True, gorro="sombrero", mochila=False, correaje=False, arma="", botas=(120, 92, 62))
+VECINA = dict(PUEBLO, mujer=True, barba=0.0, bigote=0.0)
 JEFE = dict(jefe=True, gorro="bicornio", mochila=False, correaje=False, arma="sable", botas_altas=True, barba=.15, bigote=0.0)
 JINETE = dict(montado=True, mochila=False, arma="sable", botas_altas=True)
 VARIANTES = {
@@ -52,6 +55,13 @@ VARIANTES = {
     "jinete_miliciano": dict(JINETE, semilla=97, casaca=(150, 138, 112), pantalon=(104, 88, 66), poncho=(140, 32, 28),
         banda=(30, 26, 28), gorro="sombrero", chiripa=True, botas=(112, 82, 54), barba=1.0, cuerpo=(.45, .15, .4)),
 }
+VARIANTES.update({
+    "vecino": dict(PUEBLO, semilla=101, pelo=(36, 24, 17), cuerpo=(.45, .1, .45)),
+    "viejo": dict(PUEBLO, semilla=103, edad="old", pelo=(150, 144, 136), barba=1.0, bigote=1.0, pelo_barba=True, cuerpo=(.6, 0, .4)),
+    "vecina": dict(VECINA, semilla=107, cuerpo=(.45, .05, .5), rasgos={"head/head-oval": .5, "mouth/mouth-lowerlip-volume-incr": .3}),
+    "vecina2": dict(VECINA, semilla=109, cuerpo=(.8, .1, .1), rasgos={"head/head-round": .4}),
+    "vieja": dict(VECINA, semilla=113, edad="old", pelo=(146, 140, 134), cuerpo=(.4, .1, .5), gordo=.4),
+})
 VARIANTE = sys.argv[3] if len(sys.argv) > 3 else "patriota"
 # Modo juego (lo usa herramientas/armar_modelos.py): sin pelo de a uno y con menos detalle; sale en partes
 JUEGO = len(sys.argv) > 4
@@ -81,12 +91,13 @@ def target(nombre, peso):
 
 
 # Hombre joven, criollo (mezcla), delgado y curtido
+_sexo = "female" if V["mujer"] else "male"
 for _n, _w in zip(("caucasian", "african", "asian"), V["cuerpo"]):
     if _w:
-        target("macrodetails/%s-male-young" % _n, _w)
-target("macrodetails/universal-male-young-averagemuscle-averageweight", 1.0 - V["gordo"])
+        target("macrodetails/%s-%s-%s" % (_n, _sexo, V["edad"]), _w)
+target("macrodetails/universal-%s-%s-averagemuscle-averageweight" % (_sexo, V["edad"]), 1.0 - V["gordo"])
 if V["gordo"]:
-    target("macrodetails/universal-male-young-averagemuscle-maxweight", V["gordo"])
+    target("macrodetails/universal-%s-%s-averagemuscle-maxweight" % (_sexo, V["edad"]), V["gordo"])
 for _n, _w in V["rasgos"].items():
     for _l in (("l", "r") if "?" in _n else ("",)):
         target(_n.replace("?", _l), _w)
@@ -183,7 +194,7 @@ for hueso, lista in pesos.items():
 
 # ---------- cortes para que los bordes de la ropa queden prolijos ----------
 cintura = J["pelvis"].z + .085
-boca_bota = J["l-knee"].z + (.075 if V["botas_altas"] else -.035)
+boca_bota = J["l-knee"].z + (.075 if V["botas_altas"] else -.035) if not V["pueblo"] else J["l-ankle"].z + .055
 cuello_z = J["neck"].z + .022
 def muneca(lado):
     a, b = J[lado + "-elbow"], J[lado + "-hand"]
@@ -199,7 +210,7 @@ def cortar(co, no, cerca=None):
 
 cortar(Vector((0, 0, cintura)), Vector((0, 0, 1)), lambda c: abs(c.x) < .28)
 cortar(Vector((0, 0, boca_bota)), Vector((0, 0, 1)))
-escote = cuello_z - .024
+escote = cuello_z - (.05 if V["pueblo"] else .024)
 cortar(Vector((0, 0, escote)), Vector((0, 0, 1)), lambda c: abs(c.x) < .2)
 for lado, s in (("l", 1), ("r", -1)):
     co, no = muneca(lado)
@@ -216,6 +227,8 @@ def peso_de(o, v, prefijos):
 def zona(c, p):
     """Qué prenda tapa esta cara. c es el centro y p el vértice representativo."""
     brazo = abs(c.x) > .17 and c.z > J["pelvis"].z - .1
+    if V["pueblo"] and c.z < cintura + .08 and abs(c.x) < .27:  # la cadera, que en las mujeres es más ancha
+        brazo = False
     if brazo:
         co, no = muneca("l" if c.x > 0 else "r")
         t = (c - co).dot(no)
@@ -260,9 +273,9 @@ def prenda(nombre, material, quiero, grosor, suavizar=0, arrugas=0.0, factor=.5)
     return o
 
 
-casaca = prenda("casaca", PANO_CASACA, lambda c: zona(c, None) in ("casaca", "puno"), .012, 3, .0028)
+casaca = prenda("casaca", PANO_CASACA, lambda c: zona(c, None) in ("casaca", "puno"), (.013 if V["mujer"] else .02) if V["pueblo"] else .012, 3, .0045 if V["pueblo"] else .0028)
 punos = prenda("punos", PANO_ROJO, lambda c: zona(c, None) == "puno", .0165, 1)
-pantalon = prenda("pantalon", LIENZO, lambda c: c.z < cintura + .02 and c.z > boca_bota - .004 and abs(c.x) < .3 and zona(c, None) != "puno" and c.z < cintura + .02, .0105, 4, .0032)
+pantalon = prenda("pantalon", LIENZO, lambda c: c.z < cintura + .02 and c.z > boca_bota - .004 and abs(c.x) < .3 and zona(c, None) != "puno" and c.z < cintura + .02, .021 if V["pueblo"] else .0105, 4, .005 if V["pueblo"] else .0032)
 
 # Botas: la caña sale de la pierna y el pie se hace aparte, sin dedos
 botas = prenda("botas", BOTA, lambda c: .085 < c.z < boca_bota, .0165, 8)
@@ -308,6 +321,10 @@ bm = bmesh.new()
 bm.from_mesh(cuerpo.data)
 def tapada(f):
     c = f.calc_center_median()
+    if V["pueblo"] and abs(c.x) > .3:  # la muñeca, que se ve por la boca de la manga
+        co, no = muneca("l" if c.x > 0 else "r")
+        if (c - co).dot(no) > -.07:
+            return False
     return zona(c, None) != "piel" and not (abs(c.x) < .17 and c.z > escote - .035)
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if tapada(f)], context="FACES")
 # la cabeza más fina, para pintar pelo, cejas y barba
@@ -348,13 +365,13 @@ def tinte_piel(co, n):
     mezcla((1.08, .62, .6), math.exp(-((co.z - boca.z) / .0062) ** 2 - (co.x / .022) ** 2) * (co.y < boca.y + .012))  # labios
     for ojo in (ojo_l, ojo_r):
         ceja = math.exp(-((co.z - (ojo.z + .0215 - .12 * abs(co.x - ojo.x))) / .0042) ** 2 - ((co.x - ojo.x) / .023) ** 2)
-        mezcla((.17, .12, .09), ceja * frente * 1.4)
+        mezcla((.17, .12, .09), ceja * frente * (.4 if V["mujer"] else 1.4))
         mezcla((.82, .74, .72), math.exp(-((co - ojo).length / .024) ** 2) * .7)
     for x in (-.038, .038):
         mezcla((1.07, .86, .82), math.exp(-((co.x - x) / .022) ** 2 - ((co.z - boca.z - .035) / .022) ** 2) * frente)
     patilla = abs(co.x) > .058 and boca.z - .005 < co.z < ojo_l.z + .02 and co.y > ojo_l.y + .045
     oreja = abs(co.x) > .064 and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
-    pelo = co.z > ojo_l.z + .052 or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla
+    pelo = co.z > ojo_l.z + (.052 if not V["mujer"] else .08 + .45 * max(0, .06 - abs(co.x))) or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla
     if pelo and not oreja and co.z > cuello_z:
         mezcla((.16, .13, .11) if sum(V["pelo"]) < 120 else (V["pelo"][0] / 190, V["pelo"][1] / 200, V["pelo"][2] / 215), 1)
     mezcla((1.06, .9, .86), math.exp(-((co - nariz).length / .02) ** 2))
