@@ -248,7 +248,6 @@ func _fijo(malla: Mesh, en: Vector2, esc: float) -> void:
 
 func _bandera(en := Vector2(-.36, .28)) -> MeshInstance3D:
 	_fijo(Figuras.bandera(bando), en, 1.0)
-	_fijos[-1].material_override = Figuras.material()
 	return _fijos[-1]
 
 
