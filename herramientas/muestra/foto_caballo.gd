@@ -45,6 +45,8 @@ func _sacar() -> void:
 	var tomas := [["costado", 90.0, Vector3(0, .98, 0), Vector3(0, 1.3, 7.2), 24.0, false],
 		["tres_cuartos", 42.0, Vector3(0, .98, 0), Vector3(0, 1.5, 7.0), 24.0, false],
 		["cabeza", 58.0, Vector3(.8, 1.5, .68), Vector3(1.3, 1.62, 3.3), 24.0, false],
+		["cara", 80.0, Vector3(1.04, 1.4, .18), Vector3(1.04, 1.45, 2.3), 21.0, false],
+		["cara_frente", 24.0, Vector3(.45, 1.4, 1.0), Vector3(.7, 1.55, 3.4), 15.0, false],
 		["recado", 112.0, Vector3(0, 1.3, -.05), Vector3(0, 2.1, 3.1), 28.0, false],
 		["con_soldado", 62.0, Vector3(.1, 1.02, 0), Vector3(0, 1.5, 7.4), 24.0, true]]
 	for t: Array in tomas:

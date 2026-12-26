@@ -117,6 +117,56 @@ def gruesa(anillos, lados):
     return loft([(u, z, x, a * (1.13 if z < .75 else 1.04), b * (1.15 if z < .75 else 1.04)) for u, z, x, a, b in anillos], lados)
 
 
+# La cabeza se mide sobre su propio eje: s va de la nuca al hocico, v hacia el frente de la cara
+CAB_O = Vector((.925, 1.665))
+CAB_A = Vector((.646, -.763))
+CAB_N = Vector((.763, .646))
+
+
+def H(s_, v, x=0.0):
+    q = CAB_O + CAB_A * s_ + CAB_N * v
+    return P(q.x, q.y, x)
+
+
+def cabeza():
+    # s, frente, quijada, medio ancho arriba, medio ancho abajo
+    est = [(-.03, .045, -.06, .045, .05), (.02, .08, -.11, .075, .07), (.08, .092, -.165, .098, .072), (.13, .09, -.185, .108, .066),
+           (.18, .08, -.175, .09, .062), (.23, .068, -.125, .066, .05), (.29, .058, -.088, .052, .041), (.35, .055, -.074, .046, .039),
+           (.41, .06, -.08, .055, .047), (.455, .063, -.086, .066, .052), (.49, .05, -.078, .056, .046), (.515, .022, -.048, .032, .03)]
+    fino = []
+    for i in range(len(est) - 1):
+        for j in range(4):
+            fino.append(tuple(est[i][k] + (est[i + 1][k] - est[i][k]) * j / 4 for k in range(5)))
+    fino.append(est[-1])
+    lados = 40
+    vs, fs = [], []
+    for s_, f, b, wt, wb in fino:
+        for k in range(lados):
+            t = math.tau * k / lados
+            co, si = math.cos(t), math.sin(t)
+            v = (f if si >= 0 else -b) * math.copysign(abs(si) ** .85, si)
+            w = wb + (wt - wb) * suave_(-.6, .7, si)
+            vs.append(H(s_, v, w * math.copysign(abs(co) ** .78, co)))
+    for i in range(len(fino) - 1):
+        for k in range(lados):
+            a, b_ = i * lados + k, i * lados + (k + 1) % lados
+            fs.append([a, b_, b_ + lados, a + lados])
+    fs.append(list(range(lados))[::-1])
+    fs.append([(len(fino) - 1) * lados + k for k in range(lados)])
+    o = objeto("cabeza", vs, fs, PELAJE)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
+def suave_(a, b, x):
+    t = max(0, min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
 # ---------- cuerpo: piezas que después se funden en una sola piel ----------
 partes = []
 # tronco: (u, centro z, x, alto, ancho)
@@ -125,13 +175,8 @@ partes.append(loft([(-.73, 1.17, 0, .10, .09), (-.68, 1.17, 0, .21, .18), (-.52,
                     (.55, 1.075, 0, .275, .19), (.65, 1.045, 0, .185, .14), (.69, 1.035, 0, .08, .07)], 36))
 # cuello corto y fuerte, con cogote
 partes.append(loft([(.42, 1.14, 0, .27, .17), (.56, 1.275, 0, .26, .152), (.68, 1.40, 0, .215, .125), (.79, 1.505, 0, .162, .098), (.88, 1.60, 0, .115, .076), (.92, 1.64, 0, .08, .06)]))
-# cabeza: nuca, quijada, caña de la nariz y hocico
-partes.append(loft([(.87, 1.655, 0, .07, .07), (.93, 1.625, 0, .125, .105), (.99, 1.565, 0, .13, .108), (1.05, 1.49, 0, .098, .082),
-                    (1.12, 1.415, 0, .074, .062), (1.18, 1.345, 0, .07, .058), (1.225, 1.295, 0, .072, .065), (1.255, 1.262, 0, .045, .048)]))
+partes.append(cabeza())
 for s in (1, -1):
-    partes.append(bola(.945, 1.545, s * .055, .085, .11, .05, -.6))   # carrillo
-    partes.append(bola(1.0, 1.575, s * .082, .035, .03, .025))        # arco del ojo
-    partes.append(bola(1.228, 1.292, s * .038, .033, .036, .034))     # ollar
     # paleta y brazo
     partes.append(bola(.44, 1.10, s * .155, .15, .29, .085, -.42))
     partes.append(bola(.52, .93, s * .13, .11, .14, .085, .2))
@@ -160,9 +205,9 @@ bpy.ops.object.join()
 piel = bpy.context.object
 piel.name = "piel_caballo"
 r = piel.modifiers.new("v", "REMESH")
-r.mode, r.voxel_size, r.use_smooth_shade = "VOXEL", .0095, True
+r.mode, r.voxel_size, r.use_smooth_shade = "VOXEL", .0062, True
 s = piel.modifiers.new("s", "SMOOTH")
-s.factor, s.iterations = .6, 9
+s.factor, s.iterations = .6, 12
 for m in list(piel.modifiers):
     bpy.ops.object.modifier_apply(modifier=m.name)
 
@@ -173,7 +218,8 @@ def arbol(o):
 
 # Surcos de la anatomía: canaleta del cuello, borde de la paleta, ijar, tendones
 def surco(a, b, ancho, hondo, lado_min=.02):
-    for v in piel.data.vertices:
+    normales = [v.normal.copy() for v in piel.data.vertices]   # fijas: si no, se recalculan a medida que se hunde
+    for i, v in enumerate(piel.data.vertices):
         if abs(v.co.x) < lado_min:
             continue
         p = Vector((-v.co.y, v.co.z))
@@ -181,7 +227,7 @@ def surco(a, b, ancho, hondo, lado_min=.02):
         t = max(0, min(1, (p - Vector(a)).dot(ab) / ab.length_squared))
         d = (p - Vector(a) - ab * t).length
         if d < ancho * 3:
-            v.co -= v.normal * hondo * math.exp(-(d / ancho) ** 2) * math.sin(math.pi * (.08 + .84 * t))
+            v.co -= normales[i] * hondo * math.exp(-(d / ancho) ** 2) * math.sin(math.pi * (.08 + .84 * t))
 
 
 piel.data.update()
@@ -191,6 +237,41 @@ surco((-.30, 1.20), (-.20, .95), .045, .014)       # ijar
 surco((-.42, .98), (-.70, .72), .02, .009)
 for u0 in (.452, -.69):
     surco((u0, .42), (u0 + .004, .2), .006, .006)  # tendón
+def tallar(puntos, ancho, hondo, frente=False):
+    """Surco (hondo > 0) o cresta (hondo < 0) por una línea de puntos (s, v) de la cabeza, a los dos lados."""
+    piel.data.update()
+    normales = [v.normal.copy() for v in piel.data.vertices]
+    pts = [Vector(p_) for p_ in puntos]
+    for i, v in enumerate(piel.data.vertices):
+        u_, z_ = -v.co.y, v.co.z
+        q = Vector((u_, z_)) - CAB_O
+        p2 = Vector((q.dot(CAB_A), q.dot(CAB_N)))
+        if not (-.05 < p2.x < .56 and -.22 < p2.y < .13) or abs(v.co.x) < .012:
+            continue
+        d, donde = 9.0, .5
+        for n_, (a, b) in enumerate(zip(pts, pts[1:] if len(pts) > 1 else pts)):
+            ab = b - a
+            t = max(0, min(1, (p2 - a).dot(ab) / ab.length_squared)) if ab.length_squared else 0
+            dd = (p2 - a - ab * t).length
+            if dd < d:
+                d, donde = dd, (n_ + t) / max(1, len(pts) - 1)
+        if d < ancho * 3:
+            punta = math.sin(math.pi * (.12 + .76 * donde)) if len(pts) > 1 else 1
+            v.co -= normales[i] * hondo * math.exp(-(d / ancho) ** 2) * punta
+
+
+tallar([(.085, .066), (.125, .072), (.165, .045)], .014, -.014)    # arco del ojo
+tallar([(.055, .05)], .022, .013)                                  # cuenca sobre el ojo
+tallar([(.128, .032)], .02, .012)                                  # hueco del ojo
+tallar([(.155, -.002), (.22, -.006), (.30, -.012)], .0095, -.0095)  # cresta facial
+tallar([(.175, .03), (.25, .026), (.34, .022)], .016, .007)        # hundido sobre la cresta
+tallar([(.035, -.075), (.075, -.035), (.15, -.04), (.20, -.085), (.19, -.15), (.13, -.185)], .013, .010)  # borde de la quijada
+tallar([(.11, -.11)], .05, -.008)                                  # carrillo lleno
+tallar([(.25, -.035), (.36, -.03)], .022, .006)
+tallar([(.515, -.035), (.47, -.045), (.415, -.038), (.39, -.046)], .0048, .010)  # la boca
+tallar([(.47, -.07), (.43, -.068)], .012, -.006)                   # labio de abajo
+tallar([(.44, .04), (.47, .032), (.487, .008), (.475, -.008)], .009, -.012)  # ala del ollar
+tallar([(.455, .02), (.468, .006), (.46, -.008)], .0085, .016)     # ollar
 piel.data.update()
 bvh = arbol(piel)
 
@@ -224,9 +305,21 @@ def tinte_pelaje(co):
     k = [c * (1 + .3 * max(0, ruedas) * (z > .9 and u < .45)) for c in k]
     mezcla((1.5, 1.45, 1.35), suave(.3, .06, z) * (.3 + max(0, noise.noise(co * 40))))  # polvo en las patas
     mezcla((.14, .13, .14), suave(.66, .40, z + noise.noise(co * 14) * .06))     # patas negras
-    mezcla((.16, .15, .16), suave(1.17, 1.24, u) * suave(1.45, 1.3, z))           # hocico
+    q = Vector((u, z)) - CAB_O
+    hs, hv = q.dot(CAB_A), q.dot(CAB_N)
+    if hs > 0 and -.22 < hv < .13 and u > .82:
+        hocico = suave(.34, .46, hs + noise.noise(co * 30) * .03)
+        mezcla((.2, .19, .2), hocico)
+        k = [c * (1 + .5 * hocico * max(0, noise.noise(co * 90))) for c in k]
+        mezcla((.3, .27, .27), math.exp(-((hs - .128) ** 2 + (hv - .032) ** 2) / .032 ** 2))   # contorno del ojo
+        for a_, b_, fuerza in (((.035, -.075), (.19, -.15), .28), ((.16, -.022), (.30, -.028), .3), ((.515, -.035), (.39, -.046), .8)):
+            a_, b_ = Vector(a_), Vector(b_)
+            t_ = max(0, min(1, (Vector((hs, hv)) - a_).dot(b_ - a_) / (b_ - a_).length_squared))
+            d_ = (Vector((hs, hv)) - a_ - (b_ - a_) * t_).length
+            mezcla((.45, .42, .42), math.exp(-(d_ / (.006 if fuerza > .5 else .018)) ** 2) * fuerza)
+        mezcla((1.3, 1.22, 1.15), math.exp(-((hs - .10) ** 2 / .05 ** 2 + (hv + .11) ** 2 / .045 ** 2)) * .45)
     ancho = .022 - (u - 1.0) * .03
-    if u > .95 and z > 1.3 and abs(x) < ancho + noise.noise(co * 60) * .008 and co.z > 1.68 - (u - .95) * 1.33 + .03:
+    if .08 < hs < .40 and hv > .035 and abs(x) < .02 * (1 - (hs - .08) / .5) + noise.noise(co * 60) * .009 - .006 * suave(.2, .3, hs):
         mezcla((2.3, 3.6, 5.0), 1)                                                # lucero corrido
     return k
 
@@ -239,53 +332,6 @@ def liso(o, k=1.0, grano=.0):
         n = noise.noise(co * 60.0)
         return [k * (1 + grano * n)] * 3
     pintar(o, f)
-
-
-# ---------- ojos, orejas, boca ----------
-def en_piel(p, sep=0.0):
-    hit, no, _, _ = bvh.find_nearest(p)
-    return hit + no * sep
-
-
-for s in (1, -1):
-    ojo = bvh.ray_cast(P(1.01, 1.556, s * .5), Vector((-s, 0, 0)))[0]
-    liso(bola(1.01, 1.556, ojo.x - s * .008, .021, .016, .015, -.75, OJO))
-    for dz, sep in ((.017, .003), (-.015, .001)):   # párpados
-        pts = []
-        for i in range(9):
-            t = i / 8 - .5
-            pts.append(en_piel(P(1.01 + t * .05, 1.556 + dz * math.cos(t * 2.6) - t * .035, ojo.x + s * .004), sep))
-        vs, fs = [], []
-        for i, p in enumerate(pts):
-            for k in range(8):
-                a = math.tau * k / 8
-                vs.append(p + Vector((math.cos(a) * .0045, math.sin(a) * .0045 * .7, math.sin(a) * .0045 * .7)))
-        for i in range(8):
-            for k in range(8):
-                fs.append([i * 8 + k, i * 8 + (k + 1) % 8, i * 8 + 8 + (k + 1) % 8, i * 8 + 8 + k])
-        o = objeto("parpado", vs, fs, PELAJE)
-        liso(o, .25)
-    # ollar y boca
-    n = bvh.ray_cast(P(1.243, 1.305, s * .5), Vector((-s, 0, 0)))[0]
-    liso(bola(1.243, 1.305, n.x - s * .004, .012, .02, .008, -.7, OJO))
-    # oreja
-    base = bvh.ray_cast(P(.925, 2.3, s * .05), Vector((0, 0, -1)))[0] + Vector((s * .008, 0, -.022))
-    vs, fs = [], []
-    filas, lados = 9, 16
-    for i in range(filas):
-        t = i / (filas - 1)
-        c = base + Vector((s * .03 * t, -.015 * t * t, .145 * t))
-        r = .037 * math.sin(math.pi * (.22 + .78 * t) ) ** .8 * (1 - t ** 3) + .002
-        for k in range(lados):
-            a = math.tau * k / lados
-            hueco = 1 - .75 * max(0, -math.sin(a)) ** 2 * math.sin(math.pi * t)
-            vs.append(c + Vector((math.cos(a) * r, math.sin(a) * r * .65 * hueco, 0)))
-    for i in range(filas - 1):
-        for k in range(lados):
-            a, b = i * lados + k, i * lados + (k + 1) % lados
-            fs.append([a, b, b + lados, a + lados])
-    o = objeto("oreja", vs, fs, PELAJE)
-    pintar(o, lambda co: [(1 - .8 * suave(base.z + .085, base.z + .14, co.z))] * 3)
 
 
 def cano(nombre, pts, radios, material, lados=8, achatar=1.0, tinte=1.0):
@@ -323,6 +369,60 @@ def curva(puntos, pasos=6):
     return out
 
 
+# ---------- ojos, orejas, boca ----------
+def en_piel(p, sep=0.0):
+    hit, no, _, _ = bvh.find_nearest(p)
+    return hit + no * sep
+
+
+for s in (1, -1):
+    centro = H(.128, .032)
+    ojo = bvh.ray_cast(centro + Vector((s * .5, 0, 0)), Vector((-s, 0, 0)))[0]
+    bulbo = Vector((ojo.x - s * .011, centro.y, centro.z))
+    liso(bola(-bulbo.y, bulbo.z, bulbo.x, .030, .022, .019, -.55, OJO))
+    eje_o = Vector((0, -CAB_A.x, CAB_A.y)).normalized()     # a lo largo de la cara
+    alto_o = Vector((0, -CAB_N.x, CAB_N.y)).normalized()
+    # párpados: dos pliegues pegados a la piel, el de arriba más grueso
+    def sobre(q, sep):
+        hit = bvh.ray_cast(Vector((s * .5, q.y, q.z)), Vector((-s, 0, 0)))[0]
+        x = max(s * hit.x, s * bulbo.x + .019 * sep[1]) if hit else s * ojo.x
+        return Vector((s * (x + sep[0]), q.y, q.z))
+    for signo, abre, grueso, tono in ((1, .0155, .0062, .5), (-1, .0135, .0042, .45), (1, .0255, .0032, .75)):
+        pts = []
+        for i in range(17):
+            t = i / 16 * 2 - 1
+            q = bulbo + eje_o * t * .031 + alto_o * signo * abre * (1 - t * t) ** .6
+            pts.append(sobre(q, (.001, (1 - t * t) * .75)))
+        liso(cano("parpado", pts, [.001] + [grueso * math.sin(math.pi * (i + 1) / 18) ** .5 for i in range(1, 16)] + [.001], PELAJE, 10), tono, .1)
+    for i in range(18):  # pestañas
+        t = random.uniform(-.7, .6)
+        q = bulbo + eje_o * t * .03 + alto_o * .0155 * (1 - t * t) ** .6
+        a_ = sobre(q, (.006, (1 - t * t) * .75))
+        cano("pestana", [a_, a_ + Vector((s * .006, 0, -.001)) + eje_o * .003, a_ + Vector((s * .010, 0, -.005)) + eje_o * .006], [.0005, .0003, .0001], CRIN, 3)
+    # el hueco del ollar, en coma
+    n = H(.461, .006)
+    hit = bvh.ray_cast(n + Vector((s * .5, 0, 0)), Vector((-s, 0, 0)))[0]
+    liso(bola(-n.y, n.z, hit.x - s * .0035, .019, .010, .0055, -1.25, OJO), .5)
+    # oreja
+    base = bvh.ray_cast(P(.915, 2.3, s * .052), Vector((0, 0, -1)))[0] + Vector((s * .006, 0, -.026))
+    vs, fs = [], []
+    filas, lados = 9, 16
+    for i in range(filas):
+        t = i / (filas - 1)
+        c = base + Vector((s * .045 * t, -.012 * t + .022 * t * t * t, .148 * t))
+        r = .051 * math.sin(math.pi * (.25 + .75 * t)) ** .75 * (1 - t ** 4) + .0015
+        for k in range(lados):
+            a = math.tau * k / lados
+            hueco = 1 - 1.25 * max(0, math.sin(a)) ** 1.5 * math.sin(math.pi * min(1, t * .95 + .05))
+            vs.append(c + Vector((math.cos(a) * r, -math.sin(a) * r * .62 * hueco, 0)))
+    for i in range(filas - 1):
+        for k in range(lados):
+            a, b = i * lados + k, i * lados + (k + 1) % lados
+            fs.append([a, b, b + lados, a + lados])
+    o = objeto("oreja", vs, fs, PELAJE)
+    pintar(o, lambda co: [(1 - .78 * suave(base.z + .095, base.z + .16, co.z)) * (1 - .45 * suave(.004, -.014, co.y - (base.y + .0)) * suave(base.z + .02, base.z + .06, co.z))] * 3)
+
+
 # ---------- cascos ----------
 for u, x in ((.545, .135), (.545, -.135), (-.585, .145), (-.585, -.145)):
     vs, fs = [], []
@@ -350,6 +450,11 @@ def mechon(raiz, caida, largo, grueso, onda=.012, pasos=7):
         t = i / (pasos - 1)
         g = d.lerp(Vector((0, 0, -1)), t * .85).normalized()
         pts.append(pts[-1] + g * largo / (pasos - 1) + Vector((math.sin(f + t * 5), math.cos(f * 2 + t * 4), 0)) * onda * t * .4)
+    for i in range(1, pasos):
+        hit, no, _, _ = bvh.find_nearest(pts[i])
+        fuera = (pts[i] - hit).dot(no)
+        if fuera < .007:
+            pts[i] = hit + no * .007
     cano("pelo", pts, [grueso * (1 - .9 * (i / (pasos - 1)) ** 2) for i in range(pasos)], CRIN, 4, .45, random.uniform(.7, 1.5))
 
 
@@ -365,9 +470,17 @@ for i in range(1500):
     lado = 1 if random.random() < .82 else -1
     p = p + Vector((lado * random.uniform(0, .022), random.uniform(-.008, .008), -.004))
     mechon(p, Vector((lado * .75, .18, .12 - random.random() * .5)), random.uniform(.16, .36) * (.6 + .4 * math.sin(math.pi * (t * .8 + .1))), .0045, .016)
-for i in range(220):  # flequillo
-    p = en_piel(P(.915 + random.uniform(-.012, .02), 1.76, random.uniform(-.028, .028)))
-    mechon(p, Vector((random.uniform(-.25, .25), -.75, .25)), random.uniform(.12, .25), .0038, .01)
+for i in range(420):  # flequillo, entre las orejas y caído hacia un lado
+    p = en_piel(H(random.uniform(-.02, .035), .11, random.uniform(-.038, .038)), -.002)
+    largo = random.uniform(.11, .24)
+    pts = [p]
+    lado = random.uniform(.05, .6)
+    for j in range(1, 8):
+        t = j / 7
+        q = H(random.uniform(-.001, .001) + .02 + largo * t * .95, .12, p.x + lado * t * t * .09)
+        q = en_piel(q, .004 + .012 * math.sin(math.pi * t) * random.random())
+        pts.append(q)
+    cano("flequillo", pts, [.0026 * (1 - .9 * (j / 7) ** 2) for j in range(8)], CRIN, 4, .45, random.uniform(.25, .65))
 cola_base = bvh.ray_cast(P(-1.3, 1.31), Vector((0, -1, 0)))[0]
 for i in range(1400):
     t = random.random()
@@ -526,27 +639,36 @@ def correa(nombre, c, eje, ancho=.016, a0=0, a1=math.tau, material=NEGRO, sep=.0
     return pts
 
 
-eje_cara = P(1.2, 1.32) - P(.93, 1.65)
+eje_cara = H(.4, 0) - H(0, 0)
 def cara(t):
-    return P(.93, 1.65).lerp(P(1.2, 1.32), t)
+    return H(t, -.01)
 
-correa("muserola", cara(.66), eje_cara, .022)
-correa("frontal", cara(.10) + Vector((0, 0, .0)), eje_cara + Vector((0, -.05, .0)), .022)
+correa("muserola", cara(.315), eje_cara, .024)
+# de una carrillera a la otra, ceñida a la frente
+frontal = [en_piel(H(.042, .085 - .06 * (x / .085) ** 2, x), .011) for x in [-.085 + .17 * i / 24 for i in range(25)]]
+cano("frontal", frontal, [.0095], NEGRO, 8, .45)
 for s in (1, -1):
-    pts = [en_piel(P(u, z, s * .2), .007) for u, z in ((.885, 1.69), (.92, 1.62), (.965, 1.545), (1.02, 1.475), (1.08, 1.41), (1.14, 1.35), (1.19, 1.30))]
-    fino = curva(pts, 5)
-    fino = [en_piel(p, .006) for p in fino]
-    cano("carrillera", fino, [.010], NEGRO, 8, .35)
-    anilla = en_piel(P(1.19, 1.27, s * .2), .012)
+    def lateral(sv, sep=.006):
+        q = H(sv[0], sv[1])
+        hit = bvh.ray_cast(q + Vector((s * .4, 0, 0)), Vector((-s, 0, 0)))[0]
+        return Vector(((hit.x if hit else s * .06) + s * sep, q.y, q.z))
+    fino = curva([Vector((0, 0, 0))] * 0 + [H(a, b) for a, b in ((.01, .02), (.07, .012), (.13, -.028), (.22, -.04), (.31, -.035), (.40, -.035), (.435, -.038))], 6)
+    q2 = [(Vector((-p_.y, p_.z)) - CAB_O) for p_ in fino]
+    cano("carrillera", [lateral((q.dot(CAB_A), q.dot(CAB_N))) for q in q2], [.009], NEGRO, 8, .4)
+    anilla = lateral((.437, -.045), .014)
     cano("argolla", [anilla + Vector((0, math.cos(a) * .022, math.sin(a) * .022)) for a in [math.tau * i / 16 for i in range(17)]], [.0042], PLATA, 8)
-    cano("pata_freno", [anilla + Vector((0, 0, -.02)), anilla + Vector((s * .004, .012, -.09))], [.006, .0045], PLATA, 8)
-    # rienda hasta la cruz
+    cano("pata_freno", [anilla + Vector((0, 0, -.02)), anilla + Vector((s * .004, .012, -.085))], [.0055, .0042], PLATA, 8)
+    for sv in ((.052, .02), (.315, .005)):
+        p = lateral(sv, .013)
+        liso(bola(-p.y, p.z, p.x, .012, .012, .005, 0, PLATA))
     pecho_cuello = bvh.ray_cast(P(.70, 1.42, s * .5), Vector((-s, 0, 0)))[0]
-    cano("rienda", curva([anilla + Vector((0, 0, -.02)), P(1.02, 1.22, s * .10), pecho_cuello + Vector((s * .02, 0, -.02)),
-                          P(.50, 1.46, s * .09), P(.30, 1.44, s * .05)], 9), [.0065], CUERO, 8)
-    for t in (.12, .66):
-        p = en_piel(cara(t) + Vector((s * .2, 0, 0)), .012)
-        liso(bola(-p.y, p.z, p.x, .013, .013, .006, 0, PLATA))
+    pts_r = curva([anilla + Vector((0, 0, -.02)), P(1.03, 1.19, s * .10), pecho_cuello + Vector((s * .02, 0, -.02)),
+                          P(.50, 1.46, s * .09), P(.30, 1.44, s * .05)], 9)
+    for i_, p_ in enumerate(pts_r):
+        hit, no, _, _ = bvh.find_nearest(p_)
+        if (p_ - hit).dot(no) < .012:
+            pts_r[i_] = hit + no * .012
+    cano("rienda", pts_r, [.0065], CUERO, 8)
 
 # ---------- cierre ----------
 for o in [o for o in esc.collection.all_objects if o.type == "MESH"]:

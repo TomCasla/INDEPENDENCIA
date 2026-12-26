@@ -137,7 +137,10 @@ func _vestir(n: Node, texturas: String) -> void:
 				m.rim_enabled = true
 				m.rim = .18
 			if nombre == "pelaje":
-				m.albedo_texture = null  # el pelo corto no lleva la trama del cuero
+				m.albedo_texture = _textura("%s/pelo_gris.jpg" % texturas)  # pelo corto
+				m.normal_texture = _textura("%s/pelo_nor.jpg" % texturas)
+				m.normal_scale = .45
+				m.uv1_scale = Vector3.ONE * 3.2
 				m.rim_enabled = true
 				m.rim = .22
 				m.rim_tint = .7
