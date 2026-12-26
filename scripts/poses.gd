@@ -9,7 +9,8 @@ enum {PELVIS, TORSO, CABEZA, BRAZO_D, ANTE_D, BRAZO_I, ANTE_I, MUSLO_D, PIERNA_D
 	MANO_D = 32, MANO_I, DEDOS_D, DEDOS_I, RIENDA}
 const HUESOS := 37
 
-const HOMBRO := Vector3(.128, .785, 0)
+const HOMBRO := Vector3(.128, .785, 0)  # como están modelados
+const HOMBROS := .117  # al posar van más juntos, que si no quedaban de ropero
 const CADERA := Vector3(.056, .465, 0)
 const BRAZO := [.165, .16]  # largo del brazo y del antebrazo
 const PIERNA := [.215, .205]
@@ -697,14 +698,17 @@ static func _hincar(p: Pose) -> void:
 	p.pd = Vector3(-.07, .05, -.24); p.fd = 1.1
 
 
+const ESTRIBO := Vector3(.208, .545, .085)  # dónde queda el tobillo: el estribo de herramientas/muestra/caballo.py está ahí
+
+
 static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 	var p := Pose.new()
 	var o := sin(k * TAU)
-	p.c = Vector3(0, .875, -.03)
-	p.pd = Vector3(-.183, .5, .08); p.pi = Vector3(.183, .5, .08)
-	p.fd = -.15; p.fi = -.15
-	p.rod = Vector3(0, .45, 1)
-	p.abre = .75
+	p.c = Vector3(0, .872, -.04)
+	p.pd = Vector3(-ESTRIBO.x, ESTRIBO.y, ESTRIBO.z); p.pi = ESTRIBO
+	p.fd = -.12; p.fi = -.12
+	p.rod = Vector3(0, .5, .62)  # el muslo pasa por encima del recado y la rodilla queda por afuera
+	p.abre = 1.25
 	p.gi = Vector3(-.25, 1, .45)  # el puño cerrado en las riendas, con el pulgar arriba
 	p.mi = Vector3(.045, 1.0, .235)
 	p.md = Vector3(-.2, 1.0, .16); p.a0 = p.md; p.a1 = p.md + Vector3(-.05, .9, -.2)
@@ -930,10 +934,10 @@ static var _reposo: Array[Transform3D] = []
 ## La mano en la postura en que está modelada (la izquierda; la derecha es su espejo), en las medidas del cuerpo. Sale de
 ## herramientas/armar_modelos.py, que la escribe al terminar: el hueco del puño, hacia dónde queda el índice, hacia dónde
 ## mira la palma y el nudillo del medio.
-const PUNO := Vector3(.1985, .4079, .0018)
+const PUNO := Vector3(.1990, .4112, .0017)
 const PUNO_EJE := Vector3(-.0065, -.0023, .0255)
 const PALMA := Vector3(-.0127, -.0016, -.0034)
-const NUDILLO := Vector3(.2157, .4024, .0137)
+const NUDILLO := Vector3(.2153, .4060, .0130)
 const MUNECA := Vector3(.21, .475, 0)
 
 static var _manos := {}
@@ -1012,12 +1016,12 @@ static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	var cab := tor * Transform3D(Basis.from_euler(p.cab), Vector3(0, .35, 0))
 	r[CABEZA] = cab
 	for x: Array in [[-1.0, p.md, BRAZO_D, ANTE_D, p.gm, MANO_D, DEDOS_D, p.cd, p.vd, p.ad], [1.0, p.mi, BRAZO_I, ANTE_I, p.gi, MANO_I, DEDOS_I, p.ci, p.vi, p.ai]]:
-		var h := tor * (Vector3(HOMBRO.x * x[0], HOMBRO.y - .51, 0))
+		var h := tor * (Vector3((HOMBROS if _reposo else HOMBRO.x) * x[0], HOMBRO.y - .51, 0))
 		# Como no hay clavícula, el hombro entero sube y se junta un poco cuando la mano va arriba
 		var alza := clampf(((x[1] as Vector3).y - h.y - .04) / .2, 0, 1) * (1 - p.suelto)
 		h += tor.basis * Vector3(-x[0] * .006, .028, 0) * alza
 		var codo: Vector3 = x[7]
-		var polo := tor.basis * (codo if codo.length() > .1 else _codo_solo(x[0], alza))
+		var polo := tor.basis * (codo if codo.length() > .1 else _codo_solo(x[0], alza) * Vector3(.55 if _reposo and alza <= 0 else 1.0, 1, 1))
 		var mano := _mano(x[0])
 		var eje: Vector3 = x[4]
 		var muneca: Vector3 = x[1]
