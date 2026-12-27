@@ -80,6 +80,8 @@ func boton(t: String) -> void:
 func libre() -> void:
 	while b.ocupado:
 		await process_frame
+	b.asentar_camara()  # si la cámara sigue volviendo del ataque, el clic calculado antes cae en otro lado
+	await process_frame
 
 
 func _init() -> void:

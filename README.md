@@ -10,7 +10,7 @@ En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado
 
 La campaña abre con la historia: la retirada de Sipe-Sipe (noviembre de 1815), la orden de Buenos Aires de no combatir, la batalla del valle y el castigo. Después arranca en Jujuy, con los 30 hombres leales y 20 pesos. Se viaja entre las ciudades y pueblos patriotas del norte, se pelean escaramuzas, se recluta y se consigue jefe al presentarse con 50 hombres ante Güemes o Belgrano. Cuyo, Chile, Perú, el Alto Perú, La Rioja y Catamarca se ven en el mapa sin desarrollar. Desde los lugares con realistas cerca se puede ir de expedición a buscar pelea. Al presentarse, el general explica su oferta, que se puede aceptar o pensar: Güemes da 450 pesos y 20 jinetes, y Belgrano, 600 pesos y 30 infantes, con el grado de capitán: hasta 170 hombres en 8 unidades, con caballería y cañones, y expediciones a territorio realista. Cada contrato pide 3 victorias contra 80 hombres o más en 120 días y da un ascenso: mayor, teniente coronel y coronel. Los realistas sitian los lugares de frontera: se los puede reforzar, socorrer y defender. También se pueden conquistar Tupiza, Tarija y Potosí, y los pueblos chicos del camino. Cada tanto Güemes o Belgrano atacan un pueblo del rey, y se puede ir con ellos.
 
-Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. Se empieza con milicia. Las batallas les dan experiencia, y con la experiencia y plata se las asciende en «Tu tropa»; también se recluta gente ya formada, mucho más cara. Los que caen se llevan su experiencia y los novatos bajan el promedio de la unidad. Los rivales también tienen categorías: los ejércitos son mezclados y solo los de los jefes principales del rey traen algo de élite. En la batalla, dos unidades iguales que estén pegadas se pueden unir hasta sumar 50 hombres.
+Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. Se empieza con milicia. Las batallas les dan experiencia, y con la experiencia y plata se las asciende en «Tu tropa»; también se recluta gente ya formada, mucho más cara. Los que caen se llevan su experiencia y los novatos bajan el promedio de la unidad. Los rivales también tienen categorías: los ejércitos son mezclados y solo los de los jefes principales del rey traen algo de élite. La unidad del general también asciende, desde enlistados, y si va a pie sube a las azoteas. Con 80 hombres en pie o más (`RESPETO`), los bandidos no piden peaje: se los caza o se los deja ir. En la batalla, dos unidades iguales que estén pegadas se pueden unir hasta sumar 50 hombres.
 
 El general del jugador aprende cinco habilidades con la experiencia de sus combates. Dos valen siempre (el séquito a caballo y la voz de mando) y tres son órdenes que se dan en la batalla. Con cada ascenso, los realistas mandan un 10 % más de gente en su territorio.
 
@@ -29,12 +29,13 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/reglas.gd`, `FORMAS` y los `B_` que siguen: las formaciones (línea, columna y cuadro). `formas` dice cuáles tiene cada bando en una pelea. Cuándo las usa el rival está en `scripts/rival.gd` (`CAMBIAR`, `PREPARAR`, `FRENA`), y cómo se acomodan los hombres, en `_lugares` de `scripts/regimiento.gd`.
 - `scripts/campania.gd`: lugares, caminos, días, plata, grados, contratos, expediciones, eventos, rivales, cansancio y guardado de la campaña. Los valores están arriba de todo.
 - `scripts/campania.gd`, `LUGARES` y `CAMINOS`: los pueblos chicos llevan `aldea` y `sigue` (de qué lugar dependen en una partida de antes de que existieran). Los caminos nuevos van siempre al final, porque las partidas guardadas usan su número; `parte` reparte la chance de que pase algo en un camino cortado por un pueblo.
-- `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes.
-- `scripts/maqueta.gd`: el mapa en 3D: relieve, ríos, caminos, pueblos, banderas, la tropa, árboles y animales. Cada zona tiene sus casas en `ESTILOS`. Con la opción de detalle apagada no hay sombras, animales ni carretas, y queda un tercio de los árboles.
+- `scripts/mapa.gd`: el mapa, sus paneles y los carteles de los viajes. `POR_CAMINO` y `DE_RONDA` dicen a qué paso marcha la tropa.
+- `scripts/pueblo.gd`: las ciudades. `ESTILOS` dice qué casas y qué iglesia lleva cada región, `TRAZAS` cómo se reparten alrededor del campo y `VIDA` las huertas y los animales. Los modelos están en `modelos/ciudad.bin`; las formas se cambian en `herramientas/muestra/ciudad.py` y se rehacen con `herramientas/armar_ciudad.py` (precisa el módulo bpy de Blender). Al cambiar una ciudad, rehacer sus fotos: `herramientas/sacar_campos.gd -- ciudad`.
+- `scripts/maqueta.gd`: el mapa en 3D: relieve, ríos, caminos, pueblos, banderas, la tropa, árboles y animales. Las casas son las mismas de las batallas de ciudad (`scripts/pueblo.gd`). `CORDILLERA` y `ESTIRA` dicen cuánto se levantan las montañas. Del ejército se ve solo el general con la bandera. Con la opción de detalle apagada no hay sombras, animales ni carretas, y queda un tercio de los árboles.
 - `scripts/reglas.gd`, `ESCARAMUZAS` y `BATALLAS`: los campos chicos de la campaña (8 x 7, cuatro por terreno) y los grandes (12 x 11, dos por terreno).
 - `scripts/reglas.gd`, `ESCENARIOS`: los diez escenarios con nombre, medianos (10 x 9) y enormes (14 x 13), con ríos, vados, puente, pircas y casas. `DESDE_UNIDADES` y `DESDE_HOMBRES` dicen qué medida toca según la tropa. `Reglas.campos(terreno, medida)` da la lista para elegir.
 - Cómo se ve cada terreno y cada hora está en `scripts/escenario.gd` (`PAISAJES` y `HORAS`).
-- `scripts/clima.gd`, `CLIMAS`: cómo se ven la lluvia y la nieve (gotas, copos, luz, nubes y bruma). No cambian las reglas. Cuánto llueve o nieva en la campaña según la zona y el mes está en `CLIMAS` de `scripts/campania.gd`: solo nieva en la quebrada y en Potosí.
+- `scripts/clima.gd`, `CLIMAS`: cómo se ven la lluvia y la nieve (gotas, copos, luz, nubes y bruma). No cambian las reglas. Cuánto llueve o nieva en la campaña según la zona y el mes está en `CLIMAS` de `scripts/campania.gd`: nieva solo en `puna`, que es Potosí (`CON_NIEVE`); en el resto del norte, no.
 - `scripts/reglas.gd`, `CIUDADES`: los tableros de las ciudades, con casas, barricadas y entradas.
 - `scripts/campania.gd`, desde `PRIMER_SITIO`: cada cuánto hay sitios, tamaño de las columnas, si cae la ciudad, precio de las defensas y premios por conquistar.
 - `scripts/categorias.gd`: las categorías de tropa: puntos, experiencia que pide cada una, precios y ascensos. Qué trae cada rival está en `scripts/campania.gd` (`CALIDAD` y `CALIDAD_JEFE`), y los uniformes, en `scripts/cuerpos.gd`.
@@ -44,6 +45,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/personalizada.gd`: batalla personalizada: topes, regimientos de cada bando y pantalla. Al cambiar un campo o cómo se ve, rehacer las fotos de `imagenes/campos/` con `herramientas/sacar_campos.gd`.
 - `scripts/rival.gd`: planes, niveles, estilos y formaciones del rival.
 - `scripts/menu.gd`: menú principal. La bandera va dibujada sobre el asta del fondo: si se rehace `imagenes/menu.jpg` con otra cámara, hay que acomodarla en `_armar_fondo`.
+- `scripts/carga.gd`: el cartel de carga entre escenas: lee la escena en segundo plano y se va cuando la nueva ya se dibujó. Para cambiar de escena: `Carga.ir(get_tree(), escena)`.
 - `scripts/partidas.gd`: la pantalla para cargar, guardar y eliminar partidas.
 - `scripts/guia.gd`: la batalla guiada: las tropas, los pasos y sus textos.
 - `scripts/historia.gd`: los textos de la historia del comienzo y sus finales. Las escenas de `imagenes/historia/` se rehacen con `herramientas/sacar_historia.gd` y el mapa, con `python herramientas/dibujar_ruta.py imagenes`.
@@ -54,12 +56,15 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/adornos.gd`: marcos, cintas, la barra de fuerzas y las fotos de los carteles. Las imágenes de `imagenes/carteles/` se rehacen con `herramientas/sacar_carteles.gd`; para ponerle una a un cartel: `ui.con("nombre").cartel(...)`.
 - `scripts/tropa.gd`: la pantalla «Tu tropa». Las estampas de `imagenes/tropa/` se rehacen con `herramientas/sacar_uniformes.gd` si cambian los uniformes.
 - `scripts/cierre.gd`: el final de la batalla (cámara, general, cartel de victoria o derrota). Sus toques de clarín se rehacen con `herramientas/armar_toques.py`.
-- `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `scripts/naturaleza.gd`: árboles, cardones, piedras y pasto.
+- `scripts/escenario.gd`: el campo de batalla: lomas (`ALTURA_LOMA`), suelo, río, horizonte, cielo y luces. `_poblar` pone caminos, casas, corrales y animales; `_ladera`, los cerros de El desfiladero y El abra (`cerros` en `ESCENARIOS`: ahí las R son ladera); `ESPECIES`, qué árboles salen en cada terreno. `scripts/naturaleza.gd`: árboles (`FORMAS`), cardones, piedras y pasto. `scripts/rural.gd`: la estancia, el pozo, el palenque, los corrales y los caballos sueltos.
 - `scripts/paisaje_rico.gd`: la estética realista de la calidad Alta: cerros, pasto, luz y cielo por terreno y hora. Lo de la tropa está en `cuerpos.gd` (`RICO_*`), lo de los árboles en `naturaleza.gd` y las casas en `figuras.gd` (`CURTIDO`). Con `Opciones.rico = false` se ve como en Baja. Cerros, cielos y ramas se rehacen con `herramientas/armar_realista.py`.
 - `scripts/cuerpos.gd`: soldados y caballos con sus uniformes. `scripts/poses.gd`: sus animaciones y muertes (`CUADROS`, `TARDA`). Las manos se cierran sobre lo que indican `gm` y `gi`; `PASO` y `GALOPE` dicen el largo del paso, y `avance()` cuánto camina el cuerpo en una vuelta, para que los pies no patinen. Después de tocar una pose: `herramientas/revisar_posturas.gd` saca primeros planos, y `herramientas/sacar_huesos.gd` con `python herramientas/revisar_choques.py` avisa si un arma entra en el cuerpo o algo baja del piso.
-- `scripts/regimiento.gd`: cómo se mueve cada unidad. `PIEZA` dice dónde trabaja y qué hace cada artillero; `RETROCEDE`, cuánto recula el cañón.
+- `scripts/regimiento.gd`: cómo se mueve cada unidad. `ATRASO` es cuánto tarda el último en arrancar, doblar y frenar; `DUELO`, a qué distancia pelean los pares, y `_acomodar` corre a los que quedarían parados sobre un caído. `PIEZA` dice dónde trabaja y qué hace cada artillero; `RETROCEDE`, cuánto recula el cañón.
 - `scripts/figuras.gd`: el cañón, las casas, el puente y demás objetos.
-- `scripts/efectos.gd`: humo, fogonazos, polvo, tierra y cráteres.
+- `scripts/efectos.gd`: humo, fogonazos, polvo, tierra, impactos y cráteres. `TOPE_NUBES` limita cuánto humo hay a la vez.
+- `scripts/huellas.gd`: pisadas en la nieve y el barro, polvo al marchar y lo que tiran los que huyen. Los topes están arriba de todo.
+- Cámara de la batalla: `_mover_camara` en `scripts/batalla.gd`. `_acompañar` la acerca a cargas y cañonazos (opción `seguir`).
+- `sonidos/lluvia.ogg` y `viento.ogg` se rehacen con `python3 herramientas/armar_clima.py sonidos`. La niebla de la mañana, solo en Alta, está en `_amanecer` de `scripts/escenario.gd`.
 - `imagenes/terreno/`: texturas; se rehacen con `herramientas/armar_texturas.py`.
 
 ## Probar y exportar
@@ -71,6 +76,7 @@ godot --headless --path . --script res://pruebas/prueba_campania.gd -- 40
 godot --headless --path . --script res://pruebas/prueba_formaciones.gd -- 40
 godot --path . --script res://pruebas/prueba_formaciones.gd -- pantalla carpeta
 godot --headless --path . --script res://pruebas/prueba_asalto.gd
+godot --headless --fixed-fps 60 --path . --script res://pruebas/prueba_combate.gd
 godot --headless --path . --script res://pruebas/prueba_guerra.gd
 godot --headless --path . --script res://pruebas/prueba_habilidades.gd
 godot --headless --path . --script res://pruebas/prueba_categorias.gd
@@ -78,6 +84,7 @@ godot --path . --script res://pruebas/prueba_unir.gd -- carpeta
 godot --path . --script res://pruebas/prueba_general.gd -- carpeta
 godot --path . --script res://pruebas/prueba_mapa.gd -- carpeta
 godot --path . --script res://pruebas/prueba_paneles.gd
+godot --fixed-fps 60 --path . --script res://pruebas/prueba_marcha.gd -- carpeta
 godot --path . --script res://pruebas/prueba_historia.gd -- carpeta
 godot --headless --path . --script res://pruebas/prueba_capitulos.gd
 godot --path . --script res://pruebas/prueba_capitulos.gd -- carpeta

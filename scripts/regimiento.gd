@@ -41,6 +41,11 @@ const ANIM := {
 ## Formaciones: "" es la normal, de tres filas. La línea tira de una punta a la otra en TIRA_LINEA segundos.
 const FORMA := 1.1  # lo que tardan en cambiar
 const TIRA_LINEA := 1.1
+## Cada hombre arranca, dobla y frena hasta estos segundos después que su unidad.
+const ATRASO := .2
+## A qué distancia se plantan los que pelean de a pares, y hasta dónde buscan rival.
+const DUELO := {"pie": .36, "caballo": .5}
+const BUSCA := .85
 
 static var _llama: StandardMaterial3D
 
@@ -74,6 +79,10 @@ var _canon_en := Vector3.INF
 var _rueda := 0.0
 var _alza := -1.0  # desde cuándo levanta la espada el general
 var _tambor: MeshInstance3D
+var _reloj := 0.0  # no vuelve a cero con cada pose
+var _antes := "quieto"  # la pose anterior
+var _huella: Array = []  # por dónde pasó la unidad hace un instante: [reloj, transform]
+var _duelo := false
 
 
 func armar(f: Reglas.Ficha) -> void:
@@ -103,15 +112,17 @@ func armar(f: Reglas.Ficha) -> void:
 			"A": Figuras.vestir(m, "S", bando, 0, f.cat)
 			"G":
 				if montados:
-					Figuras.vestir(m, "K" if i == 0 else ("L" if i == porta else "C"), bando, 4 if i == 0 else i % 4, 2)
+					Figuras.vestir(m, "K" if i == 0 else ("L" if i == porta else "C"), bando, 4 if i == 0 else i % 4, 2 if i == 0 else f.cat)
 				else:
-					Figuras.vestir(m, "J" if i == 0 else ("N" if i == porta else "I"), bando, 0, 2)
+					Figuras.vestir(m, "J" if i == 0 else ("N" if i == porta else "I"), bando, 0, 2 if i == 0 else f.cat)
 			_: Figuras.vestir(m, "N" if i == porta else tipo, bando, 0, f.cat)
 		m.add_to_group("cuerpos")
 		m.scale = Vector3.ONE * (ESCALA * (1.15 if tipo == "G" and i == 0 else randf_range(.965, 1.035)))
 		m.position = Vector3(lugares[i].x + randf_range(-.015, .015), 0, lugares[i].y + randf_range(-.015, .015))
 		m.rotation.y = randf_range(-.06, .06)
 		m.set_meta("d", randf())
+		m.set_meta("casa", Vector2(m.position.x, m.position.z))
+		m.set_meta("casa_r", m.rotation.y)
 		if i == porta:
 			_dar_bandera(m)
 		add_child(m)
@@ -265,6 +276,8 @@ func _correr(m: MeshInstance3D, l: Dictionary) -> void:
 	var de := Vector2(m.position.x, m.position.z)
 	m.set_meta("rodilla", l.rodilla)
 	m.set_meta("r", l.r)
+	m.set_meta("casa", l.p)
+	m.set_meta("casa_r", l.r)
 	m.set_meta("corre", true)
 	var tarda := clampf(.35 + de.distance_to(l.p) * 1.6, .4, FORMA)
 	_frenar(m)
@@ -284,6 +297,234 @@ func _frenar(m: MeshInstance3D) -> void:
 	if m.has_meta("tween") and m.get_meta("tween"):
 		m.get_meta("tween").kill()
 	m.set_meta("corre", false)
+
+
+## El lugar de un hombre en su unidad, sin contar lo que viene atrasado.
+func _lugar(m: MeshInstance3D) -> Vector2:
+	var en := Vector2(m.position.x, m.position.z)
+	return en - m.get_meta("atraso") if m.has_meta("puso") and m.get_meta("puso") == en else en
+
+
+## Nadie se mueve en bloque: cada uno sigue el camino de la unidad con su propio atraso, también en los giros.
+## Devuelve si alguno todavía está llegando.
+func _atrasar() -> bool:
+	if _canon or posando or tipo == "A":
+		return false
+	if _huella and (_huella[-1][1] as Transform3D).origin.distance_to(position) > .8:
+		_huella.clear()  # lo pusieron en otro lado
+	var quieta: bool = _huella.size() > 1 and _huella[-1][1] == transform and _reloj - float(_huella[0][0]) > ATRASO and _huella.all(func(x: Array): return x[1] == transform)
+	if quieta:
+		_huella = [[_reloj, transform]]
+	else:
+		_huella.append([_reloj, transform])
+		while _huella.size() > 2 and _reloj - float(_huella[1][0]) > ATRASO:
+			_huella.pop_front()
+	var ahora := transform.affine_inverse()
+	var alguno := false
+	for i in figuras.size():
+		var m := figuras[i]
+		var base := _lugar(m)
+		var gira: float = m.rotation.y - (float(m.get_meta("atraso_r")) if m.has_meta("puso_r") and m.get_meta("puso_r") == m.rotation.y else 0.0)
+		var va := Vector2.ZERO
+		var va_r := 0.0
+		if _huella.size() > 1 and formacion != "columna" and not (tipo == "G" and i == 0):
+			var t := _hace(float(m.get_meta("d")) * ATRASO)
+			var q := ahora * (t * Vector3(base.x, 0, base.y))
+			va = (Vector2(q.x, q.z) - base).limit_length(.3)
+			var z := ahora.basis * t.basis.z
+			va_r = atan2(z.x, z.z)
+		if va.length_squared() < 1e-8 and absf(va_r) < 1e-4:
+			if not m.has_meta("puso"):
+				continue
+			m.position.x = base.x; m.position.z = base.y
+			m.rotation.y = gira
+			for x: String in ["puso", "puso_r", "atraso", "atraso_r"]:
+				m.remove_meta(x)
+			alguno = true
+			continue
+		alguno = true
+		m.position.x = base.x + va.x; m.position.z = base.y + va.y
+		m.rotation.y = gira + va_r
+		m.set_meta("puso", Vector2(m.position.x, m.position.z))
+		m.set_meta("atraso", va)
+		m.set_meta("puso_r", m.rotation.y)
+		m.set_meta("atraso_r", va_r)
+	return alguno
+
+
+## Dónde estaba la unidad hace un rato.
+func _hace(s: float) -> Transform3D:
+	var cuando := _reloj - s
+	for i in range(_huella.size() - 1, 0, -1):
+		var a: float = _huella[i - 1][0]
+		var b: float = _huella[i][0]
+		if cuando >= a:
+			return (_huella[i - 1][1] as Transform3D).interpolate_with(_huella[i][1], clampf((cuando - a) / maxf(1e-5, b - a), 0, 1))
+	return _huella[0][1]
+
+
+## Va caminando hasta un lugar de la unidad y queda mirando hacia r.
+func _paso(m: MeshInstance3D, p: Vector2, r: float, tarda := .35) -> void:
+	_frenar(m)
+	var t := m.create_tween().set_parallel()
+	m.set_meta("tween", t)
+	t.tween_property(m, "position:x", p.x, tarda)
+	t.tween_property(m, "position:z", p.y, tarda)
+	t.tween_property(m, "rotation:y", m.rotation.y + wrapf(r - m.rotation.y, -PI, PI), minf(tarda, .25))
+	_formando = maxf(_formando, tarda + .1)
+
+
+# --- El choque, de a pares ---
+
+func _rival(m: MeshInstance3D) -> MeshInstance3D:
+	if not m.has_meta("rival"):
+		return null
+	var otro: Variant = m.get_meta("rival")
+	return otro if is_instance_valid(otro) else null
+
+
+## Cada uno busca a quién tiene enfrente. Los de a pie se plantan a la distancia justa; los que no tienen con quién, esperan
+## en guardia. contesta: si los otros también pelean.
+func emparejar(otro: Node3D, contesta: bool) -> void:
+	if tipo == "A" or otro.tipo == "A":
+		return
+	var pares := []
+	for a in figuras:
+		for b: MeshInstance3D in otro.figuras:
+			var de := to_global(Vector3(_lugar(a).x, 0, _lugar(a).y))
+			var hacia: Vector3 = otro.to_global(Vector3(otro._lugar(b).x, 0, otro._lugar(b).y))
+			var d := Vector2(hacia.x - de.x, hacia.z - de.z).length()
+			if d < BUSCA and absf(Escenario.piso(de.x, de.z) - Escenario.piso(hacia.x, hacia.z)) < .12:
+				pares.append([d, a, b, de, hacia])
+	pares.sort_custom(func(x: Array, y: Array): return x[0] < y[0])
+	_duelo = true
+	otro._duelo = contesta
+	var ocupados := {}
+	for x: Array in pares:
+		var a: MeshInstance3D = x[1]
+		var b: MeshInstance3D = x[2]
+		if ocupados.has(a) or ocupados.has(b):
+			continue
+		ocupados[a] = true
+		ocupados[b] = true
+		a.set_meta("rival", b)
+		b.set_meta("rival", a)
+		a.set_meta("duelo", 0)
+		b.set_meta("duelo", 1)
+		b.set_meta("compas", a.get_meta("d"))
+		a.set_meta("compas", a.get_meta("d"))
+		var medio: Vector3 = (x[3] + x[4]) / 2
+		var eje: Vector3 = x[4] - x[3]
+		eje.y = 0
+		eje = eje.normalized()
+		var largo: float = DUELO.caballo if montados or otro.montados else DUELO.pie
+		# El cuadro y los que no contestan no se mueven: se acomoda el que ataca
+		var fijo: bool = not contesta or otro.formacion == "cuadro"
+		_plantar(a, x[4] - eje * largo if fijo else medio - eje * largo / 2, eje)
+		if not fijo:
+			otro._plantar(b, medio + eje * largo / 2, -eje)
+
+
+## Se corre hasta ahí, pero no más de un par de pasos, y encara.
+func _plantar(m: MeshInstance3D, en: Vector3, mira: Vector3) -> void:
+	var p := to_local(en)
+	var de := _lugar(m)
+	var va := (Vector2(p.x, p.z) - de).limit_length(.12 if montados else .26)
+	_paso(m, de + va, atan2(mira.x, mira.z) - rotation.y, .28)
+
+
+## Qué hace cada uno en la pelea: los pares se turnan golpe y parada; el que no tiene rival queda en guardia.
+func _en_duelo(m: MeshInstance3D, k: float) -> Array:
+	if m.has_meta("asta") or not _rival(m):
+		return ["pelea" if m.has_meta("asta") else "firme", k]
+	return ["pelea", fposmod(_t * ANIM.pelea.vel * .85 + float(m.get_meta("compas")) - .1 * int(m.get_meta("duelo")), 1)]
+
+
+func _soltar() -> void:
+	_duelo = false
+	for m in figuras:
+		for x: String in ["rival", "duelo", "compas"]:
+			m.remove_meta(x)
+
+
+# --- Los tiros y los caídos ---
+
+## Los que siguen en pie acusan la descarga, cada uno a su manera y a su tiempo.
+func _recibir_tiros(golpe: String) -> void:
+	for m in figuras:
+		if m.has_meta("asta") or randf() > (.9 if golpe == "canon" else .65):
+			continue
+		m.set_meta("recibe", ["cubre" if randf() < (.75 if golpe == "canon" else .4) else "sacude", _reloj + randf_range(0, .14), randf_range(.5, .8) if golpe != "canon" else randf_range(.8, 1.1)])
+
+
+## Guarda de qué punta a qué punta va a quedar tendido, para que nadie se le pare encima.
+func _anotar_caido(m: MeshInstance3D, cual: int) -> void:
+	var clave := "%s%d" % [m.get_meta("grupo"), cual]
+	if not _tendidos.has(clave):
+		var a_caballo: bool = m.get_meta("grupo") in ["C", "L"]
+		var h := Poses._esqueleto(Poses.armar(m.get_meta("grupo"), "muere%d" % cual, 1), a_caballo)
+		var l := [[h[Poses.CABEZA].origin, h[Poses.PIE_D].origin, .06]]
+		if a_caballo:
+			l.append([h[Poses.TESTA].origin, h[Poses.COLA].origin, .15])
+		_tendidos[clave] = l
+	var r := []
+	for x: Array in _tendidos[clave]:
+		var a: Vector3 = m.to_global(x[0])
+		var b: Vector3 = m.to_global(x[1])
+		r.append([Vector2(a.x, a.z), Vector2(b.x, b.z), x[2]])
+	m.set_meta("tendido", r)
+	m.add_to_group("caidos")
+
+
+static var _tendidos := {}
+
+
+## Cuánto pisa a los caídos alguien parado en un punto del campo.
+func _pisa(p: Vector2, caidos: Array) -> float:
+	var r := 0.0
+	for x: Array in caidos:
+		r += maxf(0, float(x[2]) + (.11 if montados else .045) - p.distance_to(Geometry2D.get_closest_point_to_segment(p, x[0], x[1])))
+	return r
+
+
+## Cada uno vuelve a su puesto; si ahí hay un caído, se para en el hueco más cercano.
+func _acomodar(esquiva := true) -> void:
+	if tipo == "A" or not is_inside_tree():
+		return
+	var caidos := []
+	if esquiva:
+		for m: Node in get_tree().get_nodes_in_group("caidos"):
+			for x: Array in m.get_meta("tendido"):
+				if minf((x[0] as Vector2).distance_to(Vector2(position.x, position.z)), (x[1] as Vector2).distance_to(Vector2(position.x, position.z))) < 1.3:
+					caidos.append(x)
+	var puestos: Array[Vector2] = []
+	for m in figuras:
+		var casa: Vector2 = m.get_meta("casa", _lugar(m))
+		var va := casa
+		if caidos:
+			var peor := _pisa(_en_campo(casa), caidos)
+			for radio: float in ([.1, .2, .3, .4] if montados else [.07, .12, .17, .23]):
+				if peor <= 0:
+					break
+				for i in 10:
+					var p := casa + Vector2.from_angle(TAU * (i + .5) / 10) * radio
+					if maxf(absf(p.x), absf(p.y)) > .47 or puestos.any(func(q: Vector2): return q.distance_to(p) < (.26 if montados else .13)):
+						continue
+					var pisa := _pisa(_en_campo(p), caidos)
+					if pisa < peor - .005:
+						peor = pisa
+						va = p
+		puestos.append(va)
+		if m.get_meta("corre", false):
+			continue  # está cambiando de formación
+		var falta := _lugar(m).distance_to(va)
+		if falta > .01 or absf(wrapf(float(m.get_meta("casa_r", 0.0)) - m.rotation.y, -PI, PI)) > .08 and not m.has_meta("puso_r"):
+			_paso(m, va, m.get_meta("casa_r", 0.0), .25 + falta * 1.6)
+
+
+func _en_campo(p: Vector2) -> Vector2:
+	var g := to_global(Vector3(p.x, 0, p.y))
+	return Vector2(g.x, g.z)
 
 
 ## Lo que hace cada uno según la formación, cuando el regimiento hace "que".
@@ -309,6 +550,8 @@ func _process(delta: float) -> void:
 	var mueve := transform != _ultima or _formando > 0
 	_ultima = transform
 	_formando = maxf(0, _formando - delta)
+	_reloj += delta
+	mueve = _atrasar() or mueve
 	if _canon:
 		mueve = _servir(delta) or mueve
 	if mueve:
@@ -366,6 +609,8 @@ func _aire(m: MeshInstance3D, que: String, vel: float) -> String:
 		return que if vel > .05 else {"anda": "espera"}.get(que, que)
 	if vel > .2 and m.get_meta("grupo") == "S" and que in ["ataca", "prende", "dispara"]:
 		return "marcha" if m == figuras[0] else "anda"
+	if que == "pelea" and vel > .4:
+		return "carga"  # los que llegan un instante después
 	if vel > .13 and que in ["quieto", "firme", "clava", "recarga", "botafuego", "espera", "redobla"]:
 		if a_caballo:
 			return "paso" if vel < .9 else "marcha"
@@ -407,7 +652,23 @@ func _pintar(delta := 0.0, mueve := false) -> void:
 			if que == _anim:
 				k = clampf(k, 0, .999)
 		elif a:
-			k = fposmod(_t * a.vel + d * a.suelto, 1)
+			k = fposmod(_reloj * a.vel + d * a.suelto, 1)
+			if _t < d * .16 and _antes in ["quieto", "apunta", "pelea", "festejo"] and i > 0 and not porta and not _canon:
+				# No cambian todos en el mismo instante
+				que = _antes
+				k = fposmod(_reloj * ANIM.get(_antes, {vel = 0.0}).vel + d, 1)
+		if _anim == "pelea" and _duelo:
+			var x := _en_duelo(m, k)
+			que = x[0]
+			k = x[1]
+		elif _anim == "quieto" and m.has_meta("recibe"):
+			var x: Array = m.get_meta("recibe")
+			var va: float = (_reloj - x[1]) / x[2]
+			if va >= 1:
+				m.remove_meta("recibe")
+			elif va >= 0:
+				que = x[0]
+				k = va
 		if _canon:
 			que = _tarea(i, que)
 			if que != _anim:
@@ -527,7 +788,7 @@ func _rodar(delta: float) -> void:
 
 ## Cada uno pasa de a poco de su pose anterior a la nueva. El tiro sale de golpe.
 func _posar(m: MeshInstance3D, que: String, k: float, delta: float) -> void:
-	var llega: float = m.get_meta("llega", 1.0) + delta / PASA
+	var llega: float = m.get_meta("llega", 1.0) + delta / (PASA * (.75 + .7 * float(m.get_meta("d", .4))))
 	if que != m.get_meta("que", "quieto"):
 		m.set_meta("que", que)
 		llega = 1.0 if que in ["dispara", "rodilla_tira"] else 0.0
@@ -566,11 +827,19 @@ func apoyar() -> void:
 
 ## quieto, marcha, carga, apunta, dispara, recarga, pelea, huida, festejo
 func pose(nombre: String, esparcir := 0.0) -> void:
+	if nombre != "pelea" and _duelo:
+		_soltar()
+	if nombre != _anim:
+		_antes = _anim
 	_anim = nombre
 	_t = 0
 	_esparce = esparcir
 	for m in figuras:
 		m.remove_meta("tiro")
+	if nombre == "quieto":
+		_acomodar()
+	elif nombre in ["marcha", "carga"]:
+		_acomodar(false)
 	_pintar()
 
 
@@ -736,15 +1005,31 @@ func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 func quedan(hombres: int, campo: Node3D, golpe := "tiro") -> void:
 	mostrados = hombres
 	var n := maxi(1, ceili(float(hombres) / inicial * _total))
+	var cayeron := figuras.size() > n
 	while figuras.size() > n:
 		# El general es la figura 0 y cae último; la bandera tampoco se deja caer
 		var i := randi_range(1, figuras.size() - 1)
+		if golpe == "choque":
+			# Caen primero los que están cruzados con alguien
+			var pares := range(1, figuras.size()).filter(func(x: int): return _rival(figuras[x]) != null)
+			if pares:
+				i = pares.pick_random()
 		if figuras[i].has_meta("asta") and figuras.size() > (2 if tipo == "G" else 1):
 			i = 1 if i > 1 else (0 if tipo != "G" else figuras.size() - 1)
 		var m: MeshInstance3D = figuras.pop_at(i)
 		_frenar(m)
+		var otro := _rival(m)
+		if otro:
+			otro.remove_meta("rival")
+			m.remove_meta("rival")
 		m.reparent(campo)
 		_caer(m, golpe)
+	if golpe != "choque" and _anim == "quieto":
+		if cayeron:
+			_recibir_tiros(golpe)
+		await get_tree().create_timer(.9, false).timeout
+		if _anim == "quieto":
+			_acomodar()
 
 
 ## Una muerte al azar, según qué lo alcanzó. Queda tendido siguiendo la pendiente.
@@ -758,6 +1043,7 @@ func _caer(m: MeshInstance3D, golpe: String) -> void:
 		cual = {"canon": [4, 4, 4, 0, 2], "choque": [1, 3, 5, 5, 0]}.get(golpe, [0, 0, 1, 2, 2, 3, 5]).pick_random()
 		tarda = Poses.TARDA[cual]
 	tarda *= randf_range(.9, 1.15)
+	_anotar_caido(m, cual)
 	var espera := randf_range(0, .3)
 	var giro := m.rotation.y + randf_range(-.5, .5)
 	var desde := m.quaternion

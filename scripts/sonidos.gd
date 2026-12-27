@@ -17,6 +17,8 @@ const EFECTOS := {
 	"galope": [preload("res://sonidos/galope.ogg")],
 	"campo": [preload("res://sonidos/campo.ogg")],
 	"pluma": [preload("res://sonidos/pluma.ogg")],
+	"lluvia": [preload("res://sonidos/lluvia.ogg")],
+	"viento": [preload("res://sonidos/viento.ogg")],
 }
 const TEMAS := {
 	"menu": [preload("res://sonidos/musica-royal-troops.ogg"), preload("res://sonidos/musica-fearless-sailors.ogg")],
@@ -26,6 +28,7 @@ const TEMAS := {
 var lista := "menu"  # qué música suena; se elige antes de agregar el nodo
 var _voces: Array[AudioStreamPlayer] = []
 var _musica: AudioStreamPlayer
+var _ambiente: AudioStreamPlayer
 static var _tema := {}
 static var _desde := {}  # dónde quedó cada lista, para seguir desde ahí al volver
 
@@ -64,6 +67,24 @@ func volumen(bus: String, v: float) -> void:
 	var i := AudioServer.get_bus_index(bus)
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, .0001)))
 	AudioServer.set_bus_mute(i, v <= .001)
+
+
+## Lo que se oye de fondo según el clima: la lluvia, o el viento de la nevada. Con sol, nada.
+func ambiente(clima: String) -> void:
+	var cual: String = {"lluvia": "lluvia", "nieve": "viento"}.get(clima, "")
+	if _ambiente:
+		_ambiente.queue_free()
+		_ambiente = null
+	if cual == "":
+		return
+	_ambiente = AudioStreamPlayer.new()
+	_ambiente.bus = "Efectos"
+	_ambiente.stream = EFECTOS[cual][0].duplicate()
+	_ambiente.stream.loop = true
+	_ambiente.volume_db = -40
+	add_child(_ambiente)
+	_ambiente.play()
+	_ambiente.create_tween().tween_property(_ambiente, "volume_db", 0.0, 2.0)
 
 
 ## Baja la música mientras dura una cinemática.

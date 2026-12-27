@@ -4,7 +4,7 @@ extends SceneTree
 const Campania := preload("res://scripts/campania.gd")
 const Cinematica := preload("res://scripts/cinematica.gd")
 const Sonidos := preload("res://scripts/sonidos.gd")
-const TROPA := [{tipo = "G", hombres = 24}, {tipo = "I", hombres = 30, cat = 2}, {tipo = "F", hombres = 28, cat = 2}, {tipo = "I", hombres = 26, cat = 1},
+const TROPA := [{tipo = "G", hombres = 24, cat = 1, exp = 3.0}, {tipo = "I", hombres = 30, cat = 2}, {tipo = "F", hombres = 28, cat = 2}, {tipo = "I", hombres = 26, cat = 1},
 	{tipo = "A", hombres = 12, cat = 1}, {tipo = "C", hombres = 24, cat = 2}, {tipo = "I", hombres = 20, cat = 0}]
 const Charlas := preload("res://scripts/charlas.gd")
 const COMUN := {tablero = "ciudad", lugar = "Salta", hora = "mañana", jefe = "Güemes", grado = "Mayor", fecha = "12 de marzo de 1817", ejercito = TROPA, aldea = false, terreno = "quebrada", clima = "sol"}

@@ -21,7 +21,7 @@ const ESCENAS := {
 	"patrulla": {campo = ["quebrada", 1], hora = "mañana", de = Vector3(2.4, 1.0, 3.3), a = Vector3(0, .5, .2),
 		tropa = [["C", 1, 6, 6, 1, 20, "marcha"], ["I", 1, 5, 6, 1, 24, "marcha"], ["I", 1, 4, 6, 1, 24, "marcha"]]},
 	"caravana": {campo = ["quebrada", 0], hora = "tarde", de = Vector3(1.6, 1.1, 3.7), a = Vector3(0, .45, .2),
-		tropa = [["C", 1, 7, 6, 1, 16, "marcha"], ["I", 1, 4, 5, 1, 20, "marcha"]], cosas = [["carreta", .1, 1.0, 0.0], ["carreta", -1.5, .9, 0.0]]},
+		tropa = [["C", 1, 7, 6, 1, 16, "marcha"], ["I", 1, 4, 5, 1, 20, "marcha"]], cosas = [["carreta", .05, .8, 1.6], ["carreta", -1.95, .6, 1.5]]},
 	"campamento": {campo = ["lomas", 0], hora = "tarde", de = Vector3(0, 1.35, 4.4), a = Vector3(0, .4, 0),
 		tropa = [["I", 1, 5, 6, 2, 8]], cosas = [["carpa", -1.7, .6, .3], ["carpa", -.4, -.6, 0.0], ["carpa", 1.0, -.4, -.2], ["carpa", 2.1, .7, -.4], ["fuego", .5, 1.1]]},
 	"campamento-propio": {campo = ["quebrada", 1], hora = "tarde", de = Vector3(-.4, 1.2, 4.2), a = Vector3(0, .45, 0),
@@ -182,7 +182,9 @@ func _cosa(b: Node, c: Array) -> void:
 			Utileria.fuego(b.campo, b.fx, p)
 			return
 		"carpa": m.mesh = Utileria.carpa()
-		"carreta": m.mesh = Utileria.carreta()
+		"carreta":
+			m.mesh = Figuras.carreta(true)
+			m.scale = Vector3.ONE * .5  # viene del tamaño de un soldado sin achicar
 	if m.mesh.surface_get_material(0) == null: m.material_override = Figuras.material()
 	Figuras.curtir(m)
 	b.campo.add_child(m)

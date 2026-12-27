@@ -7,6 +7,7 @@ const Paginas := preload("res://scripts/paginas.gd")
 const Arbol := preload("res://scripts/arbol.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
 const Categorias := preload("res://scripts/categorias.gd")
+const Carga := preload("res://scripts/carga.gd")
 const Tropa := preload("res://scripts/tropa.gd")
 const Historia := preload("res://scripts/historia.gd")
 const Partidas := preload("res://scripts/partidas.gd")
@@ -64,6 +65,11 @@ var zoom := 2.2
 var centro := Vector2.ZERO  # del mapa, en píxeles de la imagen
 var viajando := false
 var velocidad := 1.0  # la usan las pruebas
+## A qué paso va la tropa en el mapa, en puntos del mapa por segundo (un camino corto tiene 35 y uno largo, 100).
+const POR_CAMINO := 20.0
+const DE_RONDA := 12.0
+const FRENO := .6  # segundos que tarda en tomar el paso y en frenar
+const RONDA := 12.0  # radio de la vuelta que da en territorio realista
 var dibujo: Control
 var aviso: Label
 var maqueta: Maqueta
@@ -190,10 +196,10 @@ static func sobre(r: PackedVector2Array, t: float) -> Vector2:
 
 # --- Cámara ---
 
-## entero: todo el mapa. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
+## entero: todo el norte, con el resto del continente de marco. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
 func _encuadrar(entero: bool) -> void:
-	var a := punto(Vector2(-79.5, -10.5))
-	var b := punto(Vector2(-60.5, -37.5))
+	var a := punto(Vector2(-72.5, -16.4))
+	var b := punto(Vector2(-59.0, -30.0))
 	var margen := Vector2.ZERO
 	if not entero:
 		a = _lugar(Campania.e.lugar)
@@ -224,7 +230,7 @@ func _acercar(k: float, en: Vector2) -> void:
 	if _vuelo:
 		_vuelo.kill()
 	var antes := a_mapa(en)
-	zoom = clampf(zoom * k, .36, 9.0)
+	zoom = clampf(zoom * k, .62, 9.0)
 	_camara()
 	centro += antes - a_mapa(en)
 
@@ -366,6 +372,9 @@ func _dibujar() -> void:
 			var grande: bool = Campania.LUGARES[q].ciudad
 			if Campania.LUGARES[q].has("aldea") and zoom < .8:
 				continue
+			if grande and zoom > .75:
+				var l: int = Campania.LUGARES[q].lado
+				_texto(c + Vector2(11 * l, 0), Campania.LUGARES[q].nombre, 19, Color("fff0c4") if Campania.propia(q) else Color("ffb8a6"), Interfaz.NEGRITA, 1 if l == 1 else 2)
 			dibujo.draw_circle(c, 5 if grande else 3.5, Color("2a1c12"))
 			dibujo.draw_circle(c, 3.5 if grande else 2.2, Color("fff0c4") if Campania.propia(q) else Color("e0523f"))
 		else:
@@ -375,7 +384,7 @@ func _dibujar() -> void:
 		var t := a_pantalla(_marca)
 		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("22160e"), 6, true)
 		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("ffe680"), 3, true)
-		_texto(a_pantalla(punto(Vector2(-57.7, -24.6))), "Campaña del Norte", 32, Color("ffe680"), Interfaz.TITULOS)
+		_texto(a_pantalla(punto(Vector2(-60.7, -27.2))), "Campaña del Norte", 32, Color("ffe680"), Interfaz.TITULOS)
 	for id: int in REGIONES:
 		var r: Dictionary = REGIONES[id]
 		var c := Color("f4e3bd") if id == _region else Color("e6d3ab", .92)
@@ -643,7 +652,7 @@ func _detalle_tropa(ver: bool) -> void:
 	for f: Dictionary in Campania.e.ejercito:
 		var q := Interfaz.Tarjeta.new()
 		q.tipo = f.tipo
-		q.cat = 0 if f.tipo == "G" else f.cat
+		q.cat = f.cat
 		q.hombres = f.hombres
 		q.inicial = maxi(1, Campania.de_ficha(f))
 		q.custom_minimum_size.x = 220
@@ -1236,13 +1245,36 @@ func _premiar(charla: Dictionary, salida: Dictionary) -> void:
 		actualizar()
 
 
-## Mueve la bandera por la ruta, entre dos partes del viaje.
+## Mueve la tropa por la ruta, entre dos partes del viaje.
 func _marchar(de: float, a: float) -> void:
 	var c: Dictionary = Campania.CAMINOS[Campania.viaje.camino]
 	var ruta := _rutas[Campania.viaje.camino]
 	var al_reves: bool = c.a != Campania.viaje.desde
+	await _recorrer(_largo(ruta) * absf(a - de), POR_CAMINO, func(x: float):
+		var t := lerpf(de, a, x)
+		_mover_marca(sobre(ruta, 1 - t if al_reves else t)))
+
+
+static func _largo(r: PackedVector2Array) -> float:
+	var l := 0.0
+	for i in r.size() - 1:
+		l += r[i].distance_to(r[i + 1])
+	return l
+
+
+## Un tramo a paso parejo, que arranca y frena de a poco. en recibe qué parte va recorrida.
+func _recorrer(largo: float, ritmo: float, en: Callable) -> void:
+	if largo < .5:
+		en.call(1.0)
+		return
+	var v := minf(ritmo, largo / FRENO)
+	var tarda := largo / v + FRENO
 	var w := create_tween()
-	w.tween_method(func(x: float): _mover_marca(sobre(ruta, 1 - x if al_reves else x)), de, a, absf(a - de) * (1.0 + .35 * c.dias) / velocidad)
+	w.tween_method(func(t: float):
+		var va := v * t * t / (2 * FRENO) if t < FRENO else v * (t - FRENO / 2)
+		if t > tarda - FRENO:
+			va = largo - v * (tarda - t) ** 2 / (2 * FRENO)
+		en.call(va / largo), 0.0, tarda, tarda / velocidad)
 	await w.finished
 
 
@@ -1338,6 +1370,7 @@ func _ver_defensas() -> void:
 
 func _terminar_viaje(se_van: int, vuelve := false) -> void:
 	viajando = false
+	maqueta.quedar(_marca, _lugar(Campania.e.lugar))
 	_marca = _lugar(Campania.e.lugar)
 	actualizar()
 	_encuadrar(false)
@@ -1385,9 +1418,10 @@ func _salir_conquista(camino: int) -> void:
 func _andar_ruta(de: float, a: float) -> void:
 	var x: Dictionary = Campania.e.expedicion
 	var al_reves: bool = Campania.CAMINOS[x.camino].a != Campania.e.lugar
-	var w := create_tween()
-	w.tween_method(func(t: float): _mover_marca(sobre(_rutas[x.camino], 1 - t if al_reves else t)), de, a, absf(a - de) * 2.4 / velocidad)
-	await w.finished
+	var ruta := _rutas[x.camino]
+	await _recorrer(_largo(ruta) * absf(a - de), POR_CAMINO, func(k: float):
+		var t := lerpf(de, a, k)
+		_mover_marca(sobre(ruta, 1 - t if al_reves else t)))
 
 
 func _seguir_marcha() -> void:
@@ -1496,10 +1530,35 @@ func _afuera() -> Vector2:
 	return punto(Vector2(Campania.LUGARES[l].lon, Campania.LUGARES[l].lat) + d)
 
 
-func _andar(hasta: Vector2, tiempo: float) -> void:
-	var w := create_tween()
-	w.tween_method(_mover_marca, _marca, hasta, tiempo / velocidad)
-	await w.finished
+func _andar(hasta: Vector2) -> void:
+	var desde := _marca
+	await _recorrer(desde.distance_to(hasta), DE_RONDA, func(x: float): _mover_marca(desde.lerp(hasta, x)))
+
+
+## Recorre la zona en una vuelta amplia: alrededor del pueblo o, en territorio realista, de donde está buscando.
+func _rondar(largo: float) -> void:
+	var medio := _afuera()
+	var radio := RONDA
+	if Campania.e.expedicion.zona == "alrededores":
+		medio = _lugar(Campania.e.lugar)
+		radio = Maqueta.radio(Campania.e.lugar) + 6
+	var r := ronda(_marca, medio, radio, largo)
+	await _recorrer(largo, DE_RONDA, func(x: float): _mover_marca(sobre(r, x)))
+
+
+## El camino de una ronda: desde donde está se va arrimando al círculo, y sigue siempre para el mismo lado.
+static func ronda(desde: Vector2, medio: Vector2, radio: float, largo: float) -> PackedVector2Array:
+	var r := PackedVector2Array([desde])
+	var p := desde
+	var n := ceili(largo)
+	for i in n:
+		var d := p - medio
+		var afuera := d.normalized() if d.length() > .1 else Vector2.RIGHT
+		# Cuánto se acerca o se aleja del medio, sin dejar nunca de avanzar
+		var hacia := clampf((radio - d.length()) / 8, -.9, .9)
+		p += (afuera.orthogonal() * -sqrt(1 - hacia * hacia) + afuera * hacia) * largo / n
+		r.append(p)
+	return r
 
 
 func _salir_expedicion(zona: String) -> void:
@@ -1507,15 +1566,13 @@ func _salir_expedicion(zona: String) -> void:
 	viajando = true
 	actualizar()
 	_encuadrar(false)
-	await _andar(_afuera(), .8)
+	_marca = maqueta.arrancar(_marca)
 	_avanzar()
 
 
 func _avanzar() -> void:
 	var r := Campania.avanzar()
-	var c := _afuera()
-	for i in 1 + r.dias / 4:
-		await _andar(c + Vector2.from_angle(randf() * TAU) * 7, .45)
+	await _rondar(18 + r.dias * 1.4)
 	actualizar()
 	if r.desertores:
 		avisar("Desertaron %d hombres: la tropa está agotada" % r.desertores)
@@ -1574,7 +1631,11 @@ func _donde_va() -> String:
 
 func _volver() -> void:
 	var l: String = Campania.refugio(Campania.e.lugar)
-	await _andar(_lugar(l), .8)
+	var x: Dictionary = Campania.e.expedicion
+	if x.zona == "conquista" and l == Campania.e.lugar:
+		await _andar_ruta(.85 if x.llego else .5, 0)
+	else:
+		await _andar(_lugar(l) + maqueta.costado(Campania.LUGARES[l].lado, Maqueta.radio(l)))
 	Campania.viaje = {desde = l, hasta = l, dias = Campania.dias_de_vuelta(), terreno = "quebrada", evento = {}}
 	if Campania.sitio_en(l):
 		_ante_el_cerco(Campania.acercarse())
@@ -1607,6 +1668,10 @@ func _evento(ev: Dictionary) -> void:
 	var pelear := ["Pelear", _pelear]
 	match ev.clase:
 		"bandidos":
+			if not Campania.piden_peaje():
+				ui.con("bandidos").cartel("Bandidos", "[center]Unos [b]%d[/b] bandidos merodean cerca del camino. Al ver tu columna no se animan a pedirte nada, y se escapan si no los perseguís.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
+					[["Cazarlos", _pelear], ["Dejarlos ir", _seguir]], 720)
+				return
 			var opciones := [pelear]
 			if Campania.e.plata > 0:
 				opciones.append(["Pagarles %d pesos" % Campania.rescate(), func(): Campania.pagar_rescate(); _seguir()])
@@ -1689,10 +1754,7 @@ func _balance(ev: Dictionary) -> String:
 
 func _pelear(esperar := false) -> void:
 	Campania.preparar_pelea(esperar)
-	ui.cartel("Cargando…", "", [])
-	await get_tree().process_frame
-	await get_tree().process_frame
-	get_tree().change_scene_to_file(BATALLA)
+	Carga.ir(get_tree(), BATALLA)
 
 
 # --- Carteles ---
@@ -1741,7 +1803,7 @@ func _ver_cargar() -> void:
 
 
 func _ver_cargar_o(volver: Callable) -> void:
-	Partidas.cargar(ui, func(): get_tree().reload_current_scene.call_deferred(), volver, true)
+	Partidas.cargar(ui, func(): Carga.ir(get_tree(), scene_file_path, "viaje"), volver, true)
 
 
 func _ver_opciones(volver: Callable) -> void:
@@ -1757,4 +1819,4 @@ func _opcion(k: String, v: Variant) -> void:
 
 func _al_menu() -> void:
 	Campania.guardar()
-	get_tree().change_scene_to_file.call_deferred(MENU)
+	Carga.ir(get_tree(), MENU)

@@ -33,6 +33,7 @@ func _init() -> void:
 			b.inclinar = x[1]
 			b.giro = x[2]
 			b.pivote = x[3] if x[3] != null else pivote
+			b.asentar_camara()
 			for i in 4: await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/%s-%s-%s.png" % [a[0], a[1], a[2], v])

@@ -193,11 +193,10 @@ func _de_unidad(i: int) -> Button:
 	b.hombres = str(f.hombres)
 	b.nombre = "Tu unidad" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre
 	b.figura = estampa(f.tipo, f.get("cat", 0))
-	if f.tipo != "G":
-		b.cat = f.cat
-		b.lleva = _lleva(f)
-		b.lista = f.cat < Categorias.ELITE and b.lleva >= 1
-		b.tooltip_text = "%s, %s" % [b.nombre, Categorias.TODAS[f.cat].nombre.to_lower()] + (". Ya puede ascender" if b.lista else "")
+	b.cat = f.cat
+	b.lleva = _lleva(f)
+	b.lista = f.cat < Categorias.ELITE and b.lleva >= 1
+	b.tooltip_text = "%s, %s" % [b.nombre, Categorias.TODAS[f.cat].nombre.to_lower()] + (". Ya puede ascender" if b.lista else "")
 	_al_tocar(b, func(): elegida = i)
 	return b
 
@@ -276,43 +275,39 @@ func _armar_unidad(v: Container, i: int) -> void:
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cabeza.add_child(n)
 	cabeza.add_child(ui._titulo("%d hombres" % f.hombres, 26))
-	if general:
-		_texto(v, "Tu escolta. No tiene categoría: mejora con las habilidades de «Tu general».")
-	else:
-		var c := _fila(v)
-		if f.cat:
-			c.add_child(Interfaz.Galones.new(f.cat))
-		var cual := Label.new()
-		cual.text = Categorias.TODAS[f.cat].nombre
-		cual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cual.add_theme_color_override("font_color", Interfaz.DORADO)
-		c.add_child(cual)
-		var tope: bool = f.cat == Categorias.ELITE
-		var x := Label.new()
-		x.text = "La mejor categoría" if tope else "Experiencia %s de %d" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]
-		x.add_theme_font_size_override("font_size", 18)
-		x.add_theme_color_override("font_color", Interfaz.APAGADO)
-		c.add_child(x)
-		v.add_child(Medidor.new(_lleva(f)))
-		if not tope:
-			var sigue: String = Categorias.TODAS[f.cat + 1].nombre.to_lower()
-			if f.exp >= Categorias.DESDE[f.cat + 1]:
-				var b := _boton(v, "Ascender", "Ascender a %s  ·  %d pesos" % [sigue, Campania.costo_ascender(i)], Campania.ascender.bind(i), Campania.traba_ascender(i))
-				if not b.disabled:
-					ui._principal(b)
-			else:
-				_texto(v, "Peleando gana experiencia para ascender a %s." % sigue, Interfaz.APAGADO, 18)
+	var c := _fila(v)
+	if f.cat:
+		c.add_child(Interfaz.Galones.new(f.cat))
+	var cual := Label.new()
+	cual.text = Categorias.TODAS[f.cat].nombre
+	cual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cual.add_theme_color_override("font_color", Interfaz.DORADO)
+	c.add_child(cual)
+	var tope: bool = f.cat == Categorias.ELITE
+	var lleva := Label.new()
+	lleva.text = "La mejor categoría" if tope else "Experiencia %s de %d" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]
+	lleva.add_theme_font_size_override("font_size", 18)
+	lleva.add_theme_color_override("font_color", Interfaz.APAGADO)
+	c.add_child(lleva)
+	v.add_child(Medidor.new(_lleva(f)))
+	if not tope:
+		var sigue: String = Categorias.TODAS[f.cat + 1].nombre.to_lower()
+		if f.exp >= Categorias.DESDE[f.cat + 1]:
+			var b := _boton(v, "Ascender", "Ascender a %s  ·  %d pesos" % [sigue, Campania.costo_ascender(i)], Campania.ascender.bind(i), Campania.traba_ascender(i))
+			if not b.disabled:
+				ui._principal(b)
+		else:
+			_texto(v, "Peleando gana experiencia para ascender a %s." % sigue, Interfaz.APAGADO, 18)
 	_aire(v)
 	v.add_child(ui._titulo("Sumar hombres", 23))
-	if not general:
-		_categorias(v, f.tipo)
+	_categorias(v, f.tipo)
 	var h := _fila(v)
 	var traba := Campania.traba_reclutar(f.tipo, f.hombres, 1, nivel)
 	for k in [1, 5]:
 		_boton(h, "Mas%d" % k, "+%d  ·  %s" % [k, _pesos(k * Campania.costo(f.tipo, nivel))], Campania.reclutar.bind(i, k, nivel), Campania.traba_reclutar(f.tipo, f.hombres, k, nivel))
 	if traba:
 		_texto(v, traba, Interfaz.APAGADO, 18)
-	elif not general:
+	else:
 		var luego := f.duplicate()
 		Categorias.mezclar(luego, Campania.de_ficha(f), 5, nivel, Categorias.DESDE[nivel])
 		if luego.cat < f.cat:

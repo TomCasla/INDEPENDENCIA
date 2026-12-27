@@ -29,7 +29,7 @@ func partida(lugar: String) -> Dictionary:
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 2; e.lugar = lugar; e.ataque = 99999; e.plata = 640
 	e.contrato = {jefe = "Güemes", victorias = 1, vence = 96}
-	e.ejercito = [{tipo = "G", hombres = 30}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}]
+	e.ejercito = [{tipo = "G", hombres = 30, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}]
 	return e
 
 
@@ -76,6 +76,7 @@ func _init() -> void:
 	b.ui.raiz.visible = false
 	b.esc.limpiar_marcas()
 	b.distancia = 15.5
+	b.asentar_camara()
 	b.pivote.z = -.5
 	await foto("ciudad", Rect2i(0, 110, 1600, 733))
 	quit()

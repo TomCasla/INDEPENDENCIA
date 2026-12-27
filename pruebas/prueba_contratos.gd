@@ -145,7 +145,7 @@ func _init() -> void:
 	await boton("Descansar")
 	await foto("k-11-vencido")
 	await boton("Seguir")
-	Campania.e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 5, cat = 0, exp = 0.0}]  # sin lo que regalaron los generales
+	Campania.e.ejercito = [{tipo = "G", hombres = 20, cat = 1, exp = 3.0}, {tipo = "I", hombres = 5, cat = 0, exp = 0.0}]  # sin lo que regalaron los generales
 	await llevar("salta")
 	await boton("Firmar con")
 	await foto("k-12-segunda")

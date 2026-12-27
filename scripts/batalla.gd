@@ -6,6 +6,7 @@ const Rival := preload("res://scripts/rival.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Escenario := preload("res://scripts/escenario.gd")
 const Efectos := preload("res://scripts/efectos.gd")
+const Huellas := preload("res://scripts/huellas.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Regimiento := preload("res://scripts/regimiento.gd")
 const Interfaz := preload("res://scripts/interfaz.gd")
@@ -18,6 +19,7 @@ const Habilidades := preload("res://scripts/habilidades.gd")
 const Paginas := preload("res://scripts/paginas.gd")
 const Historia := preload("res://scripts/historia.gd")
 const Cierre := preload("res://scripts/cierre.gd")
+const Carga := preload("res://scripts/carga.gd")
 
 const FORMACION := [["C", 1, 9], ["I", 3, 9], ["F", 4, 9], ["F", 6, 9], ["I", 8, 9], ["G", 5, 10], ["A", 7, 10]]
 const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla verde para moverla, también en diagonal. En naranja se ve hasta dónde dispara. Los enemigos en rojo están a tu alcance: con un clic se acerca y ataca. El cuerpo a cuerpo también vale en diagonal.
@@ -29,7 +31,7 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Categorías:[/b] los galones dicen qué tan buena es la unidad: ninguno es milicia; uno, enlistados; dos, profesionales; tres, élite. Cada escalón suma un punto y hace que aguante más antes de huir.
 [b]Unir:[/b] dos unidades iguales que estén pegadas se pueden juntar con el botón «Unir», hasta 50 hombres. A las dos se les termina el turno. Después de la batalla, cada una vuelve a ser la de antes con sus bajas.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
-[b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería y los fusileros: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
+[b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería, los fusileros y el general a pie: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
 [b]Tu general:[/b] en la campaña aprende habilidades. Las que son órdenes tienen su botón abajo a la derecha: una sola por turno, y cada una una vez por batalla. Si tu general huye, no puede dar más.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar e inclinar.
 [b]Teclas:[/b] Tab pasa a la siguiente unidad sin usar, G gira, Z deshace, Enter termina el turno, Espacio acelera al rival, Esc pausa."
@@ -70,6 +72,15 @@ var velocidad := 1.0  # la usan las pruebas
 var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
 var fx: Efectos
+var huellas: Huellas
+## Lo que se ve: persigue a pivote, distancia, giro e inclinar, que es lo que pide el jugador.
+var _vista := {}
+var _paseo := Vector3.ZERO  # a qué velocidad lleva la cámara el jugador
+var _toma := {}  # el ataque que acompaña la cámara: foco y cerca (cuánto se acerca)
+var _k_toma := 0.0
+var _foco := Vector3.ZERO
+var _cerca := 1.0
+var _temblor := 0.0
 var _de_cerca := true
 var opciones := Opciones.valores
 var cuentas := {}
@@ -135,6 +146,10 @@ func _ready() -> void:
 	_leer_opciones()
 	fx = Efectos.new()
 	add_child(fx)
+	fx.pego.connect(func(_en: Vector3): _temblor = 1.0 if _acompaña() else 0.0)
+	huellas = Huellas.new(fx)
+	add_child(huellas)
+	son.ambiente(Escenario.clima)
 	_nueva()
 	if not has_meta("sin_preparar"):  # solo prueba_tirones
 		fx.preparar(pivote - Vector3(0, 2, 0), regs.values()[0])
@@ -146,6 +161,8 @@ func _nueva() -> void:
 	partida += 1
 	fase = "menu"
 	fx.limpiar()
+	huellas.limpiar()
+	_toma = {}
 	ocupado = false
 	elegida = null
 	deshacer.clear()
@@ -302,9 +319,7 @@ func _a_la_campania(como: String) -> void:
 
 
 func _ir_a(escena: String) -> void:
-	get_tree().paused = false
-	Engine.time_scale = 1.0
-	get_tree().change_scene_to_file.call_deferred(escena)  # recién cuando el botón terminó lo suyo
+	Carga.ir(get_tree(), escena, "viaje")
 
 
 func _inicio() -> void:
@@ -409,7 +424,7 @@ func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
 	var e := Interfaz.Etiqueta.new()
 	e.bando = bando
 	e.inicial = f.inicial
-	e.cat = 0 if f.tipo == "G" else f.cat
+	e.cat = f.cat
 	e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.etiquetas.add_child(e)
 	etqs[f.id] = e
@@ -443,7 +458,7 @@ func _empezar_batalla() -> void:
 
 ## Dónde se puede ubicar la tropa: dos filas, tres si se espera al enemigo en posición, o la ciudad si se la defiende.
 func _se_ubica(c: Vector2i, quien: Reglas.Ficha = null) -> bool:
-	if quien and Reglas.adentro(c) and not Reglas.puede_pisar(quien.tipo, c):
+	if quien and Reglas.adentro(c) and not Reglas.puede_pisar(quien.tipo, c, quien.montado):
 		return false
 	if Reglas.DEFIENDE == 0:
 		return Reglas.adentro(c) and Reglas.en_ciudad(c) and not Reglas.terreno(c) in ["R", "X"]
@@ -1099,6 +1114,8 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	cuentas[b.id].huyeron += int(r.atacante_huye)
 	if fase == "jugador":
 		_guardar()
+	if choque or a.tipo == "A":
+		_acompañar(de.lerp(hacia, .55 if choque else .3), .66)
 	await ra.encarar(hacia)
 	if choque:
 		ra.pose("carga")
@@ -1110,6 +1127,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if Reglas.a_caballo(a) and b.forma == "cuadro":
 			ra.pose("encabrita", .25)
 		else:
+			ra.emparejar(rb, r.respuesta > 0)
 			ra.pose("pelea")
 		if r.respuesta:
 			rb.pose("pelea")
@@ -1127,9 +1145,10 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 		if a.tipo == "A":
 			fx.canon(de + dir * .6 + alto, dir)
 			fx.bala(de + dir * .5 + alto, hacia + Vector3(azar_vista(), .06, azar_vista()))
+			_acompañar(de.lerp(hacia, .85), .66)
 		elif ra.formacion == "linea":
 			await _descarga()
-		await _espera(.45)
+		await _espera(.3 if a.tipo == "A" else .45)  # los del cañonazo caen cuando pega la bala
 	if r.rompio:
 		ui.anotar("La casa se viene abajo.")
 		_derrumbe(donde, r.rompio)
@@ -1201,6 +1220,7 @@ func _atacar(a: Reglas.Ficha, b: Reglas.Ficha, choque: bool) -> void:
 	for f: Reglas.Ficha in [a, b]:
 		if est.fichas.has(f) and (f.forma or regs[f.id].formacion):
 			regs[f.id].formar(f.forma)
+	_toma = {}
 	await _espera(.35)
 
 
@@ -1218,6 +1238,8 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 	var hacia := Escenario.centro(c)
 	var que := "la barricada" if Reglas.terreno(c) == "X" else ("la iglesia" if Reglas.terreno(c) == "T" else "la casa")
 	esc.limpiar_marcas()
+	if a.tipo == "A":
+		_acompañar(de.lerp(hacia, .5), .7)
 	await ra.encarar(hacia)
 	if a.tipo == "A":
 		ra.pose("apunta")
@@ -1238,6 +1260,7 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 	_derrumbe(c, r)
 	ui.anotar("%s %s %s." % [_mayus(_nombre(a)), ("desarman" if a.tipo == "F" else "desarma") if a.tipo != "A" else ("voltean" if r else "agujerean"), que])
 	await _espera(.6)
+	_toma = {}
 	ra.pose("quieto")
 	ra.girar(a.mira)
 	_refrescar(a)
@@ -1289,6 +1312,20 @@ func azar_vista() -> float:
 func _detallar(cuerpos: Array) -> void:
 	for m: MeshInstance3D in cuerpos:
 		Cuerpos.detallar(m, _de_cerca)
+
+
+## Con la cámara cerca, solo llevan el modelo completo los que están cerca de ella; el resto, que apenas se distingue, el simple.
+func _ajustar_detalle() -> void:
+	var cerca: bool = _vista.get("distancia", distancia) < 9.5  # la que se ve: también la acerca la cámara que acompaña
+	if cerca == _de_cerca and (not cerca or Engine.get_process_frames() % 12):
+		return
+	_de_cerca = cerca
+	for m: MeshInstance3D in get_tree().get_nodes_in_group("cuerpos"):
+		var fino: bool = m.get_meta("fino", true)
+		# El margen evita que uno que está en el borde cambie a cada rato
+		var va := cerca and cam.global_position.distance_to(m.global_position) < (10.2 if fino else 9.5)
+		if va != fino:
+			Cuerpos.detallar(m, va)
 
 
 func _numero(p: Vector3, n: int) -> void:
@@ -1439,27 +1476,86 @@ func _ritmo() -> float:
 	return 3.0 if opciones.rapido or Input.is_key_pressed(KEY_SPACE) else 1.0
 
 
+## La cámara acompaña cargas y cañonazos si está la opción puesta y el turno no va acelerado.
+func _acompaña() -> bool:
+	return opciones.seguir and _ritmo() == 1.0
+
+
+func _acompañar(foco: Vector3, cerca: float) -> void:
+	if not _acompaña() or _toma.get("suelta", false):
+		return
+	_toma = {foco = foco, cerca = cerca}
+	if _k_toma < .02:
+		_foco = foco
+		_cerca = cerca
+
+
+## El jugador movió la cámara: se la deja donde está y ese ataque ya no se acompaña.
+func _soltar_toma() -> void:
+	if _k_toma > 0:
+		pivote = _vista.pivote
+		distancia = _vista.distancia
+		_k_toma = 0.0
+	if _toma:
+		_toma = {suelta = true}
+
+
+## Pone la cámara en su lugar sin esperar a que llegue (al empezar, y para las fotos).
+func asentar_camara() -> void:
+	_vista = {pivote = pivote, distancia = distancia, giro = giro, inclinar = inclinar}
+	_k_toma = 0.0
+
+
+## Arranca y frena de a poco. t: segundos de verdad, aunque el turno vaya acelerado.
+func _mover_camara(t: float) -> void:
+	if _vista.is_empty():
+		asentar_camara()
+	var sigue: bool = _toma.has("foco") and _acompaña()
+	_k_toma = move_toward(_k_toma, float(sigue), t / (.7 if sigue else 1.0))
+	if sigue:
+		_foco = _foco.lerp(_toma.foco, 1 - exp(-t * 6))
+		_cerca = lerpf(_cerca, _toma.cerca, 1 - exp(-t * 6))
+	var k := smoothstep(0, 1, _k_toma)
+	var meta := pivote.lerp(Vector3(_foco.x, pivote.y, _foco.z), k * .8)
+	_vista.pivote = (_vista.pivote as Vector3).lerp(meta, 1 - exp(-t * 14))
+	_vista.distancia = lerpf(_vista.distancia, lerpf(distancia, maxf(minf(distancia, 6.5), distancia * _cerca), k), 1 - exp(-t * 9))
+	_vista.giro = lerpf(_vista.giro, giro, 1 - exp(-t * 18))
+	_vista.inclinar = lerpf(_vista.inclinar, inclinar, 1 - exp(-t * 18))
+	var lejos: float = _vista.distancia
+	var en: Vector3 = _vista.pivote
+	var inclina := deg_to_rad(clampf(lerpf(26, 43, clampf((lejos - 6) / 9, 0, 1)) + _vista.inclinar, 12, 72))
+	cam.position = en + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, _vista.giro) * lejos
+	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)
+	cam.look_at(en)
+	if _temblor > 0:  # el golpe de la bala, apenas
+		_temblor = maxf(0, _temblor - t / .4)
+		var f := _temblor * _temblor * .035
+		var s := Time.get_ticks_msec() * .001
+		cam.position += cam.basis.x * sin(s * 71) * f + cam.basis.y * sin(s * 93) * f
+
+
 func _process(delta: float) -> void:
 	_armar_cuadros()
+	var t := minf(delta / maxf(Engine.time_scale, .01), .25)
 	Engine.time_scale = velocidad * _ritmo()
+	huellas.seguir(regs, delta)
+	var v := Vector3.ZERO
 	if not ui.hay_cartel():
-		var v := Vector3.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.z -= 1
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.z += 1
-		pivote += v.rotated(Vector3.UP, giro) * delta * 7
+	if v != Vector3.ZERO:
+		_soltar_toma()
+	_paseo = _paseo.lerp(v * 7, 1 - exp(-t * 9))
+	if _paseo.length() > .01:
+		pivote += _paseo.rotated(Vector3.UP, giro) * t
 		pivote = pivote.clamp(Vector3(-Reglas.ANCHO / 2.0, 0, -Reglas.ALTO / 2.0), Vector3(Reglas.ANCHO / 2.0, 0, Reglas.ALTO / 2.0))
 	if _cierre:
 		esc.ralear([], Vector2i.ZERO, delta / Engine.time_scale)
 		return
-	if (distancia < 9.5) != _de_cerca:
-		_de_cerca = distancia < 9.5
-		_detallar(get_tree().get_nodes_in_group("cuerpos"))
-	var inclina := deg_to_rad(clampf(lerpf(26, 43, clampf((distancia - 6) / 9, 0, 1)) + inclinar, 12, 72))
-	cam.position = pivote + Vector3(0, sin(inclina), cos(inclina)).rotated(Vector3.UP, giro) * distancia
-	cam.position.y = maxf(cam.position.y, Escenario.altura(cam.position.x, cam.position.z) + .6)
-	cam.look_at(pivote)
+	_mover_camara(t)
+	_ajustar_detalle()
 	esc.ralear(regs.values().map(func(r: Regimiento): return Escenario.casilla(r.position)), Vector2i(Vector2(sin(giro), cos(giro)).round()), delta / Engine.time_scale)
 	for id: int in etqs:
 		var r: Regimiento = regs[id]
@@ -1532,9 +1628,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ui.hay_cartel():
 		return
 	if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		_soltar_toma()
 		giro -= ev.relative.x * .006
 		inclinar = clampf(inclinar + ev.relative.y * .15, -22, 30)
 	if ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_soltar_toma()
 		match ev.button_index:
 			MOUSE_BUTTON_WHEEL_UP: distancia = maxf(6, distancia * .92)
 			MOUSE_BUTTON_WHEEL_DOWN: distancia = minf(maxf(19, 7 + Reglas.ANCHO), distancia * 1.08)

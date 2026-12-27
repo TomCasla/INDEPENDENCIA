@@ -7,9 +7,11 @@ var dir := ""
 
 
 func foto(nombre: String) -> void:
-	await process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, nombre])
+	RenderingServer.render_loop_enabled = false  # solo se dibuja lo que se guarda; va con --fixed-fps 60
 
 
 func mouse(p: Vector2) -> void:
@@ -44,6 +46,7 @@ func ver(bien: bool, que: String) -> void:
 
 
 func _init() -> void:
+	RenderingServer.render_loop_enabled = false
 	load("res://scripts/opciones.gd").valores.escenas = false  # las recorre prueba_cinematicas
 	dir = OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -52,7 +55,7 @@ func _init() -> void:
 	Campania.novedad = {}
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 3; e.ataque = 99999; e.plata = 900; e.lugar = "salta"
-	e.ejercito = [{tipo = "G", hombres = 40}, {tipo = "I", hombres = 20, cat = 0, exp = 3.5}, {tipo = "I", hombres = 20, cat = 2, exp = 9.0}, {tipo = "F", hombres = 15, cat = 1, exp = 5.0},
+	e.ejercito = [{tipo = "G", hombres = 40, cat = 1, exp = 3.0}, {tipo = "I", hombres = 20, cat = 0, exp = 3.5}, {tipo = "I", hombres = 20, cat = 2, exp = 9.0}, {tipo = "F", hombres = 15, cat = 1, exp = 5.0},
 		{tipo = "F", hombres = 10, cat = 1, exp = 8.5}, {tipo = "C", hombres = 25, cat = 3, exp = 17.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 10, cat = 0, exp = 0.0}]
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 	while current_scene == null: await process_frame
@@ -97,7 +100,7 @@ func _init() -> void:
 	e.habilidades = ["arenga", "sequito"]
 	current_scene.ui.cerrar_cartel()
 	e.grado = 0; e.jefe = ""; e.lugar = "jujuy"; e.plata = 20
-	e.ejercito = [{tipo = "G", hombres = 10}, {tipo = "I", hombres = 10, cat = 0, exp = 0.0}, {tipo = "F", hombres = 10, cat = 0, exp = 1.0}]
+	e.ejercito = [{tipo = "G", hombres = 10, cat = 1, exp = 3.0}, {tipo = "I", hombres = 10, cat = 0, exp = 0.0}, {tipo = "F", hombres = 10, cat = 0, exp = 1.0}]
 	current_scene.actualizar()
 	current_scene._ver_tropa()
 	await create_timer(.3).timeout

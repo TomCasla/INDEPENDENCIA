@@ -101,10 +101,10 @@ const ESCARAMUZAS := {
 		["........", ".LLL..B.", "R..BB..R"],
 	],
 	"quebrada": [
-		["........", "R.LR...R", "R..BB..R"],
-		["........", "RR...L.R", "R.R..R.R"],
-		["B......B", "R..R..LR", "RL....LR"],
-		["........", "RB..R..R", "R..LL..R"],
+		["........", "..LR....", "...BB..."],
+		[".B......", ".....LL.", "..R..R.."],
+		["B......B", "...R..L.", ".L....L."],
+		["........", ".B..R...", "B..LL..B"],
 	],
 	"monte": [
 		[".....B..", "BB..B..B", "..B..B.."],
@@ -126,8 +126,8 @@ const BATALLAS := {
 		["..LL....B...", ".......R.LL.", "B..R........", "....B..B...."],
 	],
 	"quebrada": [
-		["RR.......LRR", "R..B.......R", "R.....R.L..R", "R..L....L..R"],
-		["R....L....RR", "RR......B..R", "R..RL......R", "R....RR....R"],
+		[".........L..", "...B........", "B.....R.L...", "...L....L..."],
+		[".....L....B.", "........B...", "....L.......", "B....RR....B"],
 	],
 	"monte": [
 		["B..B....BB..", ".BB...B...B.", "B....BB..B..", "..BB....BB.."],
@@ -140,13 +140,14 @@ const BATALLAS := {
 }
 ## Los escenarios con nombre. Se escriben desde la primera fila hasta la del medio, que tiene que ser capicúa;
 ## el resto sale de dar vuelta eso. En la primera y la segunda se ubica la tropa: sin rocas, agua ni casas.
+## cerros: las R no son piedras sueltas sino las laderas de los cerros, que siguen afuera del tablero.
 ## terrenos: en cuáles puede tocar; el paisaje toma el color del terreno, salvo que tenga uno propio.
 const ESCENARIOS := {
 	"vado": {nombre = "El vado", medida = "mediano", terrenos = ["lomas", "quebrada", "monte", "llano"],
 		nota = "El agua no se cruza, pero no tapa los disparos. En los vados se frena y se defiende peor.",
-		filas = ["..........", "..........", "..B....L..", "WVVW...B..", "...WWWW..."]},
+		filas = ["..........", "..........", "....B..L..", "WVVW.....B", "...WWWW..."]},
 	"posta": {nombre = "La posta", medida = "mediano", terrenos = ["lomas", "monte", "llano"],
-		nota = "A las azoteas suben la infantería y los fusileros. Las pircas del corral frenan y cubren de los disparos.",
+		nota = "A las azoteas suben la infantería, los fusileros y el general a pie. Las pircas del corral frenan y cubren de los disparos.",
 		filas = ["..........", "..........", "L.B....PP.", "........P.", "...H..H..."]},
 	"salina": {nombre = "La salina", medida = "mediano", terrenos = ["quebrada", "llano"], paisaje = "salina",
 		nota = "Todo a la vista y casi sin reparo: campo para caballería y cañones.",
@@ -154,22 +155,22 @@ const ESCENARIOS := {
 	"banado": {nombre = "El bañado", medida = "mediano", terrenos = ["monte", "llano"], paisaje = "bañado",
 		nota = "Las lagunas no se cruzan, pero no tapan los disparos. En la parte baja se frena y se defiende peor.",
 		filas = ["..........", "..........", ".WW....B..", "..W..W...B", "B...VV...B"]},
-	"desfiladero": {nombre = "El desfiladero", medida = "mediano", terrenos = ["lomas", "quebrada"],
-		nota = "Un solo paso entre las peñas, con una loma en el medio.",
+	"desfiladero": {nombre = "El desfiladero", medida = "mediano", terrenos = ["lomas", "quebrada"], cerros = true,
+		nota = "Un solo paso, al fondo de un cañón, con una loma en el medio.",
 		filas = ["..........", "B........B", "RR.....BRR", "RRR....RRR", "RR..LL..RR"]},
 	"puente": {nombre = "El puente", medida = "enorme", terrenos = ["lomas", "quebrada", "monte", "llano"],
 		nota = "El río se cruza por el puente o por los vados, donde se frena y se defiende peor.",
-		filas = ["..............", "..............", "..BB......L...", ".........LL...", "..........B...", "WWVVWW.....B..", ".....WUUW....."]},
+		filas = ["..............", "..............", "BB........L...", ".........LL...", "........B.....", "WWVVWW...B....", ".....WUUW....."]},
 	"lomadas": {nombre = "Las dos lomadas", medida = "enorme", terrenos = ["lomas", "quebrada", "llano"],
 		nota = "Cada lado tiene su altura, y la del medio es de quien llegue primero.",
 		filas = ["..............", "..............", "..LLL.........", ".LLLL.....B...", "..LL.....BB...", "R.......L.....", "R....LLLL....R"]},
 	"hacienda": {nombre = "La hacienda", medida = "enorme", terrenos = ["lomas", "monte", "llano"],
-		nota = "A las azoteas suben la infantería y los fusileros. Las pircas frenan y cubren de los disparos.",
+		nota = "A las azoteas suben la infantería, los fusileros y el general a pie. Las pircas frenan y cubren de los disparos.",
 		filas = ["..............", "..............", ".BB......PPP..", ".B.......P.P..", "....PP...P....", "..........B...", "....H.HH.H...."]},
 	"monte": {nombre = "El monte cerrado", medida = "enorme", terrenos = ["monte"],
 		nota = "Entre los árboles se frena y casi no se ve al enemigo. Los claros son los caminos.",
 		filas = ["..............", "..............", "BB..BBB...BB.B", "B..BB..B....BB", "..B...BB.B..B.", "BB..W..B..BB..", "B..BB....BB..B"]},
-	"abra": {nombre = "El abra", medida = "enorme", terrenos = ["quebrada"],
+	"abra": {nombre = "El abra", medida = "enorme", terrenos = ["quebrada"], cerros = true,
 		nota = "Dos pasos entre los cerros: se puede forzar uno o rodear por el otro.",
 		filas = ["..............", "B............B", "RR...L.....RRR", "RRR....B....RR", "RR..RR....L.RR", "R..RRR.B....RR", "R..L..RR..L..R"]},
 }
@@ -179,13 +180,13 @@ const MEDIDAS := {"chico": Vector2i(8, 7), "mediano": Vector2i(10, 9), "grande":
 const DESDE_UNIDADES := {"enorme": 13, "grande": 10, "mediano": 7}
 const DESDE_HOMBRES := {"enorme": 320, "grande": 180, "mediano": 100}
 ## Las ciudades, de 12 x 11, con el lado defendido arriba. H casa, T campanario, E entrada; 1, 2 y 3 son los
-## lugares de las barricadas, según cuántas líneas haya levantadas. La ciudad son las primeras cinco filas.
+## lugares de las barricadas, según cuántas líneas haya levantadas. Las R de la ciudad son terrenos cercados. La ciudad son las primeras cinco filas.
 const CIUDADES := {
-	"quebrada": ["RR.E....E.RR", "R..H.T..H..R", "R.H..H.H...R", "R1.2H..H2.1R", "R..3.H..3..R", "R..........R", "RR...L.....R", "R...LL..B..R", "R..........R"],
+	"quebrada": ["RR.E....E.RR", "R..H.T..H..R", "R.H..H.H...R", "R1.2H..H2.1R", "R..3.H..3..R", "............", ".....L.....R", "....LL..B...", "............"],
 	"monte": ["..E......E..", ".H..HT.H..H.", "..H......H..", "1.2.H..H.2.1", "..H..33..H..", "............", ".BB...B..BB.", "B...B...BB..", "..B......B.."],
 	"valle": ["...E....E...", ".H..T.H...H.", ".H.H....H.H.", "..1.2HH2.1..", "H..3....3..H", "............", "..LL......B.", ".L....B.LL..", "............"],
 	"ciudad": ["..E......E..", ".H..HT.H..H.", "H.H......H.H", "H.1.HH.H.1.H", "3.H.2..2.H.3", "............", "....B...L...", ".LL....LL...", "......B....."],
-	"capital": ["R.E......E.R", "R..HT.H.H..R", "H.H......H.H", "1.2.HHH..2.1", "H..3.H.3H..H", "R..........R", "..R..L...R..", ".L..LL..L...", "............"],
+	"capital": ["R.E......E.R", "R..HT.H.H..R", "H.H......H.H", "1.2.HHH..2.1", "H..3.H.3H..H", "............", "..R..L......", ".L..LL..L...", "............"],
 }
 ## Cómo se ve el terreno alrededor de cada una.
 const PAISAJE_CIUDAD := {"quebrada": "quebrada", "monte": "monte", "valle": "lomas", "ciudad": "lomas", "capital": "quebrada"}
@@ -197,8 +198,12 @@ static var ALTO := 11
 static var TERRENO := "valle"  # solo cambia cómo se ve
 static var CASAS := false  # si hay casas, para no buscarlas cuando no
 static var RODEOS := false  # si hay que buscar el paso para llegar: el rival cuenta los pasos y no la distancia
+static var CERROS := false  # las R son laderas
+static var ESCENARIO := ""  # cuál de los que tienen nombre, para vestirlo
 static var ESCENA := false  # es el campo liso de una cinemática
 static var PLAZA := false  # y entero de tierra pisada, como la plaza de una ciudad
+static var CIUDAD := ""  # el tablero de CIUDADES que se está jugando y qué lugar es, para saber cómo se ve
+static var LUGAR := ""
 static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
 static var PLUS := 1  # puntos de defensa que da estar en la ciudad
 static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
@@ -265,6 +270,8 @@ static func usar_campo(c: Dictionary) -> void:
 			f.reverse()
 		_usar(f, PAISAJE_CIUDAD[c.ciudad])
 		DEFIENDE = c.defiende
+		CIUDAD = c.ciudad
+		LUGAR = c.get("lugar", "")
 		PLUS = c.plus
 		return
 	if c.has("escenario"):
@@ -274,6 +281,8 @@ static func usar_campo(c: Dictionary) -> void:
 			filas.append(x.filas[i].reverse())
 		_usar(filas.map(func(f: String): return f.reverse()) if c.espejo else filas, x.get("paisaje", c.terreno))
 		RODEOS = true
+		CERROS = x.get("cerros", false)
+		ESCENARIO = c.escenario
 		return
 	if c.medida == "chico":
 		usar_escaramuza(c.terreno, c.cual, c.espejo)
@@ -290,8 +299,12 @@ static func _usar(m: Array, terreno_: String) -> void:
 	ALTO = m.size()
 	ANCHO = m[0].length()
 	DEFIENDE = -1
+	CIUDAD = ""
+	LUGAR = ""
 	PLAZA = false
 	ESCENA = false
+	CERROS = false
+	ESCENARIO = ""
 	_golpes = {}
 	_recorridos = {}
 	CASAS = m.any(func(f: String): return "H" in f or "T" in f)
@@ -413,7 +426,7 @@ class Ficha:
 	var recibidos := 0  # ataques que le hicieron en el turno que corre, de cualquier bando
 	var forma := ""  # la formación, o "" si es la normal
 	var huye := HUYE  # con qué parte de sus hombres huye
-	var cat := Categorias.ENLISTADOS  # ver categorias.gd; en el general no cuenta
+	var cat := Categorias.ENLISTADOS  # ver categorias.gd
 	var montado := false  # el general con su séquito a caballo
 	var partes := {}  # si se le unieron otras: id -> hombres de cada una
 
@@ -503,10 +516,8 @@ func agregar(tipo: String, bando: int, pos: Vector2i, hombres := 0, cat := Categ
 	return f
 
 
-## Los puntos que da la categoría. En los cañones solo cambia la puntería, y el general no tiene.
+## Los puntos que da la categoría. En los cañones solo cambia la puntería.
 static func _calificar(f: Ficha, cat: int) -> void:
-	if f.tipo == "G":
-		return
 	var t: Dictionary = TIPOS[f.tipo]
 	var p: int = Categorias.TODAS[cat].puntos
 	f.cat = cat
@@ -520,7 +531,7 @@ static func _calificar(f: Ficha, cat: int) -> void:
 ## El general sube a caballo con su escolta.
 static func montar(f: Ficha) -> void:
 	f.montado = true
-	f.choque = Habilidades.MONTADO.choque
+	f.choque = Habilidades.MONTADO.choque + Categorias.TODAS[f.cat].puntos
 	f.pasos = Habilidades.MONTADO.pasos
 
 
@@ -612,7 +623,7 @@ static func _en_la_ciudad(tipos: Array) -> Array[Vector2i]:
 				if t == "F":
 					v -= 20 if MAPA[y][x] == "T" else (10 if es_casa(c) else 0)
 				elif es_casa(c):
-					v += 20
+					v += 1000 if t == "G" else 20  # el general espera abajo: puede estar a caballo
 				if v < mejor_v:
 					mejor_v = v
 					mejor = c
@@ -620,10 +631,10 @@ static func _en_la_ciudad(tipos: Array) -> Array[Vector2i]:
 	return r
 
 
-## A las azoteas solo suben la infantería y los fusileros. Nadie se para sobre una barricada.
-static func puede_pisar(tipo: String, c: Vector2i) -> bool:
+## A las azoteas suben la infantería, los fusileros y el general si va a pie. Nadie se para sobre una barricada.
+static func puede_pisar(tipo: String, c: Vector2i, montado := false) -> bool:
 	var t: String = MAPA[c.y][c.x]
-	return not t in ["R", "X", "W"] and (tipo in ["I", "F"] or not t in ["H", "T"])
+	return not t in ["R", "X", "W"] and (tipo in ["I", "F"] or (tipo == "G" and not montado) or not t in ["H", "T"])
 
 
 ## Se terminaron las rondas y el jugador no pudo entrar.
@@ -792,7 +803,7 @@ func alcanzables(f: Ficha) -> Dictionary:
 			if not adentro(q) or r.has(q) or ocupadas.has(q):
 				continue
 			var t: String = MAPA[q.y][q.x]
-			if not puede_pisar(f.tipo, q):
+			if not puede_pisar(f.tipo, q, f.montado):
 				continue
 			# En diagonal no se pasa si las dos casillas de los costados están tapadas
 			if d.x != 0 and d.y != 0 and _tapada(Vector2i(q.x, c.y), ocupadas) and _tapada(Vector2i(c.x, q.y), ocupadas):
@@ -1261,7 +1272,7 @@ func atacar(a: Ficha, b: Ficha, choque: bool, rng: RandomNumberGenerator) -> Dic
 		b.moral = maxi(0, b.moral - 1)
 	if a.tipo == "A" and es_casa(donde) and not imaginada:
 		r.rompio = _romper(donde)
-	if choque and r.huye and not r.atacante_huye and puede_pisar(a.tipo, donde):
+	if choque and r.huye and not r.atacante_huye and puede_pisar(a.tipo, donde, a.montado):
 		a.pos = donde
 		a.movidos = a.pasos
 		_desarmar(a)

@@ -9,7 +9,7 @@ const CLIMAS := {
 	"lluvia": {apaga = .55, nubes = .92, gris = Color("8d979e"), bruma = .004, sombra = .55, satura = .86, ambiente = 1.35, mojado = 1.0, nieve = 0.0,
 		cantidad = 5500, cae = Vector3(1.6, -13, .5), largo = .42, ancho = .011, color = Color(.80, .86, .92, .42), caja = Vector3(26, 14, 26)},
 	"nieve": {apaga = .36, nubes = .85, gris = Color("c3cad1"), bruma = .006, sombra = .5, satura = .9, ambiente = .74, mojado = 0.0, nieve = 1.0,
-		cantidad = 5500, cae = Vector3(.35, -1.05, .15), largo = 0.0, ancho = .085, color = Color(1, 1, 1, .9), caja = Vector3(26, 14, 26)},
+		cantidad = 9000, cae = Vector3(.35, -.95, .15), largo = 0.0, ancho = .055, color = Color(1, 1, 1, .92), caja = Vector3(26, 14, 26)},
 }
 const CAIDA := "
 shader_type spatial;
@@ -37,11 +37,11 @@ void vertex() {
 		w += (INV_VIEW_MATRIX[0].xyz * (UV.x - 0.5) + INV_VIEW_MATRIX[1].xyz * (UV.y - 0.5)) * ancho * (0.5 + 0.9 * COLOR.r);
 	}
 	// Las que pasan pegadas a la cámara taparían la vista
-	se_ve *= smoothstep(1.0, 3.5, distance(w, CAMERA_POSITION_WORLD));
+	se_ve *= smoothstep(largo > 0.0 ? 1.0 : 2.5, largo > 0.0 ? 3.5 : 7.0, distance(w, CAMERA_POSITION_WORLD));
 	VERTEX = w;
 }
 void fragment() {
-	float forma = largo > 0.0 ? smoothstep(0.0, 0.5, UV.y) * (1.0 - smoothstep(0.85, 1.0, UV.y)) : 1.0 - smoothstep(0.15, 0.5, length(UV - 0.5));
+	float forma = largo > 0.0 ? smoothstep(0.0, 0.5, UV.y) * (1.0 - smoothstep(0.85, 1.0, UV.y)) : pow(1.0 - smoothstep(0.0, 0.5, length(UV - 0.5)), 1.4);
 	ALBEDO = color.rgb;
 	ALPHA = color.a * forma * se_ve;
 }"

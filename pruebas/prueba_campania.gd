@@ -28,16 +28,16 @@ func revisar_climas() -> void:
 	for dia in 365:
 		Campania.e.dia = dia
 		var mes: int = Time.get_date_dict_from_unix_time(Campania._unix(dia)).month
-		for t: String in Reglas.ESCARAMUZAS:
+		for t: String in Campania.CLIMAS:
 			for azar in [0.0, .2, .3, .6, .99]:
 				var c := Campania.clima(t, azar)
 				ok(c in ["sol", "lluvia", "nieve"], "clima conocido: " + c)
-				ok(c != "nieve" or t == "quebrada", "nieva solo en las alturas")
+				ok(c != "nieve" or t == "puna", "nieva solo cerca de la cordillera")
 				salen["%s %s %s" % [t, "invierno" if mes in [6, 7, 8] else "verano" if mes in [12, 1, 2] else "", c]] = true
-	for k in ["quebrada invierno nieve", "monte verano lluvia", "lomas verano lluvia", "llano verano lluvia", "llano verano sol"]:
+	for k in ["puna invierno nieve", "monte verano lluvia", "lomas verano lluvia", "llano verano lluvia", "llano verano sol"]:
 		ok(salen.has(k), "falta el clima " + k)
 	for l: String in Campania.LUGARES:
-		ok(Campania._campo_ciudad(l).clima in ["sol", "lluvia", "nieve"], "clima en " + l)
+		ok(Campania._campo_ciudad(l).clima in (["sol", "lluvia", "nieve"] if l == "potosi" else ["sol", "lluvia"]), "clima en " + l)
 
 
 func _init() -> void:
@@ -176,7 +176,7 @@ func capitan(lugar := "humahuaca") -> Dictionary:
 	Campania.nueva("normal")
 	var e := Campania.e
 	e.jefe = "Güemes"; e.grado = 1; e.lugar = lugar; e.ataque = 99999
-	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40, cat = 1, exp = 3.0}, {tipo = "F", hombres = 25, cat = 1, exp = 3.0}, {tipo = "C", hombres = 25, cat = 1, exp = 3.0}, {tipo = "A", hombres = 10, cat = 1, exp = 3.0}]
+	e.ejercito = [{tipo = "G", hombres = 20, cat = 1, exp = 3.0}, {tipo = "I", hombres = 40, cat = 1, exp = 3.0}, {tipo = "F", hombres = 25, cat = 1, exp = 3.0}, {tipo = "C", hombres = 25, cat = 1, exp = 3.0}, {tipo = "A", hombres = 10, cat = 1, exp = 3.0}]
 	return e
 
 
@@ -285,7 +285,7 @@ func expediciones() -> void:
 	# Sin nadie en pie, la escolta sale de los heridos y no de la nada
 	e = capitan()
 	Campania.salir_expedicion("territorio")
-	e.ejercito = [{tipo = "G", hombres = 1}, {tipo = "I", hombres = 0, fuera = 9, cat = 1, exp = 3.0}]
+	e.ejercito = [{tipo = "G", hombres = 1, cat = 1, exp = 3.0}, {tipo = "I", hombres = 0, fuera = 9, cat = 1, exp = 3.0}]
 	Campania._acomodar()
 	ok(Campania.hombres() == 10 and Campania.en_pie() == 5, "escolta sin inventar hombres")
 	# Escondidos y agotados: se informa a los que desertan
@@ -470,7 +470,7 @@ func contratos() -> void:
 	ok(e.contrato.is_empty() and e.grado == 2 and Campania.leer_carta() == "vencido", "vencido")
 	antes = e.plata
 	# Sin lo que regalaron los generales, que quedan menos de 100 hombres
-	e.ejercito = [{tipo = "G", hombres = 20}, {tipo = "I", hombres = 40, cat = 0, exp = 0.0}, {tipo = "F", hombres = 30, cat = 0, exp = 0.0}]
+	e.ejercito = [{tipo = "G", hombres = 20, cat = 1, exp = 3.0}, {tipo = "I", hombres = 40, cat = 0, exp = 0.0}, {tipo = "F", hombres = 30, cat = 0, exp = 0.0}]
 	Campania.firmar()
 	ok(e.plata == antes and not e.contrato.is_empty() and Campania.hombres() == 100, "después de vencido no hay adelanto, pero sí gente")
 	for vez in 3:
@@ -484,7 +484,7 @@ func contratos() -> void:
 		ok(e.plata == antes + 450, "cumplir devuelve el adelanto")
 	ok(Campania.GRADOS[e.grado].nombre == "Coronel" and Campania.tope() == 320, "coronel")
 	# Los rivales crecen con el grado y entran en sus unidades
-	e.ejercito = [{tipo = "G", hombres = 50}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "F", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "A", hombres = 20, cat = 1, exp = 3.0}]
+	e.ejercito = [{tipo = "G", hombres = 50, cat = 1, exp = 3.0}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "I", hombres = 50, cat = 1, exp = 3.0}, {tipo = "F", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "C", hombres = 50, cat = 1, exp = 3.0}, {tipo = "A", hombres = 20, cat = 1, exp = 3.0}]
 	ok(Campania.cuantos({clase = "patrulla", k = 1.0}) == 273 and Campania.cuantos({clase = "ejercito", k = 1.25}) == 320 and Campania.cuantos({clase = "bandidos", k = .8}) == 40, "topes de coronel")
 	for n in range(60, 321):
 		var suma := 0

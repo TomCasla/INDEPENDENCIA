@@ -12,14 +12,23 @@ MPFB, SALIDA = sys.argv[1], sys.argv[2]
 AQUI = os.path.dirname(os.path.abspath(__file__))
 # de cada hombre, qué partes se sacan
 QUIENES = {
-    "patriota": "cabeza_0,torso,piernas,manos,correaje,cinturon,faldon,charreteras,morrion,mochila,cartuchera,vaina,cantimplora",
+    "patriota": "cabeza_0,torso,piernas,manos,correaje,cinturon,faldon,charreteras,morrion,mochila,cartuchera,vaina,cantimplora,elite,gorra,vincha,bordado,banda,estrella,medallas",
     "realista": "cabeza_1",
     "artillero": "cabeza_2",
     "miliciano": "cabeza_3,poncho,chiripa,sombrero",
-    "tambor": "cabeza_4",
+    "tambor": "cabeza_4,tambor",
+    "gaucho_viejo": "cabeza_5",
+    "moreno": "cabeza_6",
+    "coya": "cabeza_7",
+    "enlistado": "torso_roto,piernas_roto,correaje_roto,rollo,morrion_roto",
+    "jinete": "piernas_jinete",
     "belgrano": "cabeza_belgrano,bicornio,faja,flecos",
     "guemes": "cabeza_guemes,sombrero_alzado",
     "jefe_realista": "cabeza_jefe",
+    "jugador": "cabeza_jugador",
+    "olaneta": "cabeza_olaneta",
+    "laserna": "cabeza_laserna",
+    "valdes": "cabeza_valdes",
 }
 tmp = tempfile.mkdtemp()
 
@@ -54,7 +63,7 @@ with ThreadPoolExecutor(4) as ex:
 
 
 
-def apoyar(nombres, base, sep, seguir=1.0):
+def apoyar(nombres, base, sep, seguir=1.0, tope=9.0):
     """Lo que va encima de la ropa se mueve igual que la ropa que tiene debajo, y siempre queda por afuera."""
     for lejos in (False, True):
         V, T, D = [], [], []
@@ -79,7 +88,7 @@ def apoyar(nombres, base, sep, seguir=1.0):
                 # con empate, el triángulo que mira para el mismo lado
                 j = np.argmin(dist - .002 * (N @ np.array(n[k])))
                 alto = (p - q[j]) @ N[j]
-                if alto < sep:
+                if alto < sep and dist[j] < tope:
                     v[k] = tuple(p + N[j] * (sep - alto))
                 peso = {}
                 for w, t in zip(bar[j], T[j]):
@@ -134,11 +143,14 @@ def recortar(nombre, fuera):
             i[:] = [x for t in range(0, len(i), 3) if not all(fuera(v[y]) for y in i[t:t + 3]) for x in i[t:t + 3]]
 
 
-apoyar(["correaje", "charreteras", "flecos"], ["torso"], .003)
+apoyar(["correaje", "charreteras", "flecos", "elite", "bordado", "banda", "estrella", "medallas", "tambor", "correaje_roto", "rollo"], ["torso"], .003)
+apoyar(["poncho"], ["torso"], .010, .02, .035)
 apoyar(["cinturon", "faja"], ["torso", "piernas"], .004)
 apoyar(["faldon"], ["piernas"], .012, .85)
-recortar("torso", lambda p: p[1] < .487)
-recortar("piernas", lambda p: p[1] > .5)  # el borde del pantalón, que asomaba por la cintura
+for q in ("torso", "torso_roto"):
+    recortar(q, lambda p: p[1] < .487)
+for q in ("piernas", "piernas_roto", "piernas_jinete"):
+    recortar(q, lambda p: p[1] > .5)  # el borde del pantalón, que asomaba por la cintura
 for nombre, lejos in list(partes):
     if nombre.startswith("cabeza") and not lejos:  # la piel de los hombros, que va debajo de la casaca
         recortar(nombre, lambda p: p[1] < .835 and (p[0] ** 2 + (p[2] + .01) ** 2) ** .5 > .047)

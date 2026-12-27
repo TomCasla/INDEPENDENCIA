@@ -53,14 +53,12 @@ func ascenso(x: Dictionary) -> void:
 	c.contar("%s te saluda desde el palco" % x.jefe)
 	c.mirar(2.6, Vector3(-2.0, .72, -.35), Vector3(-.2, .6, -1.3), Vector3(-2.05, .74, -.45), Vector3(.05, .6, -.95), 33)
 	await c.esperar(.5)
-	c.posar(yo, "venia")
-	c.girar(yo, -24, .4)
+	c.posar(yo, "venia_paso")
 	await c.esperar(.5)
 	c.posar(jefe, "venia")
 	await c.esperar(1.6)
 	await c.plano(2.2, Vector3(-.55, .52, .1), Vector3(-1.45, .5, -.85), Vector3(-.65, .52, -.02), Vector3(-1.45, .5, -.84), 32)
 	c.posar(yo, "paso")
-	yo.m.rotation.y = 0
 	# De arriba: todo el desfile, y el grado nuevo
 	c.cabeza = minf(largo * .5 + .6, 2.4)
 	c.contar("")
@@ -191,7 +189,7 @@ func defendida(x: Dictionary) -> void:
 	c.contar("%s sale a la calle" % x.lugar)
 	for i in 30:
 		var s := -1.0 if i % 2 else 1.0
-		var g := c.poner("M" if c.azar.randf() < .55 else "V", 0, s * c.azar.randf_range(1.8, 2.5), c.azar.randf_range(-7, -2.2), 0, "carga", c.azar.randi() % 24, 1, .68 if i % 9 == 0 else 1.0)
+		var g := c.poner("M" if c.azar.randf() < .55 else "V", 0, s * c.azar.randf_range(1.8, 2.5), c.azar.randf_range(-7, -2.2), 0, "carga", c.azar.randi() % 24 + (100 if i % 9 == 0 else 0), 1, .68 if i % 9 == 0 else 1.0)
 		g.vel = c.azar.randf_range(.9, 1.15)
 		c.caminar(g, c.azar.randf_range(-1.7, 1.7), c.azar.randf_range(-1.6, -.2), c.azar.randf_range(.8, 1.15), "carga", ["festejo", "saluda", "aplaude"][i % 3])
 	for g: Dictionary in tropa:
@@ -260,7 +258,10 @@ func _campamento(x: Dictionary) -> Array:
 	c.bandera(0, 1.35, -1.5, 2.2, .95)
 	if guemes:
 		Utileria.fuego(c.campo, c.fx, c.piso(1.25, .35), .65)
-		c.cosa(Utileria.carreta(), -2.6, -1.0, .5)
+		c.cosa(Figuras.carreta(), -2.9, -1.5, .9, Vector3.ONE * Cinematica.TAM)
+		c.bicho("buey", -1.9, -.75, 120)
+		c.bicho("buey", -2.75, -.35, 60)
+		c.bicho("vaca", 3.1, -1.1, -60)
 		for i in 4:  # los gauchos en el fogón
 			var a := -.6 + i * .75
 			var g := c.poner("I", 0, 1.25 + cos(a) * .62, .35 + sin(a) * .62, 0, "quieto", 0, 0)
@@ -404,7 +405,7 @@ func campo(x: Dictionary) -> void:
 			var g := c.poner("D", 1 if i == 2 and k else 0, de + k * .2, z, -90, "herido" if k else "ayuda", 0, 1)
 			c.caminar(g, de + k * .2 - 5, z + .3, .2, "herido" if k else "ayuda", "quieto")
 			g.fase = 0.0
-	c.cosa(Utileria.carreta(), -1.4, -3.3, .3, Vector3.ONE * .9)
+	c.cosa(Figuras.carreta(true), -1.9, -3.3, 1.9, Vector3.ONE * Cinematica.TAM)
 	for i in 3:
 		c.poner(["M", "V", "D"][i], 0, -.75 + i * .22, -3.0 - i * .1, 100, ["escucha", "habla", "quieto"][i], i * 7)
 	if x.que == "canon":
@@ -429,7 +430,7 @@ func campo(x: Dictionary) -> void:
 	c.contar("")
 	c.mirar(4.6, Vector3(-.95, .62, .35), Vector3(-1.55, .75, -.9), Vector3(-.3, 1.5, 2.6), Vector3(-.6, .5, -1.6), 42)
 	await c.esperar(.9)
-	c.posar(yo, "venia")
+	c.posar(yo, "venia_alto")
 	await c.esperar(3.6)
 
 
@@ -453,9 +454,11 @@ func camino(x: Dictionary) -> void:
 		g.fase = 0.0
 		c.caminar(g, g.x + 2.0, g.z, .5, "marcha", "quieto")
 	if t.id in ["carretera", "cura"]:
-		c.cosa(Utileria.carreta(), 1.7, -.8, .15)
+		c.cosa(Figuras.carreta(true), 2.75, -.95, -PI / 2 - .12, Vector3.ONE * Cinematica.TAM)
 	elif t.quien in ["vecina", "vecino"]:
-		c.cosa(Figuras.casa(absi(hash(t.id)) % 4), 2.1, -1.9, -.5, Vector3(2.1, 2.0, 2.0), .05)
+		c.cosa(c._casa_de({"quebrada": "quebrada", "monte": "monte"}.get(x.terreno, "valle"), hash(t.id)), 2.1, -1.9, -.5, Vector3.ONE * 1.12, .05)
+		c.bicho("llama" if x.terreno in ["quebrada", "puna"] else "vaca", -.95, -2.3, -50)
+		c.bicho("mula", 3.3, -.35, -100)
 	elif t.quien == "Güemes":
 		for i in 2:
 			c.poner("C", 0, 1.6 + i * .3, -.75 + i * .8, -90, "quieto", i * 4, 0)
@@ -495,7 +498,7 @@ func cierre(x: Dictionary) -> void:
 	c.mirar(tarda, Vector3(-.85, .5, -.5), Vector3(.1, .6, 5), Vector3(-1.0, .62, -.3), Vector3(.05, .72, .9), 40)
 	await c.esperar(tarda)
 	c.apagar("galope", .2)
-	c.posar(ch, "venia")
+	c.posar(ch, "venia_alto")
 	await c.esperar(.9)
 	# La carta, de cerca
 	var m := c.cosa(Utileria.carta(), 0, -.2)
@@ -522,7 +525,7 @@ func cierre(x: Dictionary) -> void:
 	c.contar("Tus mejores hombres marchan a Cuyo")
 	c.mirar(3.8, Vector3(-1.9, 1.05, 1.5), Vector3(.1, .6, 2.6), Vector3(-1.95, 1.1, 1.3), Vector3(.1, .55, 3.2), 44)
 	await c.esperar(1.2)
-	c.posar(queda, "venia")
+	c.posar(queda, "venia_alto")
 	await c.esperar(2.6)
 	c.cabeza = minf(largo * .5 + 1, 4.5)
 	c.contar("")

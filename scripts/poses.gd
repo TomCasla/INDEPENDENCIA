@@ -9,7 +9,8 @@ enum {PELVIS, TORSO, CABEZA, BRAZO_D, ANTE_D, BRAZO_I, ANTE_I, MUSLO_D, PIERNA_D
 	MANO_D = 32, MANO_I, DEDOS_D, DEDOS_I, RIENDA}
 const HUESOS := 37
 
-const HOMBRO := Vector3(.128, .785, 0)
+const HOMBRO := Vector3(.128, .785, 0)  # como están modelados
+const HOMBROS := .117  # al posar van más juntos, que si no quedaban de ropero
 const CADERA := Vector3(.056, .465, 0)
 const BRAZO := [.165, .16]  # largo del brazo y del antebrazo
 const PIERNA := [.215, .205]
@@ -32,6 +33,8 @@ class Pose:
 	var a0 := Vector3(-.15, .5, .08)
 	var a1 := Vector3(-.19, 1.24, -.22)
 	var con_arma := 1.0
+	## Hacia dónde queda el filo del sable o el caño del fusil, girando el arma sobre su largo.
+	var filo := Vector3(0, 1, .25)
 	## Lo que agarra cada mano: hacia dónde va el palo (cero: mano libre). Con algo agarrado, md y mi son el
 	## centro del puño y no la muñeca.
 	var gm := Vector3.ZERO
@@ -66,7 +69,7 @@ class Pose:
 
 	func mezcla(o: Pose, k: float) -> Pose:
 		var r := Pose.new()
-		for n: String in ["c", "gc", "t", "cab", "md", "mi", "pd", "pi", "fd", "fi", "rod", "gm", "gi", "cd", "ci", "vd", "vi", "ad", "ai", "abre", "a0", "a1", "con_arma", "b0", "b1", "con_baqueta", "gorro", "g_en", "g_giro", "suelto", "h", "gh", "cue", "tes", "cola", "monta"]:
+		for n: String in ["c", "gc", "t", "cab", "md", "mi", "pd", "pi", "fd", "fi", "rod", "gm", "gi", "cd", "ci", "vd", "vi", "ad", "ai", "abre", "a0", "a1", "filo", "con_arma", "b0", "b1", "con_baqueta", "gorro", "g_en", "g_giro", "suelto", "h", "gh", "cue", "tes", "cola", "monta"]:
 			r.set(n, lerp(get(n), o.get(n), k))
 		for i in 4:
 			r.patas[i] = (patas[i] as Vector3).lerp(o.patas[i], k)
@@ -84,21 +87,23 @@ const CUADROS := {
 	quieto = 24, marcha = 24, carga = 20, pelea = 22, apunta = 1, dispara = 14, recarga = 72, huida = 18, festejo = 18, firme = 1, clava = 1,
 	festejo_gorro = 24, festejo_dos = 20,
 	rodilla = 1, rodilla_tira = 14, redobla = 12, encabrita = 24, muere0 = 22, muere1 = 26, muere2 = 22, muere3 = 22, muere4 = 22, muere5 = 24,
-	alza = 34,
+	alza = 34, sacude = 16, cubre = 20,
 	desfila = 20, paso = 24, venia = 1, escucha = 24, habla = 40, mano = 1, entrega = 1, saluda = 20, aplaude = 14,
 	porta = 24, porta_anda = 20, inclina = 24, herido = 20, ayuda = 20,
 	quieto_dos = 24, pelea_dos = 26, ataca = 24, prende = 1, empuja = 24, espera = 24, botafuego = 24, anda = 24,
+	venia_paso = 24, venia_alto = 24,
 }
 ## Las poses de las cinemáticas, y quiénes las tienen. La gente del pueblo (V) solo tiene lo de GENTE.
 const DE_ESCENA := {
 	"desfila": ["I", "J", "S", "T"], "paso": ["C"], "venia": ["J", "C"], "escucha": ["J", "V"], "habla": ["J", "V", "C"], "mano": ["J", "V"], "entrega": ["J"],
 	"quieto_dos": ["I"], "pelea_dos": ["I"], "ataca": ["S"], "prende": ["S"], "empuja": ["S"], "espera": ["S"], "botafuego": ["S"], "anda": ["S"],
 	"saluda": ["V", "J", "C"], "festejo_gorro": ["I"], "festejo_dos": ["I"], "aplaude": ["V"], "porta": ["V"], "porta_anda": ["V"], "inclina": ["V"], "herido": ["V"], "ayuda": ["V"],
+	"venia_paso": ["C"], "venia_alto": ["C"],
 }
 const GENTE := ["quieto", "marcha", "carga", "festejo"]
 ## Lo que hacen los abanderados: N va a pie y L a caballo.
 const CON_BANDERA := ["quieto", "marcha", "carga", "pelea", "huida", "festejo", "firme", "desfila", "paso", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
-const UNA_VEZ := ["alza", "dispara", "recarga", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
+const UNA_VEZ := ["alza", "sacude", "cubre", "dispara", "recarga", "rodilla_tira", "encabrita", "muere0", "muere1", "muere2", "muere3", "muere4", "muere5"]
 const MUERTES := 6
 ## Lo que tarda en caer con cada muerte, en segundos. La 4 es la del cañonazo.
 const TARDA := [.95, 1.7, 1.15, 1.25, 1.1, 1.35]
@@ -153,7 +158,7 @@ const AL_PASO := [.17, .07, .62]
 static func avance(grupo: String, pose: String) -> float:
 	var p: Array = PASO.get(pose, [])
 	if grupo in ["C", "L"]:
-		p = AL_PASO if pose == "paso" else GALOPE
+		p = AL_PASO if pose in ["paso", "venia_paso"] else GALOPE
 	return 2 * p[0] / p[2] if p else 0.0
 
 
@@ -170,6 +175,8 @@ static func _golpe(k: float) -> float:
 static func armar(grupo: String, pose: String, k: float) -> Pose:
 	if pose.begins_with("muere"):
 		return _muere(grupo, int(pose.right(1)), k)
+	if pose in ["sacude", "cubre"]:
+		return _recibe(grupo, pose, k)
 	if grupo in ["C", "L"]:
 		return _agarrar(_jinete(pose, k, grupo == "L"))
 	var p := Pose.new()
@@ -294,26 +301,31 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 	if grupo == "J":
 		# Sable en la derecha
 		p.con_arma = 1
-		p.md = Vector3(-.2, .5, .08); p.a0 = p.md; p.a1 = p.md + Vector3(-.03, .9, -.22)
+		p.md = Vector3(-.19, .59, .15); p.a0 = p.md; p.a1 = p.md + Vector3(-.03, .9, -.2)
 		p.mi = Vector3(.16, .5, -.03) if pose == "quieto" else p.mi
 		match pose:
-			"desfila": p.md = Vector3(-.17, .58, .13); p.a0 = p.md; p.a1 = p.md + Vector3(.0, .9, -.16)
+			"desfila": p.md = Vector3(-.18, .6, .16); p.a0 = p.md; p.a1 = p.md + Vector3(.0, .9, -.14)
 			"venia": p.md = Vector3(-.06, .84, .2); p.a0 = p.md; p.a1 = p.md + Vector3(0, .9, .04); p.mi = Vector3(.19, .48, .0)
 			"entrega":
 				p.md = Vector3(-.13, .62, .24); p.mi = Vector3(.15, .62, .24)
 				p.a0 = Vector3(-.17, .63, .25); p.a1 = Vector3(.7, .64, .25)
 				p.t.x = .14; p.cab.x = .3
 			"escucha", "habla", "mano", "saluda": _conversa(p, pose, k)
-			"quieto": p.a1 = p.md + Vector3(.02 * o, .1, .9) - Vector3(0, .5, 0)
-			"carga", "huida": p.md = Vector3(-.2, 1.02, .12); p.a0 = p.md; p.a1 = p.md + Vector3(.04, .6, .7)
-			"festejo": p.md = Vector3(-.27, 1.0 + .05 * o, .1); p.a0 = p.md; p.a1 = p.md + Vector3(-.15 + .2 * o, .9, .1)
+			"quieto":
+				# El brazo suelto y la punta hacia el suelo, adelante
+				p.md = Vector3(-.2, .5, .05); p.a0 = p.md; p.a1 = p.md + Vector3(-.04 + .02 * o, -.6, .78)
+				p.cd = Vector3(-.5, -.3, -1)
+			"carga", "huida": p.md = Vector3(-.22, .86, .28 if pose == "carga" else .33); p.a0 = p.md; p.a1 = p.md + Vector3(.02, .75, .66)
+			"festejo": p.md = Vector3(-.25, 1.02 + .03 * o, .16); p.a0 = p.md; p.a1 = p.md + Vector3(-.06 + .12 * o, .9, -.03)
 			"alza":
 				# Baja la espada, toma impulso y la levanta de un golpe; queda apenas meciéndose
 				var baja := smoothstep(0, .3, k)
 				var sube := smoothstep(.34, .62, k)
 				var pasa := sin(clampf((k - .62) / .38, 0, 1) * PI) * .05
-				p.md = Vector3(-.2, .5, .08).lerp(Vector3(-.25, .56, -.02), baja).lerp(Vector3(-.19, 1.1, .06), sube)
-				var punta := Vector3(0, -.4, .9).lerp(Vector3(-.1, -.3, .75), baja).normalized().slerp(Vector3(-.13 + pasa, 1, .13).normalized(), sube)
+				p.md = Vector3(-.2, .5, .05).lerp(Vector3(-.24, .53, -.04), baja).lerp(Vector3(-.23, 1.04, .15), sube)
+				p.md.z += .3 * sin(sube * PI)  # sube por adelante, con el brazo estirado detrás de la hoja
+				p.cd = Vector3(-.5, -.3, -1).lerp(Vector3(-.45, -1, -.25), sube)
+				var punta := Vector3(-.04, -.6, .78).lerp(Vector3(-.1, -.3, .75), baja).normalized().slerp(Vector3(-.1 + pasa, 1, -.02).normalized(), sube)
 				p.a0 = p.md
 				p.a1 = p.md + punta * .92
 				p.t = Vector3(.1 * baja * (1 - sube) - .13 * sube, .18 * sube, 0)
@@ -321,11 +333,17 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 				p.c.y = .47 - .025 * baja * (1 - sube)
 				p.pi = Vector3(.07, .05, .12 * sube); p.pd = Vector3(-.07, .05, -.09 * sube)
 				p.mi = Vector3(.2, .5, .03).lerp(Vector3(.24, .56, .06), sube)
-			"pelea", "firme", "clava":
+			"firme", "clava":
+				# En guardia: el codo pegado y la punta hacia el otro
+				p.md = Vector3(-.17, .68, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.08, .72, .62)
+				p.mi = Vector3(.2, .6, -.02)
+			"pelea":
+				# Tajo: la hoja sale de atrás del hombro y la muñeca nunca se quiebra más allá del antebrazo
 				var a := lerpf(-.4, 1.9, (g + .4) / 1.4)
+				var hoja := lerpf(-.7, 1.3, (g + .4) / 1.4)
 				p.t.y = lerpf(-.35, .4, (g + .4) / 1.4)
 				p.md = Vector3(-.17, .8 + .23 * cos(a), .08 + .2 * sin(a)); p.a0 = p.md
-				p.a1 = p.md + Vector3(.1 + .1 * g, cos(a - .3), sin(a - .3))
+				p.a1 = p.md + Vector3(.1 + .1 * g, cos(hoja), sin(hoja))
 				p.mi = Vector3(.2, .6, -.02)
 		if pose != "entrega":
 			_empunar(p)
@@ -435,6 +453,35 @@ static func armar(grupo: String, pose: String, k: float) -> Pose:
 	return _agarrar(p)
 
 
+## Los que quedan en pie cuando les tiran: a uno le sacude el cuerpo una bala que pasó cerca, otro se agacha y se cubre.
+static func _recibe(grupo: String, pose: String, k: float) -> Pose:
+	var p := armar(grupo, "quieto", 0)
+	var golpe := smoothstep(0, .16, k) * (1 - smoothstep(.3, 1, k))
+	if grupo in ["C", "L"]:
+		# El caballo se asusta: levanta la cabeza y recula sobre las patas de atrás
+		p.gh.x = -.07 * golpe
+		p.cue = -.22 * golpe
+		p.tes = .2 * golpe
+		p.cola = Vector3(.3 * golpe, 0, .3 * sin(k * TAU * 2) * golpe)
+		p.t += Vector3((.3 if pose == "cubre" else -.12) * golpe, .15 * golpe, 0)
+		p.cab.x += .25 * golpe
+		return p
+	if pose == "sacude":
+		p.c += Vector3(.02, -.02, -.035) * golpe
+		p.t += Vector3(-.2, .35, .1) * golpe
+		p.cab += Vector3(.3, -.4, -.1) * golpe
+		p.pi += Vector3(.01, 0, -.05) * golpe
+		p.mi = p.mi.lerp(Vector3(.26, .66, .1), golpe) if grupo != "T" else p.mi
+	else:
+		var baja := smoothstep(0, .2, k) * (1 - smoothstep(.55, 1, k))
+		p.c += Vector3(0, -.075, -.02) * baja
+		p.t += Vector3(.42, -.15, 0) * baja
+		p.cab += Vector3(.4, .2, 0) * baja
+		p.pi += Vector3(.01, 0, .06) * baja
+		p.mi = p.mi.lerp(Vector3(.03, .84, .25), baja) if grupo != "T" else p.mi
+	return p
+
+
 ## Las manos que están cerca del arma o de los palillos se cierran sobre ellos.
 static func _agarrar(p: Pose) -> Pose:
 	for x: Array in [["md", "gm"], ["mi", "gi"]]:
@@ -459,6 +506,13 @@ static func _empunar(p: Pose) -> void:
 	var eje := (p.a1 - p.a0).normalized()
 	p.a0 = p.md + eje * .028
 	p.a1 = p.a0 + eje
+	# El filo y la guarda van para adelante con el sable parado, y para abajo cuando apunta al frente
+	p.filo = Vector3(0, -eje.z, eje.y)
+	# Los nudillos van del lado del filo, detrás de la guarda, y el codo cae: así el antebrazo empuja la hoja
+	var filo := (p.filo - eje * p.filo.dot(eje)).normalized()
+	p.vd = eje.cross(filo)
+	if p.cd == Vector3.ZERO:
+		p.cd = Vector3(-.45, -1, -.25)
 
 
 ## Pone el fusil: la culata en a0, apuntando hacia hacia, y las manos a tantos tramos de la culata.
@@ -524,6 +578,8 @@ static func _fusilero(p: Pose, pose: String, k: float, g: float) -> void:
 			var mano := Vector3(-.21, 1.02 + .05 * o, .11)
 			var eje := Vector3(-.08 + .05 * o, 1, .05).normalized()
 			_con_fusil(p, mano - eje * .2, eje, .2)
+			# El caño queda hacia él y el gatillo hacia afuera, del lado de los dedos
+			p.filo = Vector3(0, 0, -1)
 			p.mi = Vector3(.19, .92 + .1 * maxf(0, o), .16)
 			_puno_en_alto(p, o)
 		"festejo_gorro":
@@ -642,17 +698,20 @@ static func _hincar(p: Pose) -> void:
 	p.pd = Vector3(-.07, .05, -.24); p.fd = 1.1
 
 
+const ESTRIBO := Vector3(.208, .545, .085)  # dónde queda el tobillo: el estribo de herramientas/muestra/caballo.py está ahí
+
+
 static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 	var p := Pose.new()
 	var o := sin(k * TAU)
-	p.c = Vector3(0, .875, -.03)
-	p.pd = Vector3(-.165, .5, .08); p.pi = Vector3(.165, .5, .08)
-	p.fd = -.15; p.fi = -.15
-	p.rod = Vector3(0, .45, 1)
-	p.abre = .75
+	p.c = Vector3(0, .872, -.04)
+	p.pd = Vector3(-ESTRIBO.x, ESTRIBO.y, ESTRIBO.z); p.pi = ESTRIBO
+	p.fd = -.12; p.fi = -.12
+	p.rod = Vector3(0, .5, .62)  # el muslo pasa por encima del recado y la rodilla queda por afuera
+	p.abre = 1.25
 	p.gi = Vector3(-.25, 1, .45)  # el puño cerrado en las riendas, con el pulgar arriba
 	p.mi = Vector3(.045, 1.0, .235)
-	p.md = Vector3(-.19, .93, .14); p.a0 = p.md; p.a1 = p.md + Vector3(-.05, .9, -.25)
+	p.md = Vector3(-.2, 1.0, .16); p.a0 = p.md; p.a1 = p.md + Vector3(-.05, .9, -.2)
 	match pose:
 		"quieto":
 			p.cue = .05 * o
@@ -676,10 +735,10 @@ static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 			p.t.x = .3 - .09 * sin((k - .1) * TAU)
 			p.cab.x = -.22 + .05 * sin((k - .1) * TAU)
 			p.mi += Vector3(0, .0, .03 + .02 * sin((k - .3) * TAU))
-			p.md = Vector3(-.2, 1.24 + .012 * aire, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.03, .6 + .06 * aire, .75)
+			p.md = Vector3(-.2, 1.22 + .012 * aire, .36); p.a0 = p.md; p.a1 = p.md + Vector3(.03, .72 + .05 * aire, .7)
 			if pose == "marcha":
 				# Marchando lleva el sable al hombro
-				p.md = Vector3(-.2, 1.0 + .01 * aire, .13); p.a0 = p.md; p.a1 = p.md + Vector3(-.06, .9, -.2 + .04 * aire)
+				p.md = Vector3(-.2, 1.02 + .01 * aire, .2); p.a0 = p.md; p.a1 = p.md + Vector3(-.06, .9, -.2 + .04 * aire)
 				p.t.x -= .1
 			if pose == "huida":
 				p.t.x = .5
@@ -695,6 +754,13 @@ static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 			p.cola = Vector3(.12, 0, .15 * o)
 			p.c.x += .008 * o
 			p.t = Vector3(-.02 + .03 * sin(k * TAU * 2), 0, .03 * o)
+		"venia_paso", "venia_alto":
+			# El saludo de un general a caballo: el animal sigue al paso y él se da vuelta hacia la derecha; o espera quieto, respirando
+			p = _jinete("paso" if pose == "venia_paso" else "quieto", k)
+			if pose == "venia_paso":
+				p.t.y = -.3
+				p.cab.y = -.45
+			p.md = Vector3(-.09, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.01, .9, .05)
 		"venia":
 			p.md = Vector3(-.09, 1.24, .2); p.a0 = p.md; p.a1 = p.md + Vector3(.01, .9, .05)
 		"saluda", "habla":
@@ -712,13 +778,14 @@ static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 			p.cue = -.1 + .1 * o
 			p.cola = Vector3(.3, 0, .3 * o)
 			if pose == "festejo":
-				p.md = Vector3(-.18, 1.45 + .03 * o, .06); p.a0 = p.md; p.a1 = p.md + Vector3(.25 * o, .9, .05)
+				p.md = Vector3(-.2, 1.39 + .03 * o, .18); p.a0 = p.md; p.a1 = p.md + Vector3(.16 * o, .9, -.03)
 			else:
 				var g := _golpe(k)
 				var a := lerpf(-.5, 2.2, (g + .4) / 1.4)
 				p.t = Vector3(.12 + .15 * g, lerpf(.3, -.35, (g + .4) / 1.4), .12 * g)
 				p.md = Vector3(-.24, 1.18 + .22 * cos(a), .06 + .22 * sin(a)); p.a0 = p.md
-				p.a1 = p.md + Vector3(-.15, cos(a - .2), sin(a - .2))
+				var hoja := lerpf(-.7, 1.4, (g + .4) / 1.4)
+				p.a1 = p.md + Vector3(-.15, cos(hoja), sin(hoja))
 		"encabrita":
 			var s := sin(k * PI)
 			var sube := .8 * s + .06 * sin(k * TAU * 3) * s
@@ -736,9 +803,9 @@ static func _jinete(pose: String, k: float, bandera := false) -> Pose:
 			p.gm = Vector3.ZERO
 			var sube := smoothstep(.1, .5, k)
 			p.t.x *= .6
-			p.md = Vector3(-.19, .93, .14).lerp(Vector3(-.21, 1.42, .1), sube)
+			p.md = Vector3(-.19, .93, .14).lerp(Vector3(-.2, 1.4, .16), sube)
 			p.a0 = p.md
-			p.a1 = p.md + Vector3(-.05, .9, -.25).slerp(Vector3(-.12, .9, .1), sube)
+			p.a1 = p.md + Vector3(-.05, .9, -.25).slerp(Vector3(-.1, .9, -.02), sube)
 	if bandera:
 		# El cuento del asta va en la cuja del estribo derecho y la mano la sostiene a la altura del pecho
 		var inclina: float = {"quieto": 0.0, "paso": .04, "festejo": .05}.get(pose, .16)
@@ -867,10 +934,10 @@ static var _reposo: Array[Transform3D] = []
 ## La mano en la postura en que está modelada (la izquierda; la derecha es su espejo), en las medidas del cuerpo. Sale de
 ## herramientas/armar_modelos.py, que la escribe al terminar: el hueco del puño, hacia dónde queda el índice, hacia dónde
 ## mira la palma y el nudillo del medio.
-const PUNO := Vector3(.1985, .4079, .0018)
+const PUNO := Vector3(.1990, .4112, .0017)
 const PUNO_EJE := Vector3(-.0065, -.0023, .0255)
 const PALMA := Vector3(-.0127, -.0016, -.0034)
-const NUDILLO := Vector3(.2157, .4024, .0137)
+const NUDILLO := Vector3(.2153, .4060, .0130)
 const MUNECA := Vector3(.21, .475, 0)
 
 static var _manos := {}
@@ -949,12 +1016,12 @@ static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 	var cab := tor * Transform3D(Basis.from_euler(p.cab), Vector3(0, .35, 0))
 	r[CABEZA] = cab
 	for x: Array in [[-1.0, p.md, BRAZO_D, ANTE_D, p.gm, MANO_D, DEDOS_D, p.cd, p.vd, p.ad], [1.0, p.mi, BRAZO_I, ANTE_I, p.gi, MANO_I, DEDOS_I, p.ci, p.vi, p.ai]]:
-		var h := tor * (Vector3(HOMBRO.x * x[0], HOMBRO.y - .51, 0))
+		var h := tor * (Vector3((HOMBROS if _reposo else HOMBRO.x) * x[0], HOMBRO.y - .51, 0))
 		# Como no hay clavícula, el hombro entero sube y se junta un poco cuando la mano va arriba
 		var alza := clampf(((x[1] as Vector3).y - h.y - .04) / .2, 0, 1) * (1 - p.suelto)
 		h += tor.basis * Vector3(-x[0] * .006, .028, 0) * alza
 		var codo: Vector3 = x[7]
-		var polo := tor.basis * (codo if codo.length() > .1 else _codo_solo(x[0], alza))
+		var polo := tor.basis * (codo if codo.length() > .1 else _codo_solo(x[0], alza) * Vector3(.55 if _reposo and alza <= 0 else 1.0, 1, 1))
 		var mano := _mano(x[0])
 		var eje: Vector3 = x[4]
 		var muneca: Vector3 = x[1]
@@ -1008,7 +1075,7 @@ static func _armar_huesos(p: Pose, con_caballo: bool) -> Array[Transform3D]:
 				r[x[3]] = hueso(h, c[0], polo)
 				r[x[4]] = hueso(c[0], c[1], polo)
 				r[x[5]] = Transform3D(pie.basis, c[1])
-	r[ARMA] = hueso(p.a0, p.a1, Vector3(0, 1, .25)) if p.con_arma > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
+	r[ARMA] = hueso(p.a0, p.a1, p.filo) if p.con_arma > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
 	r[BAQUETA] = hueso(p.b0, p.b1, Vector3(0, .1, 1)) if p.con_baqueta > .5 else Transform3D(Basis.from_scale(Vector3.ONE * .0001), p.c)
 	var gorro := cab
 	if p.gorro > 0:

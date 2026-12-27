@@ -20,18 +20,26 @@ AZUL, ROJO, CREMA = (34, 43, 68), (122, 34, 32), (196, 184, 156)
 BASE = dict(semilla=7, casaca=AZUL, vivo=ROJO, pantalon=CREMA, pelo=(36, 24, 17), gorro="morrion", poncho=None, banda=None,
     sombrero=(46, 36, 30), mochila=True, correaje=True, arma="fusil", jefe=False, montado=False, barba=.85, bigote=1.0,
     rasgos={}, peinado=None, alzado=False, claro=1.0, iris=(58, 36, 22), faja=None, botas_altas=False, chiripa=False, botas=(34, 29, 27), escarapela=((116, 172, 223), (228, 224, 212)),
-    cuerpo=(.6, .15, .25), gordo=0.0)
+    cuerpo=(.6, .15, .25), gordo=0.0, pueblo=False, mujer=False, edad="young", vejez=0.0, melena=0.0, bigote_forma="fino", curtido=.6,
+    patillas=.35, roto=False, sufijo="", extras=())
+# Los criollos del norte: pómulos altos, nariz fuerte, ojos entornados por el sol
+GAUCHO = {"cheek/?-cheek-bones-incr": .55, "cheek/?-cheek-volume-decr": .35, "nose/nose-hump-incr": .35, "nose/nose-scale-depth-incr": .25, "eyes/?-eye-height2-decr": .5,
+    "eyebrows/eyebrows-trans-down": .35, "chin/chin-bones-incr": .35, "head/head-rectangular": .25, "mouth/mouth-laugh-lines-in": .5}
+# La gente del pueblo (la ropa está en vecinos.py): sin uniforme, con la camisa abierta y alpargatas
+PUEBLO = dict(pueblo=True, gorro="sombrero", mochila=False, correaje=False, arma="", botas=(120, 92, 62))
+VECINA = dict(PUEBLO, mujer=True, barba=0.0, bigote=0.0)
 JEFE = dict(jefe=True, gorro="bicornio", mochila=False, correaje=False, arma="sable", botas_altas=True, barba=.15, bigote=0.0)
 JINETE = dict(montado=True, mochila=False, arma="sable", botas_altas=True)
 VARIANTES = {
-    "patriota": {},
-    "realista": dict(semilla=11, casaca=(126, 38, 34), vivo=(214, 200, 164), pantalon=(190, 186, 172), pelo=(52, 34, 20),
+    "patriota": dict(rasgos=dict(GAUCHO, **{"nose/nose-width2-incr": .3}), vejez=.25, cuerpo=(.45, .1, .45), bigote_forma="grueso", patillas=1.0,
+        extras=("elite", "gorra", "vincha", "bordado", "banda", "estrella", "medallas")),
+    "realista": dict(rasgos=dict(GAUCHO, **{"nose/nose-point-down": .35, "head/head-oval": .3}), vejez=.12, bigote_forma="caido", patillas=1.0, semilla=11, casaca=(126, 38, 34), vivo=(214, 200, 164), pantalon=(190, 186, 172), pelo=(52, 34, 20),
         escarapela=((150, 30, 28), (150, 30, 28)), cuerpo=(.9, 0, .1), barba=.6, bigote=.7),
-    "miliciano": dict(semilla=23, casaca=(150, 138, 112), pantalon=(104, 88, 66), poncho=(70, 108, 140), banda=(206, 190, 150),
+    "miliciano": dict(rasgos=dict(GAUCHO, **{"nose/nose-scale-vert-incr": .3}), vejez=.35, melena=.075, bigote_forma="grueso", pelo_barba=True, semilla=23, casaca=(150, 138, 112), pantalon=(104, 88, 66), poncho=(70, 108, 140), banda=(206, 190, 150),
         gorro="sombrero", mochila=False, chiripa=True, botas=(112, 82, 54), botas_altas=True, barba=1.0, cuerpo=(.45, .15, .4)),
-    "artillero": dict(semilla=31, casaca=(28, 34, 52), pantalon=(30, 36, 54), arma="lanada", mochila=False, pelo=(24, 16, 12),
+    "artillero": dict(rasgos={"head/head-square": .4, "cheek/?-cheek-bones-incr": .3, "eyes/?-eye-height2-decr": .35, "nose/nose-flaring-incr": .4}, vejez=.2, claro=.8, bigote_forma="grueso", semilla=31, casaca=(28, 34, 52), pantalon=(30, 36, 54), arma="lanada", mochila=False, pelo=(24, 16, 12),
         cuerpo=(.3, .6, .1), gordo=.35, barba=.9),
-    "tambor": dict(semilla=41, casaca=ROJO, vivo=(40, 52, 92), pantalon=(40, 48, 74), arma="tambor", mochila=False,
+    "tambor": dict(rasgos={"head/head-oval": .4, "cheek/?-cheek-bones-incr": .3, "eyes/?-eye-height2-decr": .2}, curtido=.2, patillas=0, extras=("tambor",), semilla=41, casaca=ROJO, vivo=(40, 52, 92), pantalon=(40, 48, 74), arma="tambor", mochila=False,
         barba=0.0, bigote=0.0, cuerpo=(.6, .1, .3)),
     "belgrano": dict(JEFE, semilla=51, casaca=(26, 32, 52), vivo=ROJO, pelo=(96, 62, 36), faja=(116, 172, 223),
         cuerpo=(1.0, 0, 0), barba=0.0, peinado="belgrano", claro=1.07, iris=(62, 80, 94),
@@ -52,6 +60,37 @@ VARIANTES = {
     "jinete_miliciano": dict(JINETE, semilla=97, casaca=(150, 138, 112), pantalon=(104, 88, 66), poncho=(140, 32, 28),
         banda=(30, 26, 28), gorro="sombrero", chiripa=True, botas=(112, 82, 54), barba=1.0, cuerpo=(.45, .15, .4)),
 }
+VARIANTES.update({
+    # Las otras caras de la tropa
+    "gaucho_viejo": dict(semilla=121, rasgos=dict(GAUCHO, **{"nose/nose-point-down": .4, "chin/chin-prominent-incr": .3}), vejez=.85, cuerpo=(.55, 0, .45), melena=.06, barba=.5, bigote_forma="caido", patillas=1.0,
+        pelo=(150, 144, 136), curtido=1.0),
+    "moreno": dict(semilla=127, rasgos={"cheek/?-cheek-bones-incr": .3, "eyes/?-eye-height2-decr": .3, "head/head-oval": .3, "chin/chin-bones-incr": .3}, vejez=.15, cuerpo=(.05, .95, 0), claro=.5, barba=.3, bigote=.8, pelo=(18, 14, 12)),
+    "coya": dict(semilla=131, rasgos={"cheek/?-cheek-bones-incr": .8, "nose/nose-hump-incr": .5, "nose/nose-width2-incr": .3, "eyes/?-eye-height2-decr": .45, "head/head-square": .3, "mouth/mouth-laugh-lines-in": .4},
+        vejez=.4, cuerpo=(.05, 0, .95), claro=.86, barba=0.0, bigote=0.0, patillas=0, melena=.085, curtido=.9, pelo=(20, 15, 13)),
+    # Los enlistados: el uniforme roto y remendado, sin cuello, y las piernas al aire
+    "enlistado": dict(semilla=137, roto=True, sufijo="_roto", vivo=ROJO),
+    "jinete": dict(JINETE, semilla=81, sufijo="_jinete"),
+    # Los jefes, cada uno con su cara
+    "jugador": dict(JEFE, semilla=141, pelo=(40, 27, 19), cuerpo=(.8, 0, .2), peinado="jugador", bigote=.8, barba=.45, bigote_forma="fino", patillas=1.0, vejez=.1,
+        rasgos={"cheek/?-cheek-bones-incr": .35, "chin/chin-bones-incr": .5, "head/head-rectangular": .3, "eyes/?-eye-height2-decr": .3, "nose/nose-hump-incr": .2}),
+    # Olañeta: comerciante vasco metido a general; macizo, de cuello ancho, cejas y patillas negras
+    "olaneta": dict(JEFE, semilla=143, pelo=(34, 25, 20), cuerpo=(1.0, 0, 0), gordo=.55, peinado="olaneta", barba=.8, patillas=1.6, vejez=.45, curtido=.7, iris=(48, 32, 20),
+        rasgos={"head/head-square": .7, "head/head-fat-incr": .5, "chin/chin-width-incr": .6, "chin/chin-jaw-drop-incr": .3, "nose/nose-width2-incr": .5, "nose/nose-volume-incr": .3, "eyebrows/eyebrows-trans-down": .7,
+                "eyes/?-eye-bag-incr": .5, "neck/neck-double-incr": .6, "mouth/mouth-angles-down": .2, "eyes/?-eye-height2-decr": .4}),
+    # La Serna: el virrey, cerca de los cincuenta; cara larga, nariz fina y pelo cano peinado hacia adelante
+    "laserna": dict(JEFE, semilla=147, pelo=(186, 180, 172), cuerpo=(1.0, 0, 0), peinado="laserna", barba=0.0, patillas=1.0, vejez=.6, claro=1.06, iris=(84, 98, 104), curtido=.35,
+        rasgos={"head/head-oval": .6, "head/head-scale-vert-incr": .4, "nose/nose-scale-vert-incr": .6, "nose/nose-hump-incr": .7, "nose/nose-width2-decr": .4, "cheek/?-cheek-volume-decr": .5, "chin/chin-prominent-incr": .4,
+                "forehead/forehead-scale-vert-incr": .5, "mouth/mouth-upperlip-volume-decr": .6, "mouth/mouth-lowerlip-volume-decr": .3, "eyes/?-eye-eyefold-down": .4}),
+    # Valdés: joven, flaco y curtido por las marchas; bigote y pelo enrulado
+    "valdes": dict(JEFE, semilla=149, pelo=(70, 44, 26), cuerpo=(1.0, 0, 0), peinado="valdes", barba=.7, bigote=1.0, bigote_forma="grueso", patillas=1.3, vejez=.12, curtido=.9, iris=(74, 60, 34), gorro="sombrero",
+        rasgos={"head/head-triangular": .5, "cheek/?-cheek-volume-decr": .8, "cheek/?-cheek-bones-incr": .5, "nose/nose-scale-depth-incr": .4, "nose/nose-point-up": .2, "chin/chin-triangle": .5, "eyes/?-eye-scale-incr": .2,
+                "eyebrows/eyebrows-angle-up": .4, "head/head-scale-horiz-decr": .3}),
+    "vecino": dict(PUEBLO, semilla=101, pelo=(36, 24, 17), cuerpo=(.45, .1, .45)),
+    "viejo": dict(PUEBLO, semilla=103, edad="old", pelo=(150, 144, 136), barba=1.0, bigote=1.0, pelo_barba=True, cuerpo=(.6, 0, .4)),
+    "vecina": dict(VECINA, semilla=107, cuerpo=(.45, .05, .5), rasgos={"head/head-oval": .5, "mouth/mouth-lowerlip-volume-incr": .3}),
+    "vecina2": dict(VECINA, semilla=109, cuerpo=(.8, .1, .1), rasgos={"head/head-round": .4}),
+    "vieja": dict(VECINA, semilla=113, edad="old", pelo=(146, 140, 134), cuerpo=(.4, .1, .5), gordo=.4),
+})
 VARIANTE = sys.argv[3] if len(sys.argv) > 3 else "patriota"
 # Modo juego (lo usa herramientas/armar_modelos.py): sin pelo de a uno y con menos detalle; sale en partes
 JUEGO = len(sys.argv) > 4
@@ -81,12 +120,17 @@ def target(nombre, peso):
 
 
 # Hombre joven, criollo (mezcla), delgado y curtido
-for _n, _w in zip(("caucasian", "african", "asian"), V["cuerpo"]):
-    if _w:
-        target("macrodetails/%s-male-young" % _n, _w)
-target("macrodetails/universal-male-young-averagemuscle-averageweight", 1.0 - V["gordo"])
-if V["gordo"]:
-    target("macrodetails/universal-male-young-averagemuscle-maxweight", V["gordo"])
+_sexo = "female" if V["mujer"] else "male"
+EDADES = [(V["edad"], 1.0 - V["vejez"]), ("old", V["vejez"])]   # la vejez arruga y afloja la cara
+for _e, _k in EDADES:
+    if not _k:
+        continue
+    for _n, _w in zip(("caucasian", "african", "asian"), V["cuerpo"]):
+        if _w:
+            target("macrodetails/%s-%s-%s" % (_n, _sexo, _e), _w * _k)
+    target("macrodetails/universal-%s-%s-averagemuscle-averageweight" % (_sexo, _e), (1.0 - V["gordo"]) * _k)
+    if V["gordo"]:
+        target("macrodetails/universal-%s-%s-averagemuscle-maxweight" % (_sexo, _e), V["gordo"] * _k)
 for _n, _w in V["rasgos"].items():
     for _l in (("l", "r") if "?" in _n else ("",)):
         target(_n.replace("?", _l), _w)
@@ -145,7 +189,7 @@ CUERO_PARDO = mat("cuero_pardo", (96, 62, 38), .55)
 FIELTRO = mat("fieltro", (28, 26, 28), .8)
 PIEL = mat("piel", (176, 122, 90), .52)
 PELO = mat("pelo", V["pelo"], .75)
-OJO = mat("ojo", (222, 214, 204), .2)
+OJO = mat("ojo", (196, 184, 170), .2)
 IRIS = mat("iris", V["iris"], .15)
 LABIO = mat("labio", (146, 86, 72), .45)
 BRONCE = mat("bronce", (178, 138, 70), .38, .9)
@@ -183,7 +227,9 @@ for hueso, lista in pesos.items():
 
 # ---------- cortes para que los bordes de la ropa queden prolijos ----------
 cintura = J["pelvis"].z + .085
-boca_bota = J["l-knee"].z + (.075 if V["botas_altas"] else -.035)
+boca_bota = J["l-knee"].z + (.075 if V["botas_altas"] else -.035) if not V["pueblo"] else J["l-ankle"].z + .055
+if V["roto"]:
+    boca_bota = J["l-ankle"].z + .15
 cuello_z = J["neck"].z + .022
 def muneca(lado):
     a, b = J[lado + "-elbow"], J[lado + "-hand"]
@@ -199,7 +245,7 @@ def cortar(co, no, cerca=None):
 
 cortar(Vector((0, 0, cintura)), Vector((0, 0, 1)), lambda c: abs(c.x) < .28)
 cortar(Vector((0, 0, boca_bota)), Vector((0, 0, 1)))
-escote = cuello_z - .024
+escote = cuello_z - (.05 if V["pueblo"] else .024)
 cortar(Vector((0, 0, escote)), Vector((0, 0, 1)), lambda c: abs(c.x) < .2)
 for lado, s in (("l", 1), ("r", -1)):
     co, no = muneca(lado)
@@ -213,12 +259,22 @@ def peso_de(o, v, prefijos):
     return sum(g.weight for g in v.groups if o.vertex_groups[g.group].name.startswith(prefijos))
 
 
+def rasgado(c, k=1.0):
+    """Cuánto entra o sale un borde deshilachado en ese lugar."""
+    a = math.atan2(c.y, abs(c.x) - .1)
+    return k * (.022 * math.sin(a * 5 + c.x * 9) + .016 * math.sin(a * 11 + 2) + .01 * math.sin(a * 23))
+
+
 def zona(c, p):
     """Qué prenda tapa esta cara. c es el centro y p el vértice representativo."""
     brazo = abs(c.x) > .17 and c.z > J["pelvis"].z - .1
+    if V["pueblo"] and c.z < cintura + .08 and abs(c.x) < .27:  # la cadera, que en las mujeres es más ancha
+        brazo = False
     if brazo:
         co, no = muneca("l" if c.x > 0 else "r")
         t = (c - co).dot(no)
+        if V["roto"] and c.x < 0 and t > -.13 + rasgado(Vector((c.z * 6, c.y * 6, 0)), 1.2) and abs(c.x) > .3:
+            return "piel"   # la manga derecha, arrancada
         if t > 0 and abs(c.x) > .3:
             return "piel"
         return "puno" if t > -.075 and abs(c.x) > .3 else "casaca"
@@ -260,12 +316,26 @@ def prenda(nombre, material, quiero, grosor, suavizar=0, arrugas=0.0, factor=.5)
     return o
 
 
-casaca = prenda("casaca", PANO_CASACA, lambda c: zona(c, None) in ("casaca", "puno"), .012, 3, .0028)
+casaca = prenda("casaca", PANO_CASACA, lambda c: zona(c, None) in ("casaca", "puno"), (.013 if V["mujer"] else .02) if V["pueblo"] else .012, 3, .0045 if V["pueblo"] else .0028)
 punos = prenda("punos", PANO_ROJO, lambda c: zona(c, None) == "puno", .0165, 1)
-pantalon = prenda("pantalon", LIENZO, lambda c: c.z < cintura + .02 and c.z > boca_bota - .004 and abs(c.x) < .3 and zona(c, None) != "puno" and c.z < cintura + .02, .0105, 4, .0032)
+pantalon = prenda("pantalon", LIENZO, lambda c: c.z < cintura + .02 and c.z > boca_bota - .004 + (rasgado(c, 1.6) + .02 * (c.x > 0) if V["roto"] else 0) and abs(c.x) < .3 and zona(c, None) != "puno" and c.z < cintura + .02, .021 if V["pueblo"] else .0105, 4, .005 if V["pueblo"] else .0032)
+
+if V["roto"]:  # remiendos de otra tela, agujeros y el pecho abierto sobre la camisa
+    PARCHES = [mat("parche1", (124, 100, 66), .97), mat("parche2", (88, 84, 78), .97), mat("camisa_sucia", (150, 138, 112), .95), PIEL]
+    for o, puntos in ((casaca, ((J["l-elbow"], .055, 0), (J["r-shoulder"] + Vector((.03, -.07, -.05)), .045, 1), (Vector((.09, .1, cintura + .16)), .06, 0), (Vector((.1, -.1, cintura + .08)), .04, 1), (J["r-elbow"] + Vector((0, .03, 0)), .03, 3))),
+                      (pantalon, ((J["l-knee"] + Vector((0, -.04, .02)), .06, 1), (J["r-knee"] + Vector((0, -.05, .03)), .042, 3), (J["r-upper-leg"] + Vector((-.03, -.06, -.14)), .05, 0), (J["l-upper-leg"] + Vector((.05, 0, -.2)), .035, 3)))):
+        for p in PARCHES:
+            o.data.materials.append(p)
+        for p in o.data.polygons:
+            for en, r, cual in puntos:
+                if (p.center - en).length < r * (1 + .25 * math.sin(p.center.x * 170) * math.sin(p.center.z * 190)):
+                    p.material_index = cual + 1
+            abre = p.center.z - (cintura + .17)
+            if o is casaca and p.center.y < J["neck"].y - .02 and abre > 0 and abs(p.center.x + .008) < .012 + .20 * abre:
+                p.material_index = 3 if p.center.z < cuello_z - .055 else 4
 
 # Botas: la caña sale de la pierna y el pie se hace aparte, sin dedos
-botas = prenda("botas", BOTA, lambda c: .085 < c.z < boca_bota, .0165, 8)
+botas = prenda("botas", PIEL if V["roto"] else BOTA, lambda c: .085 < c.z < boca_bota + (.09 if V["roto"] else 0), .003 if V["roto"] else .0165, 2 if V["roto"] else 8)
 
 
 def pie(l, s_):
@@ -308,6 +378,10 @@ bm = bmesh.new()
 bm.from_mesh(cuerpo.data)
 def tapada(f):
     c = f.calc_center_median()
+    if abs(c.x) > .3 and not V["mujer"]:  # la muñeca, que se ve por la boca de la manga
+        co, no = muneca("l" if c.x > 0 else "r")
+        if (c - co).dot(no) > (-.22 if c.x < 0 else -.07):
+            return False
     return zona(c, None) != "piel" and not (abs(c.x) < .17 and c.z > escote - .035)
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if tapada(f)], context="FACES")
 # la cabeza más fina, para pintar pelo, cejas y barba
@@ -348,16 +422,31 @@ def tinte_piel(co, n):
     mezcla((1.08, .62, .6), math.exp(-((co.z - boca.z) / .0062) ** 2 - (co.x / .022) ** 2) * (co.y < boca.y + .012))  # labios
     for ojo in (ojo_l, ojo_r):
         ceja = math.exp(-((co.z - (ojo.z + .0215 - .12 * abs(co.x - ojo.x))) / .0042) ** 2 - ((co.x - ojo.x) / .023) ** 2)
-        mezcla((.17, .12, .09), ceja * frente * 1.4)
+        mezcla((.17, .12, .09), ceja * frente * (.4 if V["mujer"] else 1.4))
         mezcla((.82, .74, .72), math.exp(-((co - ojo).length / .024) ** 2) * .7)
     for x in (-.038, .038):
         mezcla((1.07, .86, .82), math.exp(-((co.x - x) / .022) ** 2 - ((co.z - boca.z - .035) / .022) ** 2) * frente)
     patilla = abs(co.x) > .058 and boca.z - .005 < co.z < ojo_l.z + .02 and co.y > ojo_l.y + .045
     oreja = abs(co.x) > .064 and boca.z - .01 < co.z < ojo_l.z + .025 and co.y < ojo_l.y + .125
-    pelo = co.z > ojo_l.z + .052 or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla
+    patilla = patilla or (V["patillas"] and abs(co.x) > .05 and boca.z + .03 - .045 * V["patillas"] < co.z < ojo_l.z + .02 and ojo_l.y + .034 < co.y < ojo_l.y + .075)
+    pelo = co.z > ojo_l.z + (.052 if not V["mujer"] else .08 + .45 * max(0, .06 - abs(co.x))) or (co.y > ojo_l.y + .085 and co.z > boca.z - .005) or patilla
     if pelo and not oreja and co.z > cuello_z:
         mezcla((.16, .13, .11) if sum(V["pelo"]) < 120 else (V["pelo"][0] / 190, V["pelo"][1] / 200, V["pelo"][2] / 215), 1)
     mezcla((1.06, .9, .86), math.exp(-((co - nariz).length / .02) ** 2))
+    # Lo que curten el sol y los años: surcos de la nariz a la boca, patas de gallo, frente, ojeras y mejillas hundidas
+    cur = V["curtido"] * (0 if V["mujer"] else 1) * frente
+    if cur and co.z > cuello_z:
+        ax = abs(co.x)
+        surco = math.exp(-((ax - (.017 + .55 * (nariz.z + .004 - co.z))) / .0035) ** 2) * (boca.z - .012 < co.z < nariz.z + .006)
+        mezcla((.58, .48, .44), surco * .8 * cur)
+        dz, dx = co.z - ojo_l.z, ax - ojo_l.x
+        if dx > .015:
+            mezcla((.6, .5, .46), .8 * cur * max(math.exp(-((dz - k_ * (dx - .012) * .55) / .0018) ** 2) for k_ in (-1, 0, 1)) * math.exp(-((dx - .026) / .009) ** 2))
+        mezcla((.66, .57, .53), .7 * cur * max(math.exp(-((dz - h_ - 2 * co.x * co.x) / .0022) ** 2) for h_ in (.036, .044)) * (ax < .04))
+        mezcla((.66, .56, .55), .75 * cur * math.exp(-((dz + .0155 + 3 * dx * dx) / .004) ** 2 - (dx / .017) ** 2))
+        mezcla((.74, .66, .62), .7 * cur * math.exp(-((ax - .046) / .012) ** 2 - ((co.z - boca.z - .017) / .02) ** 2))
+        mezcla((1.12, .98, .92), .6 * cur * math.exp(-((ax - .044) / .014) ** 2 - ((dz + .026) / .009) ** 2))
+        mezcla((.5, .42, .4), .8 * cur * math.exp(-((co.z - boca.z + .0005) / .0016) ** 2) * (ax < .024))
     ruido = 1 + (.025 if V["peinado"] else .07) * math.sin(co.x * 610) * math.sin(co.z * 540 + co.y * 300) + (.018 if V["peinado"] else .05) * math.sin(co.z * 170 + co.x * 230)
     mezcla((1.05, .93, .9), (co.z < cintura) * 1)  # manos curtidas
     return [c * ruido * V["claro"] for c in k]
@@ -408,7 +497,7 @@ for g in ("helper-l-eye", "helper-r-eye"):
     g2 = o.vertex_groups.new(name="head")
     g2.add(range(len(vs)), 1.0, "REPLACE")
     radio = max((v - centro).length for v in vs)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * (.47 if V["peinado"] else .44), location=Vector((centro.x, min(v.y for v in vs) + .0006, centro.z)), segments=8 if JUEGO else 16, ring_count=4 if JUEGO else 8)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * (.5 if V["peinado"] else .5), location=Vector((centro.x, min(v.y for v in vs) + .0006, centro.z)), segments=8 if JUEGO else 16, ring_count=4 if JUEGO else 8)
     iris = bpy.context.object
     iris.scale = (1, .22, 1)
     iris.data.materials.append(IRIS)
@@ -416,7 +505,7 @@ for g in ("helper-l-eye", "helper-r-eye"):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     iris.name = "iris_" + g
     if V["peinado"]:
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * .2, location=Vector((centro.x, min(v.y for v in vs) - .0012, centro.z)), segments=12, ring_count=6)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=radio * .22, location=Vector((centro.x, min(v.y for v in vs) - .0012, centro.z)), segments=12, ring_count=6)
         nina = bpy.context.object
         nina.scale = (1, .2, 1)
         nina.data.materials.append(mat("nina", (14, 10, 9), .1))
@@ -606,21 +695,31 @@ hombro_z = J["l-shoulder"].z
 hx = J["l-shoulder"].x
 
 # Correas cruzadas de cuero blanco (cartuchera y bayoneta)
-for s in ((1, -1) if V["correaje"] and not V["poncho"] and not V["montado"] else (-1,) if V["montado"] and not V["poncho"] else ()):
-    camino = [(s * hx * .74, hombro_z + .035), (s * hx * .42, pecho + .085), (0, pecho - .035), (-s * hx * .5, cintura + .07), (-s * hx * .56, cintura + .006)]
+for s in (() if V["roto"] else (1, -1) if V["correaje"] and not V["poncho"] and not V["montado"] else (-1,) if V["montado"] and not V["poncho"] else ()):
+    camino = [(s * hx * (.74 - 1.46 * i / 5), hombro_z + .035 + (cintura + .008 - hombro_z - .035) * i / 5) for i in range(6)]
     cinta("correa%d" % s, camino, .052, CUERO_BLANCO, .0075 + (.004 if s > 0 else 0))
     cinta("correa_atras%d" % s, camino, .052, CUERO_BLANCO, .0075 + (.004 if s > 0 else 0), False)
-placa = sobre(0, pecho - .035, sep=.017)
-if V["correaje"] and not V["poncho"] and not V["montado"]:
+if V["roto"]:  # una sola correa y la manta enrollada en bandolera
+    camino = [(hx * (.74 - 1.46 * i / 5), hombro_z + .035 + (cintura + .008 - hombro_z - .035) * i / 5) for i in range(6)]
+    for adelante in (True, False):
+        cinta("correa%d" % adelante, camino, .034, CUERO_PARDO, .0085, adelante)
+        rollo = [(-hx * .56, hombro_z + .045)] + [(-hx * (.56 - 1.30 * i / 5), hombro_z + .02 + (cintura - hombro_z - .02) * i / 5) for i in range(1, 6)]
+        fino_ = [(a[0] + (b[0] - a[0]) * i / 4, a[1] + (b[1] - a[1]) * i / 4) for a, b in zip(rollo, rollo[1:]) for i in range(4)] + [rollo[-1]]
+        o = cano("rollo%d" % adelante, [sobre(x, z, adelante, .026) for x, z in fino_], [.030 + .003 * math.sin(i * 1.9) for i in range(len(fino_))], MANTA, None, 9)
+        pesar_como(o)
+placa = sobre(0, hombro_z + .035 + (cintura - .027 - hombro_z) * .507, sep=.017)
+if V["correaje"] and not V["poncho"] and not V["montado"] and not V["roto"]:
     esfera("placa", placa, .024, BRONCE, "spine_03", (1, .22, 1.2))
 
 # Cinturón, vivo del frente, botones
 for adelante in (True, False):
     cinta("cinto%d" % adelante, [(-hx * .82, cintura + .012), (0, cintura + .008), (hx * .82, cintura + .012)], .042, CUERO_NEGRO, .0085, adelante)
 caja("hebilla", sobre(0, cintura + .009, sep=.016), (.05, .008, .04), BRONCE, "spine_01", ancho=.003)
-cinta("vivo", [(0, cuello_z - .045), (0, pecho), (0, cintura + .035)], .008, PANO_ROJO, .004, grueso=.003)
+cinta("vivo", [(0, cintura + .16 if V["roto"] else cuello_z - .045), (0, pecho), (0, cintura + .035)], .008, PANO_ROJO, .004, grueso=.003)
 for i in range(7):
     z = cuello_z - .062 - i * (cuello_z - .062 - cintura - .05) / 6
+    if V["roto"] and i in (0, 1, 2, 4):  # los que se cayeron
+        continue
     for x in (-.043, .043):
         esfera("boton", sobre(x * (1 - i * .055), z, sep=.008), .0082, BRONCE, "spine_03" if z > pecho - .05 else "spine_02", (1, .5, 1))
 
@@ -653,8 +752,11 @@ def aro_cuello(nombre, z0, z1, extra, material, abre, tope):
     m.thickness, m.offset = .005, 0
     return rigido(o, "neck_01")
 
-aro_cuello("cuello", escote - .03, cuello_z + .024, .013, PANO_ROJO, .026, .098)
-aro_cuello("corbatin", cuello_z - .012, cuello_z + .03, .003, CUERO_NEGRO, .006, .07)
+if V["roto"]:
+    aro_cuello("cuello", escote - .034, cuello_z - .004, .022, PANO_ROJO, .05, .104)
+else:
+    aro_cuello("cuello", escote - .03, cuello_z + .024, .013, PANO_ROJO, .026, .098)
+    aro_cuello("corbatin", cuello_z - .012, cuello_z + .03, .003, CUERO_NEGRO, .006, .07)
 
 # Faldones: cuelgan de la cintura, abiertos adelante, con vueltas rojas
 def faldon():
@@ -768,19 +870,23 @@ if V["gorro"] == "morrion":
     m.thickness, m.offset = .005, 0
     rigido(vis, "head")
     frente_y = cab_y - ry - .012
-    esfera("chapa", Vector((0, frente_y, base_z + .072)), .03, BRONCE, "head", (1, .18, 1.15))
+    if not V["roto"]:
+        esfera("chapa", Vector((0, frente_y, base_z + .072)), .03, BRONCE, "head", (1, .18, 1.15))
     # Escarapela celeste y blanca, y pompón
     for r, m_, dy in ((.027, ESC1, 0), (.018, ESC2, -.004), (.008, ESC1, -.008)):
         esfera("escarapela", Vector((0, frente_y - .006 + dy, base_z + .148)), r, m_, "head", (1, .25, 1))
-    esfera("pompon", Vector((0, cab_y - ry + .005, base_z + .232)), .021, PANO_ROJO, "head", (1, 1, 1.45))
-    cano("pompon_pie", [Vector((0, cab_y - ry + .005, base_z + .19)), Vector((0, cab_y - ry + .005, base_z + .215))], [.008], BRONCE, "head")
+    if not V["roto"]:
+        esfera("pompon", Vector((0, cab_y - ry + .005, base_z + .232)), .021, PANO_ROJO, "head", (1, 1, 1.45))
+    if not V["roto"]:
+        cano("pompon_pie", [Vector((0, cab_y - ry + .005, base_z + .19)), Vector((0, cab_y - ry + .005, base_z + .215))], [.008], BRONCE, "head")
     # Cordón blanco y barbijo
     for s in (1, -1):
         pts = []
         for i in range(21):
             a = math.radians(s * 92 * i / 20)
             pts.append(Vector((math.sin(a) * (rx + .02), cab_y - math.cos(a) * (ry + .02), base_z + .165 - .085 * math.sin(math.pi * i / 20))))
-        cano("cordon", pts, [.0048], BLANCO, "head", 8)
+        if not V["roto"]:
+            cano("cordon", pts, [.0048], BLANCO, "head", 8)
         menton = Vector((0, boca.y + .006, boca.z - .052))
         pts = [Vector((s * (rx + .003), cab_y - .03, base_z)), Vector((s * (rx - .005), cab_y - .045, ojo_l.z - .045)),
                Vector((s * .052, boca.y + .034, boca.z - .02)), Vector((s * .025, menton.y - .002, menton.z + .004)), menton + Vector((0, -.008, 0))]
@@ -789,6 +895,13 @@ if V["gorro"] == "morrion":
             for i in range(1, 6):
                 fino.append(a.lerp(b, i / 5))
         cano("barbijo", fino, [.0032], CUERO_NEGRO, "head", 6)
+    if V["roto"]:  # abollado y ladeado
+        for o in morrion + [vis]:
+            for v in o.data.vertices:
+                h_ = max(0, v.co.z - base_z - .03) / .17
+                v.co.x += .03 * h_ + .012 * h_ * math.sin(v.co.z * 60)
+                v.co.z -= (.03 + .16 * v.co.x) * h_
+                v.co.y += .014 * h_ * math.sin(v.co.x * 40 + 1)
 elif V["gorro"] == "sombrero":
     z0 = base_z + .012
     for o in [torno("copa", [((0, cab_y, z0 - .006), rx + .01, ry + .012), ((0, cab_y, z0 + .06), rx + .004, ry + .004), ((0, cab_y, z0 + .095), rx * .86, ry * .86), ((0, cab_y, z0 + .108), rx * .5, ry * .5)], SOMBRERO),
@@ -891,24 +1004,32 @@ if not V["jefe"] and not V["montado"]:
 
 # ---------- poncho, faja y chiripá ----------
 if V["poncho"]:
-    lados, filas = 72, 26
-    ts, listas = [j / (filas - 1) for j in range(filas)], (17, 18, 21, filas - 2)
-    if JUEGO:  # menos anillos, con las listas puestas justo, para no tener que decimarlo (se desdibujaban)
-        ts, listas = [0, .12, .26, .42, .56, .66, .71, .76, .81, .86, .91, .95, 1], (5, 7, 10)
-        lados, filas = 32, len(ts)
+    # Un paño cuadrado con un tajo: apoya en los hombros y de ahí cae derecho, con pliegues que nacen arriba y se abren
+    # abajo. Las puntas quedan adelante y atrás, y a los costados llega al codo.
+    ts, listas = [0, .10, .20, .28, .36, .46, .56, .64, .70, .76, .82, .88, .94, 1], (7, 9, 12)
+    lados, filas = 52, len(ts)
     vs, fs, idx = [], [], []
-    z_alto = cuello_z - .03
+    z_alto = cuello_z - .024
     for j in range(filas):
         t = ts[j]
         for k in range(lados):
             a = math.tau * k / lados          # 0 es el frente
-            fin = cintura + .14 - .33 * abs(math.cos(a)) ** 1.6
-            z = z_alto + (fin - z_alto) * t
-            h = max(0, min(1, (z_alto - z) / (z_alto - hombro_z + .025)))   # del cuello a los hombros
-            rx_ = .07 + (hx + .11 - .07) * h ** .5
-            ry_ = .08 + (.19 - .08) * h ** .45 + .03 * t
-            pliegue = 1 + .06 * math.sin(a * 11) * t + .025 * math.sin(a * 23 + 1) * t
-            vs.append(Vector((math.sin(a) * rx_ * pliegue, J["neck"].y + .005 - math.cos(a) * ry_ * pliegue, z)))
+            sn, cs = math.sin(a), math.cos(a)
+            fin = cintura + .11 - .30 * abs(cs) ** 1.4 + .012 * math.sin(a * 5 + 1)
+            forma = (abs(sn) ** 2.6 + abs(cs) ** 2.6) ** (-1 / 2.6)
+            hombro_x, hondo = (hx + .062) * forma, (.140 if cs > 0 else .140) * forma
+            baja = .052 + .05 * cs * cs            # lo que baja hasta el borde del hombro o del pecho
+            if t < .28:
+                s = t / .28
+                r1, r2 = .066 + (hombro_x - .066) * s, .076 + (hondo - .076) * s
+                z, q = z_alto - baja * s ** 1.7, 0
+            else:
+                q = (t - .28) / .72
+                r1, r2 = hombro_x + .035 * q ** .7, hondo + .03 * q
+                z = z_alto - baja + (fin - z_alto + baja) * q
+            onda = math.sin(a * 9 + .7 + .8 * math.sin(a * 2)) * .6 + math.sin(a * 16 + 2 * math.sin(a * 3)) * .4
+            pliegue = 1 + (.035 + .085 * q) * min(1, t / .3) * (onda if onda < 0 else onda ** 1.0 * .75)
+            vs.append(Vector((sn * r1 * pliegue, J["neck"].y + .005 - cs * r2 * pliegue, z)))
     for j in range(filas - 1):
         for k in range(lados):
             a, b = j * lados + k, j * lados + (k + 1) % lados
@@ -916,12 +1037,19 @@ if V["poncho"]:
             idx.append(1 if j in listas else 0)
     o = objeto("poncho", vs, fs, [PONCHO, BANDA], idx)
     m = o.modifiers.new("s", "SOLIDIFY")
-    m.thickness, m.offset = .007, 0
+    m.thickness, m.offset = .006, 0
     a_, b_ = o.vertex_groups.new(name="spine_03"), o.vertex_groups.new(name="spine_01")
+    br = {s_: o.vertex_groups.new(name="upperarm_" + l_) for l_, s_ in (("l", 1), ("r", -1))}
     for v in o.data.vertices:
-        t = max(0, min(1, (hombro_z - v.co.z) / (hombro_z - cintura)))
-        a_.add([v.index], 1 - t, "REPLACE")
-        b_.add([v.index], t, "REPLACE")
+        t = max(0, min(1, (hombro_z - .1 - v.co.z) / (hombro_z - .1 - cintura)))
+        # sobre el brazo, el paño lo acompaña
+        w = .92 * max(0, min(1, (abs(v.co.x) - hx * .55) / (hx * .42))) * max(0, min(1, (hombro_z + .07 - v.co.z) / .09))
+        if w > .02:
+            br[1 if v.co.x > 0 else -1].add([v.index], w, "REPLACE")
+            a_.add([v.index], 1 - w, "REPLACE")
+        else:
+            a_.add([v.index], 1 - t * .7, "REPLACE")
+            b_.add([v.index], t * .7, "REPLACE")
 if V["faja"] or V["chiripa"]:
     for adelante in (True, False):
         cinta("faja%d" % adelante, [(-hx * .8, cintura + .03), (0, cintura + .025), (hx * .8, cintura + .03)], .075, FAJA if V["faja"] else PANO_ROJO, .012, adelante)
@@ -929,6 +1057,8 @@ if V["faja"] or V["chiripa"]:
         for x in (-.11, -.085):
             p0 = sobre(x, cintura + .01, sep=.02)
             cano("punta_faja", [p0, p0 + Vector((-.012, -.012, -.1)), p0 + Vector((-.02, -.008, -.23))], [.022, .02, .016], FAJA, "pelvis", 8)
+
+exec(open(__file__.replace("soldado.py", "adornos.py")).read())
 
 # ---------- tinte, barro y desgaste ----------
 def desgaste(o):
@@ -939,6 +1069,10 @@ def desgaste(o):
         g = .5 + .5 * math.sin(co.x * 47 + co.z * 31) * math.sin(co.y * 53 - co.z * 61)
         h = .5 + .5 * math.sin(co.x * 193 + co.y * 71) * math.sin(co.z * 211 + co.x * 89)
         k = [1.0 + (g - .5) * .26 + (h - .5) * .14] * 3
+        if n == "pelo":  # mechas más claras y más oscuras
+            an = math.atan2(co.x, -(co.y - ojo_l.y - .06))
+            r_ = .5 + .5 * math.sin(an * 47 + 2.5 * math.sin(co.z * 60 + an * 3))
+            return [k[0] * (.62 + .75 * r_ * (.6 + .4 * h))] * 3
         if n == "lienzo":
             mancha = max(0, math.sin(co.x * 23 + co.z * 17 + 1) * math.sin(co.y * 29 - co.z * 37) - .15)
             k = [k[0] * (1 - .12 * mancha), k[1] * (1 - .17 * mancha), k[2] * (1 - .26 * mancha)]
@@ -948,6 +1082,8 @@ def desgaste(o):
         if n in ("pano_casaca", "lienzo", "poncho"):
             barro += .3 * roce * (.4 + h)
             barro += .22 * max(0, g * h - .35) * 2
+        if V["roto"]:  # mugre de meses
+            barro = barro * 1.5 + .75 * max(0, .5 * g + .5 * h - .3) + .5 * max(0, min(1, (J["l-knee"].z + .15 - co.z) / .4))
         tono = {"cuero_negro": (2.6, 2.1, 1.6), "pano_casaca": (1.5, 1.25, .95), "poncho": (1.35, 1.2, .95), "lienzo": (.66, .52, .37)}.get(n, (.8, .65, .48))
         if n not in ("piel", "ojo", "iris", "bronce", "hierro", "pelo"):
             k = [k[i] * (1 + (tono[i] - 1) * min(1, barro)) for i in range(3)]

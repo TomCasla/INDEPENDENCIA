@@ -9,6 +9,7 @@ signal _toque(cual: int)
 
 const Reglas := preload("res://scripts/reglas.gd")
 const Figuras := preload("res://scripts/figuras.gd")
+const Pueblo := preload("res://scripts/pueblo.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Utileria := preload("res://scripts/utileria.gd")
 const Escenario := preload("res://scripts/escenario.gd")
@@ -30,7 +31,7 @@ const LARGO := 26  # de la plaza
 const BORDE := 86.0  # las franjas negras de arriba y abajo
 ## Ciclos por segundo de cada pose, o lo que dura si es de una sola vez.
 const VEL := {"quieto": .13, "marcha": 2.0, "carga": 2.6, "festejo": 1.5, "saluda": .8, "aplaude": 2.4, "desfila": PASO_VEL, "porta_anda": PASO_VEL, "paso": PASO_VEL, "redobla": 1.05,
-	"habla": .22, "escucha": .16, "herido": .9, "ayuda": .9, "pelea": 1.6, "huida": 3.0, "porta": .13, "inclina": .3, "alza": 1.1, "encabrita": 1.1}
+	"habla": .22, "escucha": .16, "herido": .9, "ayuda": .9, "pelea": 1.6, "huida": 3.0, "porta": .13, "inclina": .3, "alza": 1.1, "encabrita": 1.1, "venia_paso": PASO_VEL, "venia_alto": .13}
 const UNA_VEZ := ["alza", "encabrita"]
 
 static var prisa := 1.0  # la usan las pruebas
@@ -109,6 +110,9 @@ func _empezar(x: Dictionary) -> void:
 	cam = Camera3D.new()
 	mundo.add_child(cam)
 	cam.current = true
+	if Opciones.alta():
+		cam.attributes = CameraAttributesPractical.new()
+		cam.attributes.dof_blur_far_enabled = true
 	var escenas: Object = load("res://scripts/escenas.gd").new(self)
 	await escenas.call(x.clase, x)
 	await fundir(true, .5 if not saltada else .2)
@@ -156,6 +160,22 @@ func cosa(malla: Mesh, x: float, z: float, giro := 0.0, tam := Vector3.ONE, baja
 	return m
 
 
+## Un animal suelto: vaca, buey, mula o llama. Mira como la gente, en grados.
+func bicho(cual: String, x: float, z: float, mira := 0.0) -> MeshInstance3D:
+	var m := cosa(Figuras.bicho(cual), x, z, deg_to_rad(mira), Vector3.ONE * TAM * azar.randf_range(.96, 1.04))
+	m.material_override = Figuras.animal()
+	return m
+
+
+## Una casa de la región, en la medida de la gente: puertas por donde se entra y ladrillos chicos.
+var _frente := 1.0  # cuánto mide de ancho la última que se pidió
+func _casa_de(tablero: String, k: int) -> ArrayMesh:
+	var l: Array = Pueblo.ESTILOS[Pueblo.DE_TABLERO.get(tablero, "cal")].fuera.filter(func(x): return x != "casona")
+	var que: String = l[absi(k) % l.size()]
+	_frente = {"teja": 1.45, "altos": 1.65, "altos_p": 1.6, "adobe": 1.42, "adobe_paja": 1.63, "adobe_patio": 1.75, "palo_paja": 1.63, "palo_chica": 1.23}[que]
+	return Pueblo.malla(que, not Pueblo.Naturaleza.rico())
+
+
 ## La plaza de una ciudad: el cabildo y la iglesia al fondo, casas a los costados y el arco por donde se entra.
 func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> void:
 	lugar(Reglas.PAISAJE_CIUDAD.get(tablero, "lomas"), hora, true, clima)
@@ -163,8 +183,8 @@ func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> voi
 	if grande:
 		cosa(Utileria.cabildo(), -4.0, -9.3)
 	else:
-		cosa(Figuras.casa(1), -2.7, -10.2, 0, Vector3(2.4, 2.4, 2.0))
-		cosa(Figuras.casa(2), -5.2, -10.4, 0, Vector3(2.4, 2.1, 2.0))
+		cosa(_casa_de(tablero, 0), -2.7, -10.2, 0, Vector3.ONE * 1.2)
+		cosa(_casa_de(tablero, 1), -5.2, -10.4, 0, Vector3.ONE * 1.2)
 	cosa(Figuras.campanario(-1), 3.1, -10.4, 0, Vector3.ONE * (3.2 if grande else 2.7))
 	cosa(Utileria.arco(), 0, -9.8)
 	for s: float in [-1.0, 1.0]:
@@ -172,14 +192,18 @@ func plaza(tablero: String, hora: String, fiesta := true, clima := "sol") -> voi
 			var z := -7.4 + i * 2.15
 			if absf(z + .95) < 1.0 and s < 0:
 				continue  # una calle
-			var y := azar.randf_range(1.95, 2.5)
-			cosa(Figuras.casa(azar.randi() % 4), s * (3.75 + azar.randf_range(-.08, .08)), z, [PI / 2, -PI / 2][int(s > 0)] + (azar.randi() % 2) * PI, Vector3(2.12, y, 2.05), .05)
+			var y := azar.randf_range(1.1, 1.24)
+			cosa(_casa_de(tablero, azar.randi()), s * (3.55 + azar.randf_range(-.06, .06)), z, [PI / 2, -PI / 2][int(s > 0)], Vector3(2.02 / _frente, y, 1.15), .05)
 			if azar.randf() < .7:
-				cosa(Figuras.casa(azar.randi() % 4), s * 6.1, z + 1, 0, Vector3(2.1, azar.randf_range(2, 2.9), 2.1), .05)
+				cosa(_casa_de(tablero, azar.randi()), s * 6.1, z + 1, 0, Vector3.ONE * 1.12 * azar.randf_range(1.0, 1.15), .05)
 		for i in 3:
-			cosa(Figuras.casa(azar.randi() % 4), s * (7 + i * 2.3), -11.5 - azar.randf() * 2, 0, Vector3(2.1, azar.randf_range(1.9, 2.8), 2.1), .05)
+			cosa(_casa_de(tablero, azar.randi()), s * (7 + i * 2.3), -11.5 - azar.randf() * 2, 0, Vector3.ONE * 1.12 * azar.randf_range(1.0, 1.2), .05)
 	for i in 5:
-		cosa(Figuras.casa(azar.randi() % 4), -5.0 + i * 2.5, -14.5, 0, Vector3(2.2, azar.randf_range(1.9, 2.5), 2.1), .05)
+		cosa(_casa_de(tablero, azar.randi()), -5.0 + i * 2.5, -14.5, 0, Vector3.ONE * 1.12 * azar.randf_range(1.0, 1.2), .05)
+	# En la calle del costado, una carreta con su yunta y las mulas de carga
+	cosa(Figuras.carreta(true), -4.75, -1.0, PI / 2, Vector3.ONE * TAM)
+	bicho("mula", -3.2, -1.55, 70)
+	bicho("mula", -3.45, -.35, 115)
 	if fiesta:
 		for z: float in [-6.6, -3.4, -.4, 2.6]:
 			var g := Utileria.guirnalda(Vector3(-2.75, 1.5, z), Vector3(2.75, 1.45, z + azar.randf_range(-.4, .4)))
@@ -226,7 +250,7 @@ func vecinos(cuantos: int, de := -7.5, a := 5.5, poses := ["saluda", "aplaude", 
 		if s < 0 and z > -1.9 and z < .3:
 			continue  # ahí se para el general
 		var chico := azar.randf() < .16 and fila == 0
-		var g := poner("M" if azar.randf() < .48 else "V", 0, s * (1.32 + fila * .3 + azar.randf_range(-.06, .06)), z, -90 * s + azar.randf_range(-22, 22), poses[azar.randi() % poses.size()], azar.randi() % 24, 1, .66 if chico else azar.randf_range(.93, 1.02))
+		var g := poner("M" if azar.randf() < .48 else "V", 0, s * (1.32 + fila * .3 + azar.randf_range(-.06, .06)), z, -90 * s + azar.randf_range(-22, 22), poses[azar.randi() % poses.size()], azar.randi() % 24 + (100 if chico else 0), 1, .66 if chico else azar.randf_range(.93, 1.02))
 		g.vel = azar.randf_range(.85, 1.15)
 		if fila == 2:
 			Cuerpos.detallar(g.m, false)
@@ -351,9 +375,9 @@ func _process(delta: float) -> void:
 				posar(g, "quieto")
 		elif ciclo > 0 and avanza > 0 and avanza < .5:
 			g.pasos = g.get("pasos", 0.0) + avanza / ciclo
-			k = fposmod(g.pasos + (g.fase * .035 if g.has("atras") and g.pose != "paso" else g.fase), 1)
-		elif g.has("atras") and g.pose in ["desfila", "porta_anda", "paso"]:
-			k = fposmod(_t * PASO_VEL + (g.fase if g.pose == "paso" else g.fase * .035), 1)  # la infantería, toda con el mismo pie
+			k = fposmod(g.pasos + (g.fase * .035 if g.has("atras") and not g.pose in ["paso", "venia_paso"] else g.fase), 1)
+		elif g.has("atras") and g.pose in ["desfila", "porta_anda", "paso", "venia_paso"]:
+			k = fposmod(_t * PASO_VEL + (g.fase if g.pose in ["paso", "venia_paso"] else g.fase * .035), 1)  # la infantería, toda con el mismo pie
 		else:
 			k = fposmod(_t * VEL.get(g.pose, 1.0) * g.vel + g.fase, 1)
 		Figuras.posar(g.m, g.pose, k, g.llega)
@@ -392,7 +416,18 @@ func _filmar(delta: float) -> void:
 	# Apenas un temblor, como si alguien la llevara
 	de += Vector3(sin(_t * .9), sin(_t * 1.3 + 1), 0) * .006
 	cam.fov = _plano.fov
-	cam.look_at_from_position(de, _plano.a.lerp(_plano.a2, k))
+	var mira: Vector3 = _plano.a.lerp(_plano.a2, k)
+	cam.look_at_from_position(de, mira)
+	enfocar(cam, de.distance_to(mira))
+
+
+## Desenfoca lo que está detrás de lo que se mira: mucho en los primeros planos y casi nada en los planos abiertos.
+static func enfocar(c: Camera3D, lejos: float) -> void:
+	var f := c.attributes as CameraAttributesPractical
+	if f:
+		f.dof_blur_far_distance = lejos * 1.3 + .25
+		f.dof_blur_far_transition = lejos * 1.6 + .5
+		f.dof_blur_amount = lerpf(.085, .02, smoothstep(1.2, 6.0, lejos))
 
 
 func esperar(dura: float) -> void:
