@@ -12,6 +12,8 @@ Música de combate: compuesta para este juego con el banco de sonidos FluidR3, d
 
 Espadas: armadas con sonidos de The Glest Team y The MegaGlest Team (megaglest.org).
 Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/licenses/by-sa/3.0). Se cortaron y mezclaron.
+Caballos, pasos, lluvia, fuego, gente, hachazos y derrumbes: armados con grabaciones de Wildfire Games para 0 A.D. (wildfiregames.com); los pájaros del campo, de The MegaGlest Team.
+Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/licenses/by-sa/3.0). Se cortaron y mezclaron.
 
 Disparos y cañones: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
 Copyright 2001-2024 Contributors to the Freedoom project.

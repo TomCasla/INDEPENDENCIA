@@ -1,5 +1,5 @@
-"""Arma los sonidos de las charlas: la pluma que acompaña cada frase y el campo de los encuentros. Obra propia.
-Los dos se repiten sin corte. Uso: python3 herramientas/armar_charla.py sonidos. Necesita numpy y ffmpeg."""
+"""Arma el sonido de las charlas: la pluma que acompaña cada frase. Obra propia.
+Se repite sin corte. Uso: python3 herramientas/armar_charla.py sonidos. Necesita numpy y ffmpeg."""
 import subprocess
 import sys
 import tempfile
@@ -45,22 +45,4 @@ def pluma(salida):
     guardar(x, salida, -9)
 
 
-def campo(salida):
-    """Viento entre los pastos y algunos pájaros."""
-    n = HZ * 12
-    s = np.arange(n) / HZ
-    viento = banda(az.normal(size=n), 120, 900) * (.6 + .4 * np.sin(2 * np.pi * s / 6))
-    x = viento / np.abs(viento).max() * .55
-    for t in (.8, 2.9, 3.3, 5.6, 7.9, 8.2, 10.4):
-        base = az.uniform(2600, 4200)
-        for k in range(az.integers(2, 5)):
-            m = int(HZ * .09)
-            u = np.arange(m) / HZ
-            f = base + 900 * np.sin(np.pi * u / .09) - 2500 * u
-            trino = np.sin(2 * np.pi * np.cumsum(f) / HZ) * np.sin(np.linspace(0, np.pi, m)) ** 2
-            poner(x, t + k * .12, trino * az.uniform(.12, .25))
-    guardar(x, salida, -5)
-
-
 pluma(sys.argv[1] + "/pluma.ogg")
-campo(sys.argv[1] + "/campo.ogg")
