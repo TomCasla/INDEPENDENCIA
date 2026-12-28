@@ -25,7 +25,10 @@ const ESTIRA := 1.55
 const FOV := 28.0
 const TAM := .78  # tamaño de los pueblos
 const JINETE := .88  # el general
-const LEJOS := 1.2  # con menos zoom que esto se ve el mapa entero y los pueblos son puntos
+## Hasta dónde se ve el terreno alrededor de los lugares y caminos de la campaña, en píxeles: entero hasta el primero
+## y perdido en el fondo desde el segundo. A lo ancho llega más lejos (ANCHO), porque la pantalla es apaisada.
+const BORDE := Vector2(75, 165)
+const ANCHO := 1.7
 
 const SUELO := "
 shader_type spatial;
@@ -39,13 +42,12 @@ uniform sampler2D todo : source_color, filter_linear_mipmap_anisotropic, repeat_
 uniform sampler2D detalle : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 tam_todo;
 uniform vec4 caja;  // la del detalle: esquina y tamaño
-uniform sampler2D bandos : filter_linear, repeat_disable;  // rojo: 0 patriota, 1 realista. Verde: si se juega
+uniform sampler2D bandos : filter_linear, repeat_disable;  // rojo: 0 patriota, 1 realista. Verde: si se juega. Azul: cuánto se ve
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 uniform sampler2D pasto : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D tierra : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D roca : source_color, repeat_enable, filter_linear_mipmap;
 uniform float cerca = 1.0;
-uniform float marco = 0.0;
 uniform vec3 fondo = vec3(0.034, 0.026, 0.019);
 varying vec3 p;
 float alto(vec2 w) { return textureLod(alturas, ((w - esquina) / paso + 0.5) / puntos, 0.0).r; }
@@ -84,14 +86,11 @@ void fragment() {
 	// De quién es cada zona, con el frente marcado
 	vec4 b = texture(bandos, u) * step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0);
 	col = mix(col, col * mix(vec3(0.93, 1.0, 1.10), vec3(0.97, 0.82, 0.82), smoothstep(0.35, 0.65, b.r)), b.g * 0.75);
-	// Al ver el mapa entero, lo que no se juega queda de marco
-	col = mix(col, vec3(dot(col, vec3(0.33))) * vec3(0.62, 0.55, 0.45), marco * (1.0 - b.g) * 0.8);
 	float f = abs(b.r - 0.5) / max(fwidth(b.r), 1e-5);
 	float corte = step(0.42, fract((p.x + p.z * 0.6) * 1.6));
 	col = mix(col, vec3(0.42, 0.035, 0.02), smoothstep(2.4, 1.2, f) * corte * smoothstep(0.6, 0.95, b.g) * 0.75);
-	// El borde de la hoja se pierde en el fondo oscuro, sin un corte
-	vec2 q = p.xz / tam_todo;
-	float hoja = smoothstep(0.0, 0.1, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
+	// Lo que queda lejos de la campaña se pierde en el fondo oscuro, sin un corte
+	float hoja = smoothstep(0.08, 0.92, b.b + (mancha - 0.5) * 0.5 * smoothstep(0.0, 0.25, b.b) * smoothstep(1.0, 0.75, b.b));
 	ALBEDO = col * vec3(0.84, 0.85, 0.9) * hoja;
 	EMISSION = fondo * (1.0 - hoja);
 	ROUGHNESS = 1.0;
@@ -133,9 +132,11 @@ uniform float largo = 10.0;
 uniform float claro = 0.0;  // sin la luz de la calidad Alta el agua oscura se ve negra
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
 varying float crece;
+varying float vista;
 void vertex() {
 	// Nace angosto, crece río abajo y no es igual de ancho en todos lados
 	crece = mix(0.45, 1.15, smoothstep(0.0, 0.45, UV.y / largo)) * (0.45 + 1.15 * textureLod(ruido, vec2(0.13, UV.y * 0.09), 0.0).r);
+	vista = COLOR.a;
 	vec3 w = VERTEX + NORMAL * UV.x * ancho * 2.3 * crece;
 	vec4 v = MODELVIEW_MATRIX * vec4(w, 1.0);
 	POSITION = PROJECTION_MATRIX * vec4(v.xyz * (1.0 - 0.3 / max(-v.z, 1.0)), 1.0);
@@ -156,7 +157,7 @@ void fragment() {
 	c = mix(c, c * 1.3 + vec3(0.05, 0.13, 0.15), claro);
 	playa = mix(playa, playa * 1.9 + 0.05, claro);
 	ALBEDO = mix(playa, c, agua);
-	ALPHA = smoothstep(1.0, 0.62, abs(UV.x) + (n3 - 0.5) * 0.9 + n2 * 0.5) * mix(0.62, 0.96, agua);
+	ALPHA = smoothstep(1.0, 0.62, abs(UV.x) + (n3 - 0.5) * 0.9 + n2 * 0.5) * mix(0.62, 0.96, agua) * vista;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = mix(1.0, 0.35, agua);
 	SPECULAR = 0.22 * agua;
@@ -256,6 +257,7 @@ static var _ocupado := PackedByteArray()  # del norte: pueblos, caminos y ríos,
 static var _tex_n: ImageTexture
 static var _tex_t: ImageTexture
 static var _regiones: Image
+static var _campania := PackedVector2Array()  # los lugares y puntos de los caminos
 
 var cam := Camera3D.new()
 var zoom := 2.2
@@ -266,7 +268,7 @@ var _caminos: Array[ShaderMaterial] = []
 var _rios: Array[ShaderMaterial] = []
 var _rutas: Array[PackedVector2Array] = []
 var _pueblos := {}  # lugar -> {nodo, bandera, anillo, cerco, jefe}
-var _de_cerca: Node3D  # todo lo que se esconde al ver el mapa entero
+var _de_cerca: Node3D  # pueblos, plantas y gente
 var _plantas: Array[MultiMeshInstance3D] = []
 var _vida: Node3D
 var _viajeros := []  # carretas y arrieros: {nodo, ruta, t, va}
@@ -364,18 +366,16 @@ func mirar(centro: Vector2, z: float, donde: Vector2, pantalla: Vector2) -> void
 	cam.near = maxf(.1, lejos * .1)
 	cam.far = lejos * 3 + 40
 	_sol.directional_shadow_max_distance = lejos * 1.9
-	var fino := maxf(.075, .22 / maxf(z, 1.0)) if z > LEJOS else .12 / z
+	var fino := maxf(.075, .22 / maxf(z, 1.0))
 	for m in _caminos:
 		m.set_shader_parameter("ancho", fino * 1.25)
 	for m in _rios:
 		m.set_shader_parameter("ancho", fino * float(m.get_meta("ancho")))
 	for m in _suelos:
 		m.set_shader_parameter("cerca", smoothstep(.8, 3.0, z))
-		m.set_shader_parameter("marco", smoothstep(1.7, 1.15, z))
-	_de_cerca.visible = z >= LEJOS
 
 
-## Desde arriba al ver el mapa entero, más acostada cuanto más cerca.
+## Más de arriba al ver toda la campaña, más acostada cuanto más cerca.
 func inclinacion() -> float:
 	return deg_to_rad(lerpf(lerpf(88, 56, smoothstep(.6, 1.9, zoom)), 44, smoothstep(2.4, 7.0, zoom)))
 
@@ -520,6 +520,7 @@ func _cinta(r: PackedVector2Array, mat: ShaderMaterial) -> MeshInstance3D:
 	pts.append(r[-1])
 	var v := PackedVector3Array()
 	var nor := PackedVector3Array()
+	var ve := PackedColorArray()
 	var u := PackedVector2Array()
 	var idx := PackedInt32Array()
 	var largo := 0.0
@@ -531,6 +532,7 @@ func _cinta(r: PackedVector2Array, mat: ShaderMaterial) -> MeshInstance3D:
 			v.append(en(pts[i], .015))
 			nor.append(Vector3(-d.y, 0, d.x))
 			u.append(Vector2(s, largo))
+			ve.append(Color(1, 1, 1, smoothstep(.3, .9, se_ve(pts[i]))))
 		if i:
 			var q := i * 3
 			for k in 2:
@@ -540,6 +542,7 @@ func _cinta(r: PackedVector2Array, mat: ShaderMaterial) -> MeshInstance3D:
 	a[Mesh.ARRAY_VERTEX] = v
 	a[Mesh.ARRAY_NORMAL] = nor
 	a[Mesh.ARRAY_TEX_UV] = u
+	a[Mesh.ARRAY_COLOR] = ve
 	a[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
@@ -567,6 +570,11 @@ func armar(rutas: Array[PackedVector2Array]) -> void:
 		for g: Array in r.slice(1):
 			c.append(punto(Vector2(g[0], g[1])))
 		cauces.append(_serpentear(_suavizar(c), cauces.size()))
+	_campania.clear()
+	for r in rutas:
+		for i in range(0, r.size(), 5):
+			_campania.append(r[i])
+		_campania.append(r[-1])
 	_preparar(rutas, cauces)
 	_luz()
 	_suelo()
@@ -1000,7 +1008,7 @@ func _teñir() -> void:
 	for l: String in Campania.LUGARES:
 		pts[0 if Campania.propia(l) else 1].append(punto(Vector2(Campania.LUGARES[l].lon, Campania.LUGARES[l].lat)))
 	var b := PackedByteArray()
-	b.resize(N.x * N.y * 2)
+	b.resize(N.x * N.y * 3)
 	for y in N.y:
 		for x in N.x:
 			var p := esq + (Vector2(x, y) + Vector2(.5, .5)) / Vector2(N) * tam
@@ -1008,12 +1016,33 @@ func _teñir() -> void:
 			for k in 2:
 				for q: Vector2 in pts[k]:
 					d[k] = minf(d[k], p.distance_to(q))
-			var i := (y * N.x + x) * 2
+			var i := (y * N.x + x) * 3
 			b[i] = int(clampf(.5 + (d[0] - d[1]) / 90, 0, 1) * 255)
 			b[i + 1] = 255 if _se_juega(p) else 0
-	var t := ImageTexture.create_from_image(Image.create_from_data(N.x, N.y, false, Image.FORMAT_RG8, b))
+			b[i + 2] = roundi(se_ve(p) * 255)
+	var t := ImageTexture.create_from_image(Image.create_from_data(N.x, N.y, false, Image.FORMAT_RGB8, b))
 	for m in _suelos:
 		m.set_shader_parameter("bandos", t)
+
+
+## Los lugares de la campaña con un margen alrededor, en píxeles del mapa: lo que la cámara puede recorrer.
+static func caja(margen: Vector2) -> Rect2:
+	var r := Rect2()
+	for l: String in Campania.LUGARES:
+		var p := punto(Vector2(Campania.LUGARES[l].lon, Campania.LUGARES[l].lat))
+		r = Rect2(p, Vector2.ZERO) if r == Rect2() else r.expand(p)
+	return r.grow_individual(margen.x, margen.y, margen.x, margen.y)
+
+
+## Cuánto se ve el terreno en ese punto: 1 cerca de la campaña y 0 lejos.
+static func se_ve(p: Vector2) -> float:
+	var d := INF
+	for q in _campania:
+		d = minf(d, ((p - q) / Vector2(ANCHO, 1)).length())
+	# Las alturas finas se acaban en el borde del detalle: antes de ahí ya no se tiene que ver nada
+	var q := p - _esquina_n()
+	var falta := (Vector2(_tam_n - Vector2i.ONE) * PASO_NORTE - q).min(q)
+	return minf(smoothstep(BORDE.y, BORDE.x, d), smoothstep(12, 50, minf(falta.x, falta.y)))
 
 
 static func _se_juega(p: Vector2) -> bool:
@@ -1068,7 +1097,7 @@ func _naturaleza() -> void:
 	for i in 15000:
 		var p := esq + Vector2(r.randf(), r.randf()) * tam
 		var c := _celda(p)
-		if c < 0 or _ocupado[c] or not _se_juega(p):
+		if c < 0 or _ocupado[c] or not _se_juega(p) or se_ve(p) < .55:
 			continue
 		var verde := _monte[c] / 255.0
 		var h := _metros(_alto_n[c])
@@ -1253,9 +1282,6 @@ func _acomodar(anda: bool, q := Vector2.INF) -> void:
 		q = _huella[0]
 	# De lejos las figuras crecen, para no perder de vista a la tropa
 	var k := maxf(1.0, 2.6 / zoom)
-	_tropa.visible = zoom >= LEJOS
-	if not _tropa.visible:
-		return
 	_poner_figura(_general, q, _atras(1.5, q), JINETE * k)
 	# La bandera, apoyada en el estribo
 	_estandarte.position = _general.position + _general.basis.orthonormalized() * Vector3(-.20, .22, .06) * k

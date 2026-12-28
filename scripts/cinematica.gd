@@ -777,7 +777,7 @@ func _escribir(si: bool) -> void:
 # --- Teclas ---
 
 func _input(ev: InputEvent) -> void:
-	if _caja and _caja.visible and ev is InputEventMouse and _caja.get_global_rect().has_point(_caja.get_global_mouse_position()):
+	if _caja and _caja.visible and _respuestas.visible and ev is InputEventMouse and _caja.get_global_rect().has_point(_caja.get_global_mouse_position()):
 		return  # los botones de las respuestas
 	var clic: bool = ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT
 	var tecla: bool = ev is InputEventKey and ev.pressed and not ev.echo

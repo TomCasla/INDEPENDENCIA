@@ -23,25 +23,8 @@ const Adornos := preload("res://scripts/adornos.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
 
-const REGIONES := {
-	2: {nombre = "Alto Perú", en = Vector2(-65.3, -16.6)}, 3: {nombre = "Perú", en = Vector2(-76.0, -16.4)},
-	4: {nombre = "Chile", en = Vector2(-74.2, -31.5)}, 5: {nombre = "Cuyo", en = Vector2(-67.9, -34.6)},
-	6: {nombre = "La Rioja y Catamarca", en = Vector2(-67.2, -29.0)},
-}
-## Ciudades que se ven pero todavía no se pueden visitar.
-const LEJANAS := {
-	"Chuquisaca": Vector2(-65.26, -19.04),
-	"La Paz": Vector2(-68.13, -16.5), "Cuzco": Vector2(-71.97, -13.52), "Lima": Vector2(-77.04, -12.05), "Catamarca": Vector2(-65.78, -28.47),
-	"La Rioja": Vector2(-66.86, -29.41), "San Juan": Vector2(-68.54, -31.54), "Mendoza": Vector2(-68.84, -32.89), "San Luis": Vector2(-66.34, -33.3),
-	"Santiago": Vector2(-70.65, -33.45), "Valparaíso": Vector2(-71.62, -33.05), "Copiapó": Vector2(-70.33, -27.37),
-}
-## Las que llevan nombre cuando se ve el mapa entero.
-const GRANDES := ["La Paz", "Cuzco", "Lima", "Mendoza", "Santiago"]
-const FUTUROS := [
-	["potosi", "Chuquisaca"], ["potosi", "La Paz", "Cuzco", "Lima"],
-	["tucuman", "Catamarca", "La Rioja", "San Juan", "Mendoza", "Santiago", "Valparaíso"], ["San Luis", "Mendoza"],
-]
 const ZONAS := {"frontera": ["Frontera", Interfaz.COLORADO], "cercana": ["Zona cercana", Interfaz.NARANJA], "retaguardia": ["Retaguardia", Interfaz.VERDE]}
+const DE_LEJOS := 1.7  # con menos zoom que esto no entran los nombres de las aldeas ni los botones para viajar
 const ANCHO_PANEL := 408
 const ALTO_BARRA := 76
 const ALTO_FOTO := 230.0  # la del panel del lugar
@@ -57,7 +40,7 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o tocá s
 [b]Conquistas:[/b] con «Conquistar», desde un lugar vecino, marchás sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas. Cada tanto un general avisa que va a atacar un pueblo del rey: si marchás a tiempo, sus hombres pelean a tu lado.
 [b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
 [b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. El capítulo 1 se cierra cuando Tupiza y Potosí son patriotas a la vez; en el camino hay pueblos realistas. Tarija es optativa.
-[b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para verlo entero. Con el mouse sobre un lugar ves sus datos. La línea roja es el frente. Si el mapa anda lento, en Opciones se le puede bajar el detalle. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
+[b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para ver toda la campaña. Con el mouse sobre un lugar ves sus datos. La línea roja es el frente. Si el mapa anda lento, en Opciones se le puede bajar el detalle. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
 
 var ui: Interfaz
 var son: Sonidos
@@ -73,12 +56,10 @@ const RONDA := 12.0  # radio de la vuelta que da en territorio realista
 var dibujo: Control
 var aviso: Label
 var maqueta: Maqueta
-var _regiones: Image
 var _rutas: Array[PackedVector2Array] = []
 var _marca := Vector2.ZERO
 var _encima := ""  # lugar bajo el mouse
 var _en_boton := false  # el mouse está en el botón del lugar, no en el lugar
-var _region := 0
 var _mouse := Vector2(-1, -1)
 var _arrastra := false
 var _corrio := 0.0
@@ -104,7 +85,6 @@ func _ready() -> void:
 		return
 	Campania.dado.randomize()
 	RenderingServer.set_default_clear_color(Color("1c1712"))
-	_regiones = preload("res://imagenes/regiones.png").get_image()
 	var capa := CanvasLayer.new()
 	add_child(capa)
 	dibujo = Control.new()
@@ -157,10 +137,6 @@ static func _lugar(k: String) -> Vector2:
 	return punto(Vector2(l.lon, l.lat))
 
 
-static func _donde(k: String) -> Vector2:
-	return _lugar(k) if Campania.LUGARES.has(k) else punto(LEJANAS[k])
-
-
 func a_pantalla(p: Vector2) -> Vector2:
 	return maqueta.a_pantalla(p)
 
@@ -196,11 +172,17 @@ static func sobre(r: PackedVector2Array, t: float) -> Vector2:
 
 # --- Cámara ---
 
-## entero: todo el norte, con el resto del continente de marco. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
+## Con qué zoom entran todos los lugares de la campaña. Más lejos no se va: el resto no se juega.
+func _zoom_entero() -> float:
+	return (get_viewport_rect().size.y - ALTO_BARRA) / Maqueta.caja(Vector2(0, 45)).size.y
+
+
+## entero: todos los lugares de la campaña. Si no, la tropa con los lugares vecinos y, en una conquista, el objetivo.
 func _encuadrar(entero: bool) -> void:
-	var a := punto(Vector2(-72.5, -16.4))
-	var b := punto(Vector2(-59.0, -30.0))
-	var margen := Vector2.ZERO
+	var todo := Maqueta.caja(Vector2.ZERO)
+	var a := todo.position
+	var b := todo.end
+	var z := _zoom_entero()
 	if not entero:
 		a = _lugar(Campania.e.lugar)
 		b = a
@@ -210,11 +192,8 @@ func _encuadrar(entero: bool) -> void:
 		for k: String in l:
 			a = a.min(_lugar(k))
 			b = b.max(_lugar(k))
-		margen = Vector2(400, 330)  # para los nombres y los paneles
-	var v := get_viewport_rect().size - Vector2(ANCHO_PANEL, 0) - margen
-	var z := minf(v.x / maxf(1, b.x - a.x), v.y / maxf(1, b.y - a.y))
-	if not entero:
-		z = clampf(z, 1.9, 4.2)
+		var v := get_viewport_rect().size - Vector2(ANCHO_PANEL + 400, 330)  # para los nombres y los paneles
+		z = clampf(minf(v.x / maxf(1, b.x - a.x), v.y / maxf(1, b.y - a.y)), 1.9, 4.2)
 	if _vuelo:
 		_vuelo.kill()
 	if centro == Vector2.ZERO:
@@ -230,20 +209,23 @@ func _acercar(k: float, en: Vector2) -> void:
 	if _vuelo:
 		_vuelo.kill()
 	var antes := a_mapa(en)
-	zoom = clampf(zoom * k, .62, 9.0)
+	zoom = clampf(zoom * k, _zoom_entero(), 9.0)
 	_camara()
 	centro += antes - a_mapa(en)
 
 
 func _camara() -> void:
-	centro = centro.clamp(Vector2.ZERO, Vector2(2040, 2270))
+	# Sin salirse de la campaña: cuando algo entra entero en la pantalla, queda en el medio
+	var caja := Maqueta.caja(Vector2(230, 90))
+	var libre := (caja.size - (get_viewport_rect().size - Vector2(ANCHO_PANEL, ALTO_BARRA)) / zoom).max(Vector2.ZERO) / 2
+	centro = centro.clamp(caja.get_center() - libre, caja.get_center() + libre)
 	maqueta.mirar(centro, zoom, _medio(), get_viewport_rect().size)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	var anda: bool = viajando and not ui.hay_cartel()
-	if anda and not _arrastra and not (_vuelo and _vuelo.is_running()) and zoom > Maqueta.LEJOS:
+	if anda and not _arrastra and not (_vuelo and _vuelo.is_running()):
 		# La cámara acompaña a la tropa si se va del medio
 		var d := _marca - centro
 		var suelta := get_viewport_rect().size.y * .16 / zoom
@@ -261,7 +243,6 @@ func _process(delta: float) -> void:
 
 func _mirar() -> void:
 	_encima = ""
-	_region = 0
 	_en_boton = false
 	if viajando or ui.hay_cartel():
 		return
@@ -278,10 +259,6 @@ func _mirar() -> void:
 		if d < cerca:
 			cerca = d
 			_encima = k
-	if _encima == "":
-		var p := Vector2i(a_mapa(m) / 4)
-		if Rect2i(Vector2i.ZERO, _regiones.get_size()).has_point(p):
-			_region = roundi(_regiones.get_pixelv(p).r8)
 
 
 func _input(ev: InputEvent) -> void:
@@ -346,51 +323,23 @@ func _clic() -> void:
 					_confirmar_conquista(s[0])
 				return
 		avisar("%s no está a un tramo de %s: andá de a un lugar por vez" % [Campania.LUGARES[_encima].nombre, Campania.LUGARES[Campania.e.lugar].nombre])
-	elif REGIONES.has(_region):
-		son.tocar("clic")
-		avisar("%s: región sin desarrollar todavía" % REGIONES[_region].nombre)
 
 
 func _ver_todo() -> void:
-	_encuadrar(zoom > 1.2)
+	_encuadrar(zoom > _zoom_entero() * 1.1)
 
 
 # --- Dibujo ---
 
 func _dibujar() -> void:
-	var lejos := zoom < 1.2
-	_dibujar_lejanas(lejos)
 	for p: Dictionary in Campania.e.partidas:
-		if not lejos and not (viajando and Campania.viaje.get("camino", -1) == p.camino):
+		if not (viajando and Campania.viaje.get("camino", -1) == p.camino):
 			_dibujar_partida(p)
-	if not lejos and not viajando:
+	if not viajando and zoom >= DE_LEJOS:
 		_dibujar_dias()
 	for q: String in Campania.LUGARES:
-		if lejos:
-			# De lejos no entran las maquetas: un punto para cada uno
-			var c := a_pantalla(_lugar(q))
-			var grande: bool = Campania.LUGARES[q].ciudad
-			if Campania.LUGARES[q].has("aldea") and zoom < .8:
-				continue
-			if grande and zoom > .75:
-				var l: int = Campania.LUGARES[q].lado
-				_texto(c + Vector2(11 * l, 0), Campania.LUGARES[q].nombre, 19, Color("fff0c4") if Campania.propia(q) else Color("ffb8a6"), Interfaz.NEGRITA, 1 if l == 1 else 2)
-			dibujo.draw_circle(c, 5 if grande else 3.5, Color("2a1c12"))
-			dibujo.draw_circle(c, 3.5 if grande else 2.2, Color("fff0c4") if Campania.propia(q) else Color("e0523f"))
-		else:
+		if zoom >= DE_LEJOS or not Campania.LUGARES[q].has("aldea") or q in [_encima, Campania.e.lugar]:
 			_dibujar_lugar(q)
-	if lejos:
-		# De lejos el jinete no se ve: un anillo marca dónde está la tropa
-		var t := a_pantalla(_marca)
-		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("22160e"), 6, true)
-		dibujo.draw_arc(t, 12, 0, TAU, 32, Color("ffe680"), 3, true)
-		_texto(a_pantalla(punto(Vector2(-60.7, -27.2))), "Campaña del Norte", 32, Color("ffe680"), Interfaz.TITULOS)
-	for id: int in REGIONES:
-		var r: Dictionary = REGIONES[id]
-		var c := Color("f4e3bd") if id == _region else Color("e6d3ab", .92)
-		var p := a_pantalla(punto(r.en))
-		_texto(p, r.nombre, clampi(int(34 * sqrt(zoom)), 24, 46), c, Interfaz.TITULOS)
-		_texto(p + Vector2(0, clampf(24 * sqrt(zoom), 18, 32)), "(sin desarrollar)", clampi(int(20 * sqrt(zoom)), 16, 24), Color(c, c.a * .85), Interfaz.TEXTO)
 
 
 func _texto(p: Vector2, t: String, tam: int, c: Color, fuente: Font, lado := 0) -> void:
@@ -398,18 +347,6 @@ func _texto(p: Vector2, t: String, tam: int, c: Color, fuente: Font, lado := 0) 
 	var o := p + Vector2([-a / 2, 0.0, -a][lado], tam * .35)  # centrado, a la derecha o a la izquierda del punto
 	dibujo.draw_string_outline(fuente, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 7, Color("22160e", c.a * .85))
 	dibujo.draw_string(fuente, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, c)
-
-
-func _dibujar_lejanas(lejos: bool) -> void:
-	for f: Array in FUTUROS:
-		for i in f.size() - 1:
-			dibujo.draw_dashed_line(a_pantalla(_donde(f[i])), a_pantalla(_donde(f[i + 1])), Color("3b281a", .55), 2.0, 7.0)
-	for n: String in LEJANAS:
-		var p := a_pantalla(punto(LEJANAS[n]))
-		dibujo.draw_circle(p, 5, Color("2a1c12", .8))
-		dibujo.draw_circle(p, 3, Color("b7a685"))
-		if not lejos or n in GRANDES:
-			_texto(p + Vector2(0, 17), n, 16 if lejos else 19, Color("cdbd9b", .85), Interfaz.TEXTO)
 
 
 ## Cuántos días lleva cada camino que sale de acá.
@@ -525,7 +462,7 @@ func _armar_paneles() -> void:
 	arriba.add_theme_constant_override("separation", 8)
 	arriba.position = Vector2(24, 20)
 	ui.raiz.add_child(arriba)
-	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver todo el mapa o volver al norte (M)", _ver_todo], ["leyenda", "El capítulo y su objetivo", _ver_capitulo]]:
+	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver toda la campaña o volver a tu tropa (M)", _ver_todo], ["leyenda", "El capítulo y su objetivo", _ver_capitulo]]:
 		var b := Button.new()
 		b.icon = Interfaz.ICONOS[x[0]]
 		b.tooltip_text = x[1]
@@ -770,7 +707,7 @@ func _armar_destinos() -> void:
 
 ## Los acompaña con el mapa. Si el lugar quedó fuera de la vista, van contra el borde y dicen cuál es.
 func _mover_destinos() -> void:
-	_destinos.visible = not viajando and zoom >= 1.2
+	_destinos.visible = not viajando and zoom >= DE_LEJOS
 	if not _destinos.visible:
 		return
 	var v := get_viewport_rect().size
@@ -1284,10 +1221,7 @@ func _mover_marca(p: Vector2) -> void:
 
 func _seguir() -> void:
 	if Campania.e.expedicion:
-		if Campania.e.expedicion.zona == "conquista":
-			_preguntar_marcha()
-		else:
-			_preguntar()
+		_preguntar()
 		return
 	await _marchar(.5, 1)
 	_llegar()
@@ -1587,6 +1521,7 @@ func _avanzar() -> void:
 ## Después de cada cosa que pasa: seguir la expedición o volver.
 func _preguntar(titulo := "La expedición sigue", antes := "") -> void:
 	Campania.viaje = {}
+	Campania.e.erase("pendiente")
 	actualizar()
 	if _carta(_preguntar.bind(titulo, antes)):
 		return
@@ -1768,7 +1703,10 @@ func _novedad() -> void:
 		await Momentos.tras_la_pelea(self, son, n)
 		ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 	elif Campania.e.expedicion:
-		_preguntar()
+		if Campania.retomar():
+			_evento(Campania.viaje.evento)
+		else:
+			_preguntar()
 	else:
 		_al_dia()
 

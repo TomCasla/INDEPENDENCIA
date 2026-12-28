@@ -698,7 +698,8 @@ func _amenaza_asi(f: Reglas.Ficha, gastados: int) -> Dictionary:
 				var d := Reglas.distancia(c, q)
 				if Reglas.MAPA[y][x] in ["R", "X", "W"] or d == 0:
 					continue
-				if (d == 1 and f.tipo != "A" and f.forma != "cuadro") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
+				var pegado := Reglas.pegadas(c, q)
+				if (pegado and f.tipo != "A" and f.forma != "cuadro") or (not pegado and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
 					r[q] = true
 	return r
 
@@ -929,13 +930,14 @@ func _tarjeta(id: int) -> void:
 
 func _por_que_no(a: Reglas.Ficha, b: Reglas.Ficha) -> String:
 	var d := Reglas.distancia(a.pos, b.pos)
+	var pegado := Reglas.pegadas(a.pos, b.pos)
 	if a.ataco:
 		return "Esa unidad ya atacó"
 	if a.movidos >= a.pasos or (a.tipo == "A" and a.movidos > 0):
 		return "Ya no le quedan acciones"
-	if a.forma == "cuadro" and (a.tiro == 0 or d == 1):
+	if a.forma == "cuadro" and (a.tiro == 0 or pegado):
 		return "En cuadro no puede cargar"
-	if a.tipo == "A" and d == 1:
+	if a.tipo == "A" and pegado:
 		return "Los cañones no pueden cargar"
 	if a.tiro == 0 or d > Reglas.alcance_de(a, a.pos):
 		return "Está demasiado lejos"
@@ -1086,7 +1088,12 @@ func _forma_rival(u: Reglas.Ficha) -> void:
 
 # --- Ataques ---
 
+## Si la unidad tiene regimiento, también lo dice: puede haber dos iguales.
 func _nombre(f: Reglas.Ficha) -> String:
+	return _que_es(f) + (" (%s)" % f.nombre if f.nombre else "")
+
+
+func _que_es(f: Reglas.Ficha) -> String:
 	if f.bando == 0:
 		return {"I": "tu infantería", "F": "tus fusileros", "C": "tu caballería", "A": "tus cañones", "G": "tu general"}[f.tipo]
 	if Figuras.bandidos:
@@ -1613,7 +1620,7 @@ func _input(ev: InputEvent) -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventKey and ev.pressed and not ev.echo:
+	if ev is InputEventKey and ev.pressed and not ev.echo and (not ui.hay_cartel() or ev.keycode in [KEY_ESCAPE, KEY_F11]):
 		match ev.keycode:
 			KEY_G: _girar_elegida()
 			KEY_Z: _deshacer()
