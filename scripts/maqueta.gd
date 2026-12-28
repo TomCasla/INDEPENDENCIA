@@ -48,7 +48,7 @@ uniform sampler2D pasto : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D tierra : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D roca : source_color, repeat_enable, filter_linear_mipmap;
 uniform float cerca = 1.0;
-uniform vec3 fondo = vec3(0.034, 0.026, 0.019);
+uniform vec3 fondo = vec3(0.0116, 0.0086, 0.0060);  // el mismo color que hay atrás de la maqueta
 varying vec3 p;
 float alto(vec2 w) { return textureLod(alturas, ((w - esquina) / paso + 0.5) / puntos, 0.0).r; }
 void vertex() {
@@ -476,7 +476,7 @@ func _suelo() -> void:
 		m.subdivide_depth = cel.y - 1
 		var mat := _mat(SUELO)
 		if not Cuerpos.rico():
-			mat.set_shader_parameter("fondo", Vector3(.10, .092, .083))
+			mat.set_shader_parameter("fondo", Vector3(.13, .118, .105))
 		mat.set_shader_parameter("alturas", x[0])
 		mat.set_shader_parameter("esquina", x[3])
 		mat.set_shader_parameter("puntos", Vector2(x[1]))
