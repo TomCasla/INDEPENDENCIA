@@ -6,14 +6,23 @@ Cambios: volumen parejo y archivos más livianos. La atribución tiene que figur
 musica-combate.ogg (batalla): compuesta para el juego con herramientas/armar_musica.py. Instrumentos del banco FluidR3 GM,
 Copyright 2000-2002, 2008 Frank Wen y 2008 Toby Smithe, licencia MIT.
 
+alarma.ogg (toque de clarín y caja): compuesta para el juego con herramientas/armar_reales.py, con el mismo banco.
+
 victoria.ogg y derrota.ogg (final de la batalla): compuestas para el juego con herramientas/armar_toques.py, con el mismo
 banco de instrumentos.
 
 EFECTOS
-tambores, multitud, campanas, fuego y galope (cinemáticas): hechos para el juego con herramientas/armar_ambiente.py; los
-tambores, con el mismo banco de instrumentos.
-lluvia y viento (batallas): hechos para el juego con herramientas/armar_clima.py.
-pluma y campo (charlas y encuentros): hechos para el juego con herramientas/armar_charla.py.
+tambores y campanas (cinemáticas): hechos para el juego con herramientas/armar_ambiente.py; los tambores, con el mismo
+banco de instrumentos.
+viento (batallas): hecho para el juego con herramientas/armar_clima.py.
+pluma (charlas): hecha para el juego con herramientas/armar_charla.py.
+
+galope, marcha, fuego, lluvia, multitud, hacha, derrumbe y barricada: armados con herramientas/armar_reales.py a partir de
+sonidos de 0 A.D., Copyright 2009 Wildfire Games (http://www.wildfiregames.com/), licencia Creative Commons
+Atribución-CompartirIgual 3.0: http://creativecommons.org/licenses/by-sa/3.0/ . Los vivas de la multitud son propios.
+campo: armado con la misma herramienta a partir del ambiente "spring" de MegaGlest (megaglest.org), Copyright 2008-2017
+The MegaGlest Team, grabación de dobroide, misma licencia.
+Cambios: cortados, filtrados y mezclados. Esos ocho archivos y campo.ogg se comparten con la misma licencia.
 
 Espadas (choque*.ogg): armadas a partir de sonidos de MegaGlest (megaglest.org), Copyright 2001-2008 The Glest Team y
 2008-2017 The MegaGlest Team, licencia Creative Commons Atribución-CompartirIgual 3.0:

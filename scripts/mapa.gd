@@ -1028,7 +1028,7 @@ func _noticia(luego: Callable) -> bool:
 	var n := Campania.leer_noticia()
 	if n.is_empty():
 		if Campania.e.perdida:
-			son.tocar("fusiles")
+			son.tocar_uno("derrota")
 			ui.con("derrota").cartel("El norte está perdido", "[center]Salta y Tucumán cayeron en manos realistas. Los generales cruzan el río con lo que queda del ejército y ya no hay adónde volver.\n\nLlegaste hasta [b]%s[/b], con %s.[/center]" % [Campania.fecha(), _parte_guerra()],
 				[["Cargar una partida", _ver_cargar_o.bind(func(): _noticia(luego))], ["Menú principal", _al_menu]], 760)
 			viajando = true
@@ -1038,7 +1038,7 @@ func _noticia(luego: Callable) -> bool:
 	actualizar()
 	match n.clase:
 		"sitio":
-			son.tocar("fusiles")
+			son.tocar("alarma", 0.0)
 			var s := Campania.sitio_en(n.lugar)
 			if s.is_empty():
 				return _carta(luego)
@@ -1061,7 +1061,7 @@ func _noticia(luego: Callable) -> bool:
 		"ofensiva_pierde":
 			ui.con("cayo").cartel("%s no pudo con %s" % [n.jefe, l.nombre], "[center]La columna de %s se volvió con bajas. La guarnición realista quedó golpeada: [b]%d[/b] hombres.[/center]" % [n.jefe, Campania.e.ciudades[n.lugar].guarnicion], [["Seguir", luego]], 700)
 		"potosi":
-			son.tocar("fusiles")
+			son.tocar_rato("campanas", 7.0)
 			ui.con("potosi").cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña.%s\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra(), "" if Campania.propia("tupiza") else " Para cerrar el capítulo falta recuperar [b]Tupiza[/b]."], [["Seguir", luego]], 800)
 		"capitulo":
 			son.tocar("fusiles")
@@ -1648,7 +1648,7 @@ func _evento(ev: Dictionary) -> void:
 		"defensa":
 			var c: Dictionary = Campania.LUGARES[Campania.e.sitio.lugar]
 			var g: Dictionary = Campania.e.ciudades[Campania.e.sitio.lugar]
-			son.tocar("fusiles")
+			son.tocar_rato("campanas", 5.0)
 			ui.con("defensa").cartel("¡El asalto!", "[center]Amanece y las campanas de %s tocan a rebato: unos [b]%d[/b] realistas avanzan sobre las calles.\n\nPeleás con tus [b]%d[/b] hombres y [b]%d[/b] vecinos. Atacan ellos primero. Ganás si los vencés o si resistís %d rondas; perdés si pisan una de las dos entradas.[/center]" % [c.nombre, _redondo(ev.hombres), Campania.en_pie(), mini(g.guarnicion, Campania.EN_LINEA), Campania.Reglas.ASALTO],
 				[["A las barricadas" if g.barricada else "A las azoteas", _pelear]], 760)
 		"mal_tiempo":
