@@ -13,6 +13,9 @@ const JUEGOS := [
 	["canon", "Apuntar el cañón", "Cinco balas para abrirle paso a tu tropa en una ciudad."],
 	["ciudad", "Entrar a la ciudad", "De noche, entre centinelas, a espiar y a clavar un cañón."],
 	["truco", "Truco en el fogón", "A 15 puntos, contra alguien que miente con la cara."],
+	["guardia", "Fuego de guardia", "Vigilá el puente y los vados: el primero que entra recibe la descarga."],
+	["retirada", "Retirada con retaguardia", "Una unidad cubre y las demás tienen tres turnos para salvarse."],
+	["golpe", "Golpe de mano nocturno", "Entrá al campamento dormido, llevate algo y salí antes de la alarma."],
 ]
 var son: Sonidos
 var juego: Node
@@ -20,6 +23,7 @@ var juego: Node
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
 	theme = Base.tema_de_carteles()
 	son = Sonidos.new()
 	add_child(son)
@@ -40,7 +44,7 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 18)
 	m.add_child(v)
 	v.add_child(_texto("Pruebas de minijuegos", 52, Interfaz.DORADO, Interfaz.TITULOS))
-	v.add_child(_texto("Seis pruebas sueltas. No tocan tu campaña ni tus partidas guardadas.", 22, Interfaz.CLARO))
+	v.add_child(_texto("Nueve pruebas sueltas. No tocan tu campaña ni tus partidas guardadas.", 22, Interfaz.CLARO))
 	var g := GridContainer.new()
 	g.columns = 3
 	g.add_theme_constant_override("h_separation", 18)
@@ -48,17 +52,17 @@ func _ready() -> void:
 	v.add_child(g)
 	for x: Array in JUEGOS:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(410, 190)
+		b.custom_minimum_size = Vector2(410, 158)
 		b.pressed.connect(abrir.bind(x[0]))
 		g.add_child(b)
 		var c := VBoxContainer.new()
 		c.mouse_filter = MOUSE_FILTER_IGNORE
 		c.alignment = BoxContainer.ALIGNMENT_CENTER
-		c.add_theme_constant_override("separation", 10)
+		c.add_theme_constant_override("separation", 5)
 		b.add_child(c)
-		c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 20)
-		c.add_child(_texto(x[1], 31, Interfaz.DORADO, Interfaz.TITULOS))
-		var q := _texto(x[2], 21, Interfaz.CLARO)
+		c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 12)
+		c.add_child(_texto(x[1], 29, Interfaz.DORADO, Interfaz.TITULOS))
+		var q := _texto(x[2], 20, Interfaz.CLARO)
 		q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		q.custom_minimum_size.x = 360
 		c.add_child(q)
@@ -104,9 +108,17 @@ func abrir(cual: String) -> void:
 	juego.son = son
 	juego.volver.connect(_volver)
 	add_child(juego)
+	_ver(false)  # si no, los botones del menú siguen atajando el mouse debajo del juego
 	juego.empezar.call_deferred()
 
 
 func _volver() -> void:
 	juego.queue_free()
 	juego = null
+	_ver(true)
+
+
+func _ver(si: bool) -> void:
+	for n in get_children():
+		if n is Control:
+			n.visible = si

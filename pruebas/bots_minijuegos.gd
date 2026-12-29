@@ -123,3 +123,93 @@ func truco(j: Object, d: float) -> void:
 			else: j._elige({que = "carta", carta = k.carta})
 		"truco": j._elige({que = "quiero" if k.p > .42 else "no"})
 		"envido": j._elige({que = "quiero" if t >= 27 else "no"})
+
+
+# --- Los del tablero ---
+
+func guardia(j: Object, _d: float) -> void:
+	if j.fase != "jugador" or j.ocupado or not j.jugando: return
+	var est: Object = j.est
+	for u in est.fichas.duplicate():
+		if u.bando != 0 or u.ataco or u.movidos >= u.pasos: continue
+		j.elegir(u)
+		var mejor: Object = null
+		var v := 2.5
+		for b in est.fichas:
+			if b.bando != 1: continue
+			var m: Dictionary = est.mejor_ataque(u, b, j.alcanza)
+			if m.is_empty(): continue
+			var q: Dictionary = est.prevision(u, b, m.modo == "choque", m.desde)
+			var x: float = (q.min + q.max) / 2.0 - (q.resp_min + q.resp_max) / 2.0 * .7 + b.pos.y * .4
+			if x > v:
+				v = x; mejor = b
+		if mejor:
+			j.clic_en(mejor.pos)
+			return
+		if j.ZONA.has(u.tipo):
+			j.poner_guardia()
+			j._apuntar(0)
+			j.clic_en(Vector2i(0, 0))
+			return
+		u.movidos = u.pasos
+	j.terminar_turno()
+
+
+## Va llevando a todos al borde, el que está más cerca primero, y deja a la infantería del medio cubriendo.
+func retirada(j: Object, _d: float) -> void:
+	if j.ocupado or not j.jugando: return
+	if j.fase == "elegir":
+		j.clic_en(Vector2i(5, 4))
+		return
+	if j.fase != "jugador": return
+	var l: Array = j.est.fichas.filter(func(f): return f.bando == 0 and f != j.retaguardia and f.movidos < f.pasos)
+	l.sort_custom(func(a, b): return a.pos.y > b.pos.y)
+	for u in l:
+		j.elegir(u)
+		var mejor: Vector2i = u.pos
+		var v := 99.0
+		for c in j.alcanza:
+			var x := 99.0
+			for i in 12: x = minf(x, j.Reglas.recorrido(c, Vector2i(i, 10)) + absf(i - c.x) * .1)
+			if x < v: v = x; mejor = c
+		if mejor != u.pos:
+			j.clic_en(mejor)
+			return
+		u.movidos = u.pasos
+	# La que cubre retrocede hasta el puente cuando las demás ya pasaron
+	var r: Object = j.retaguardia
+	if r and r.movidos < r.pasos and not r.ataco:
+		j.elegir(r)
+		for c in [Vector2i(5, 7), Vector2i(4, 7), Vector2i(5, 6), Vector2i(4, 6), Vector2i(5, 5)]:
+			if c != r.pos and j.alcanza.has(c) and c.y > r.pos.y:
+				j.clic_en(c)
+				return
+		r.movidos = r.pasos
+	j.terminar_turno()
+
+
+## Cada partida va a un premio por donde suma menos alarma y vuelve.
+func golpe(j: Object, _d: float) -> void:
+	if j.fase != "jugador" or j.ocupado or not j.jugando: return
+	var l: Array = j.est.fichas.filter(func(f): return f.bando == 0 and not f.ataco and f.movidos < f.pasos)
+	for u in l:
+		j.elegir(u)
+		var lleva: bool = j.premios.any(func(x): return x.quien == u)
+		var va: Array = []
+		if not lleva and not j.despiertos and (j.alarma < 65 or OS.has_environment("RUIDO")):
+			va = j.premios.filter(func(x): return x.quien == null and not x.fuera and x.c.x >= 0)
+		var meta := Vector2i(u.pos.x, 10)
+		if va:
+			va.sort_custom(func(a, b): return Vector2(a.c - u.pos).length() < Vector2(b.c - u.pos).length())
+			meta = va[0].c
+		var mejor: Vector2i = u.pos
+		var v: float = Vector2(u.pos - meta).length() * 6 + 8
+		for c in j.alcanza:
+			if c == u.pos or c.y == 10 and va: continue
+			var x: float = Vector2(c - meta).length() * 6 + (0 if OS.has_environment("RUIDO") else j.cuesta(j.Reglas.camino(j.alcanza, c)))
+			if x < v: v = x; mejor = c
+		if mejor != u.pos:
+			j.clic_en(mejor)
+			return
+		u.movidos = u.pasos
+	j.terminar_turno()
