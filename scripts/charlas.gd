@@ -120,13 +120,13 @@ const REALISTAS := {
 const CAMINO := [
 	{id = "leales", quien = "soldado", nombre = "Uno de los treinta", pide = {sin = true},
 		dice = ["Mi coronel... Ya sé que no quiere que le digamos así. Los muchachos preguntan si nos van a volver a dar uniforme."],
-		respuestas = [["Van a tener uniforme. Se lo prometo.", "Les voy a decir. Igual, con el que quedó no nos vamos a ir."], ["¿Se arrepienten de haberse quedado?", "¿Arrepentirnos? El único que se queja es Funes, y es por la comida."], ["No me digan coronel.", "Como mande, mi coronel."]]},
+		respuestas = [["Van a tener uniforme. Se lo prometo.", "Les voy a decir. Igual, con el que quedó no nos vamos a ir.", {palabra = "uniformes"}], ["¿Se arrepienten de haberse quedado?", "¿Arrepentirnos? El único que se queja es Funes, y es por la comida."], ["No me digan coronel.", "Como mande, mi coronel."]]},
 	{id = "madre", quien = "vecina", nombre = "Una madre", pide = {},
 		dice = ["Señor, mi hijo se fue con Rondeau y no volvió de Sipe-Sipe. Se llama Mariano. Es alto, y tiene una cicatriz acá."],
-		respuestas = [["Voy a preguntar por él en cada pueblo.", "Dios se lo pague. Su primo quiere ir con usted a buscarlo, y se lleva a dos amigos.", {hombres = 3}], ["Hay muchos prisioneros. Puede estar vivo.", "Eso le digo yo a todos. Usted es el primero que me lo dice a mí."]]},
+		respuestas = [["Voy a preguntar por él en cada pueblo.", "Dios se lo pague. Su primo quiere ir con usted a buscarlo, y se lleva a dos amigos.", {hombres = 3, palabra = "mariano"}], ["Hay muchos prisioneros. Puede estar vivo.", "Eso le digo yo a todos. Usted es el primero que me lo dice a mí."]]},
 	{id = "exodo", quien = "vecino", nombre = "Un viejo de Jujuy", pide = {norte = true},
 		dice = ["En el año doce quemé mi propia cosecha porque lo mandó Belgrano. La casa también. ¿Sabe qué fue lo peor?"],
-		respuestas = [["¿Perder la casa?", "No. La casa se levanta. Lo peor fue el perro, que no quería irse."], ["¿La marcha?", "La marcha fue linda, fíjese. Íbamos todos. Nunca estuvimos tan juntos."], ["¿Lo volvería a hacer?", "Mañana mismo. Y mis nietos también: ahí van, lléveselos antes de que me arrepienta.", {hombres = 4}]]},
+		respuestas = [["¿Perder la casa?", "No. La casa se levanta. Lo peor fue el perro, que no quería irse."], ["¿La marcha?", "La marcha fue linda, fíjese. Íbamos todos. Nunca estuvimos tan juntos."], ["¿Lo volvería a hacer?", "Mañana mismo. Y mis nietos también: ahí van. Devuélvamelos enteros.", {hombres = 4, palabra = "nietos"}]]},
 	{id = "baqueano", quien = "gaucho", nombre = "Un baqueano", pide = {norte = true},
 		dice = ["Va muy al medio del camino, jefe. Los del rey también miran, ¿sabe? El cerro cuenta todo el que pasa."],
 		respuestas = [["¿Y usted por dónde iría?", "Por donde van las cabras. Se tarda más, pero se llega con la misma gente."], ["Que me vean. Así saben que estamos.", "Ja. Eso mismo decía mi hermano. Ahora camina con palo."]]},
@@ -135,10 +135,10 @@ const CAMINO := [
 		respuestas = [["Léala, que la escuche la tropa.", "«...romper los violentos vínculos que los ligaban a los reyes de España...». Mire: dos que escucharon quieren alistarse.", {hombres = 2}], ["No hace falta. Sabemos por qué peleamos.", "Entonces me ahorra saliva para los que todavía no saben. Buen viaje."], ["Siga, que esa carta vale más que nosotros.", "Pesa menos que un fusil y asusta más. Buen viaje."]]},
 	{id = "carretera", quien = "vecina", nombre = "Una carretera", pide = {},
 		dice = ["Hace un mes que no pasa una tropa de mulas sin que alguien le saque algo. ¿Usted también viene a sacar?"],
-		respuestas = [["No, señora. Pase tranquila.", "Mire usted. Tome, entonces, para la tropa. Mi marido no me lo va a creer.", {plata = 30}], ["Le compro lo que pueda, a buen precio.", "Trato hecho. Le dejo un queso de yapa, por preguntar."]]},
+		respuestas = [["No, señora. Pase tranquila.", "Mire usted. Tome, entonces, para la tropa. Mi marido no me lo va a creer.", {plata = 30}], ["Le compro lo que pueda, a buen precio.", "Trato hecho. Le dejo un queso de yapa, por preguntar."], ["Este camino va a quedar limpio. Le doy mi palabra.", "Palabra de militar... Bueno. La voy a contar por ahí, a ver cuánto dura.", {palabra = "mulas"}]]},
 	{id = "recluta", quien = "vecino", nombre = "Un muchacho", pide = {victorias = 2},
 		dice = ["¿Es cierto que ya les ganó a los del rey? En el pueblo no se habla de otra cosa. Yo quiero ir con usted."],
-		respuestas = [["¿Cuántos años tenés?", "Dieciséis. Bueno, quince. Catorce, pero cumplo pronto."], ["Cuidá a tu familia. También es servir.", "Eso dijo mi madre. Se pusieron de acuerdo, ¿no?"], ["Volvé cuando sepas ensillar solo.", "¡Ya sé! ¡Espere y va a ver!"]]},
+		respuestas = [["¿Cuántos años tenés?", "Dieciséis. Bueno, quince. Catorce, pero cumplo pronto."], ["Cuidá a tu familia. También es servir.", "Eso dijo mi madre. Se pusieron de acuerdo, ¿no?"], ["Volvé cuando sepas ensillar solo.", "¡Ya sé! ¡Espere y va a ver!", {palabra = "recluta"}]]},
 	{id = "azurduy", quien = "chasqui", nombre = "Un chasqui del Alto Perú", pide = {victorias = 3, desde = 20, antes = 240},
 		dice = ["Vengo de La Laguna. Mataron al comandante Padilla. Lo mataron cuando volvió a buscar a doña Juana, que estaba herida."],
 		respuestas = [["¿Y ella?", "Vive. Y sigue peleando. Dicen que recuperó la cabeza de su marido con lanza en mano."], ["¿Quién manda ahora a su gente?", "Ella, ¿quién va a ser? Belgrano le mandó el despacho de teniente coronel."]]},
@@ -162,10 +162,10 @@ const CAMINO := [
 		respuestas = [["Descanse, mi general. Nosotros cuidamos el camino.", "Ya voy a descansar. Primero quiero ver un país."], ["¿Lo acompaño un trecho?", "Hasta aquel algarrobo. Cuénteme de su gente. Y tome: que coman bien esta semana.", {plata = 50}]]},
 	{id = "pueblo_rey", quien = "vecina", nombre = "Una vecina", pide = {realista = true},
 		dice = ["En la plaza todos gritamos «viva el rey». Es que hay un cañón en la plaza, ¿sabe?"],
-		respuestas = [["¿Y en su casa qué gritan?", "En mi casa hablamos bajito. Pero hace tres noches que estoy cosiendo algo celeste."], ["Pronto no va a hacer falta.", "Eso dijeron los del año trece. Pero usted tiene cara de quedarse."]]},
+		respuestas = [["¿Y en su casa qué gritan?", "En mi casa hablamos bajito. Pero hace tres noches que estoy cosiendo algo celeste."], ["Pronto no va a hacer falta.", "Eso dijeron los del año trece. Pero usted tiene cara de quedarse.", {palabra = "pueblo"}]]},
 	{id = "sanmartin", quien = "chasqui", nombre = "Un chasqui de Cuyo", pide = {victorias = 6, grado = 2, antes = 130},
 		dice = ["Vengo de Mendoza. Allá hasta las campanas las funden para hacer cañones. San Martín quiere cruzar la cordillera."],
-		respuestas = [["¿Los Andes? ¿Con un ejército?", "Eso le dijeron todos. Él contesta que lo que no lo deja dormir no son los enemigos, sino esos montes."], ["Dígale que acá le cuidamos la espalda.", "Eso mismo quiere oír. Dice que el norte es la puerta y Güemes, la tranca."]]},
+		respuestas = [["¿Los Andes? ¿Con un ejército?", "Eso le dijeron todos. Él contesta que lo que no lo deja dormir no son los enemigos, sino esos montes."], ["Dígale que acá le cuidamos la espalda.", "Eso mismo quiere oír. Dice que el norte es la puerta y Güemes, la tranca.", {palabra = "espalda"}]]},
 ]
 
 
@@ -173,6 +173,9 @@ const CAMINO := [
 static func en_el_camino(e: Dictionary, desde: Dictionary, hasta: Dictionary) -> Dictionary:
 	var vistas: Array = e.get("charlas", [])
 	var l := CAMINO.filter(func(x: Dictionary): return not x.id in vistas and _toca(x.pide, e, desde, hasta))
+	for x: Dictionary in l.duplicate():
+		if x.respuestas.any(func(r): return r.size() > 2 and r[2].has("palabra")):
+			l.append_array([x, x])  # las que piden una promesa, más seguido
 	return l.pick_random() if l else {}
 
 

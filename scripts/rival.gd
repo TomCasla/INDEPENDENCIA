@@ -131,7 +131,7 @@ static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNu
 	var origen := u.pos
 	var forma := u.forma
 	var movidos := u.movidos
-	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false, romper = Vector2i(-1, -1), antes = IGUAL, despues = IGUAL, v = 0.0}
+	var mejor := {alcanza = alc, hasta = origen, blanco = null, choque = false, romper = Vector2i(-1, -1), antes = IGUAL, despues = IGUAL, usar = -1, v = 0.0}
 	var asalto := Reglas.DEFIENDE >= 0
 	var puertas := _puertas(est, u) if asalto and u.bando == Reglas.DEFIENDE else []
 	var rompibles: Array[Vector2i] = []
@@ -175,6 +175,14 @@ static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNu
 			base -= avance * cerca
 		if asalto:
 			base += _asalto(est, u, c, puertas)
+		if Reglas.METAS and u.tipo != "A":
+			var lejos := 99
+			for m: Vector2i in Reglas.METAS:
+				lejos = mini(lejos, Reglas.distancia(c, m))
+			if u.bando == 0:
+				base += 1000.0 if lejos == 0 else -META * lejos
+			elif lejos <= 1 and enemigos.any(func(e): return Reglas.distancia(e.pos, c) <= 4):
+				base += CUIDAR
 		if buscar_tiro and enemigos.any(func(e): return not Reglas.pegadas(c, e.pos) and Reglas.distancia(c, e.pos) <= u.alcance and Reglas.ve(c, e.pos)):
 			base += CON_TIRO
 		if ter == "L":
@@ -183,7 +191,12 @@ static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNu
 			for p in decaidas:
 				if Reglas.distancia(c, p) <= Reglas.RADIO_GENERAL:
 					base += 1.5
+		if est.vivos:
+			var v := est.viene(c)
+			if v:
+				base -= VIENE * (u.hombres * Reglas.VIVOS[v.clase].pierden + 3) * vu
 		if base > mejor_v:
+			mejor.usar = -1
 			mejor_v = base
 			mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1); mejor.despues = IGUAL
 		if despues and u.tipo in ["I", "F"] and pasos < u.pasos:
@@ -200,7 +213,14 @@ static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNu
 					v += PREPARAR
 				if v > mejor_v:
 					mejor_v = v
+					mejor.usar = -1
 					mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1); mejor.despues = cual
+		for i in est.vivos.size():
+			if est.puede_usar(u, est.vivos[i], c, pasos):
+				var v := base + _vale_usar(est, u, est.vivos[i], c)
+				if v > mejor_v:
+					mejor_v = v
+					mejor.hasta = c; mejor.blanco = null; mejor.romper = Vector2i(-1, -1); mejor.despues = IGUAL; mejor.usar = i
 		for b in rompibles:
 			var v := base + (ROMPER if Reglas.MAPA[b.y][b.x] == "X" else 1.0)
 			if v > mejor_v and est.puede_romper(u, b, c, pasos):
@@ -224,12 +244,32 @@ static func _decidir(est: Reglas, u: Reglas.Ficha, plan: Dictionary, q: RandomNu
 				v -= 6 * vu
 			if base + v > mejor_v:
 				mejor_v = base + v
+				mejor.usar = -1
 				mejor.hasta = c; mejor.blanco = e; mejor.choque = choque; mejor.romper = Vector2i(-1, -1); mejor.despues = IGUAL
 	u.pos = origen
 	u.movidos = movidos
 	u.forma = forma
 	mejor.v = mejor_v
 	return mejor
+
+
+const META := .5  # ganas del jugador imaginado de llegar a la casilla que da la pelea
+const CUIDAR := 12.0  # lo que vale ponerse encima o al lado de ella cuando hay alguien cerca
+const VIENE := .9  # cuánto evita quedarse donde va a pegar el fuego, la tropilla o las piedras
+const USAR := .45  # el que está ahí se puede correr
+
+
+## Lo que vale poner en marcha algo del campo desde c: los rivales que hay en el medio, menos los propios.
+static func _vale_usar(est: Reglas, u: Reglas.Ficha, v: Dictionary, c: Vector2i) -> float:
+	var t := 0.0
+	var pega := est._pega(v, c)
+	for f in est.fichas:
+		if f != u and f.pos in pega:
+			var n: float = f.hombres * Reglas.VIVOS[v.clase].pierden * VALOR[f.tipo] + 4
+			t += n * USAR * (1.0 + float(f.forma != "")) if f.bando != u.bando else -n
+	if c in pega:
+		t -= u.hombres * Reglas.VIVOS[v.clase].pierden * VALOR[u.tipo] + 4
+	return t if t > 0 else -99.0
 
 
 static func mirar_al_mas_cercano(est: Reglas, u: Reglas.Ficha) -> void:
@@ -244,6 +284,8 @@ static func mirar_al_mas_cercano(est: Reglas, u: Reglas.Ficha) -> void:
 ## Juega un turno entero sin mostrarlo, para imaginar.
 static func turno_imaginado(est: Reglas, bando: int, plan: Dictionary, q: RandomNumberGenerator, dados: RandomNumberGenerator) -> void:
 	est.empezar_turno(bando)
+	if est.ganador() >= 0:
+		return
 	jugar_fichas(est, bando, plan, q, dados)
 
 
@@ -263,6 +305,8 @@ static func jugar_fichas(est: Reglas, bando: int, plan: Dictionary, q: RandomNum
 			return
 		if d.blanco:
 			est.atacar(u, d.blanco, d.choque, dados)
+		elif d.usar >= 0:
+			est.usar(u, est.vivos[d.usar])
 		elif d.romper.x >= 0:
 			est.romper(u, d.romper)
 		else:
@@ -273,6 +317,8 @@ static func valor(est: Reglas, bando: int) -> float:
 	var s := 0.0
 	for f in est.fichas:
 		s += (1 if f.bando == bando else -1) * VALOR[f.tipo] * (20.0 * f.hombres / f.inicial + 8 + 2 * f.moral)
+	if Reglas.METAS and est.ganador() == 0:
+		return 1000.0 if bando == 0 else -1000.0
 	if Reglas.DEFIENDE >= 0:
 		var g := est.ganador()
 		if g >= 0:

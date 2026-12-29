@@ -14,6 +14,7 @@ const Adornos := preload("res://scripts/adornos.gd")
 const LIENZO := Vector2(1600, 900)
 const IZQUIERDA := 90  # dónde empieza la columna
 const BATALLA := "res://escenas/batalla.tscn"
+const Desafios := preload("res://scripts/desafios.gd")
 const Partidas := preload("res://scripts/partidas.gd")
 const Carga := preload("res://scripts/carga.gd")
 const Capitulos := preload("res://scripts/capitulos.gd")
@@ -42,6 +43,8 @@ func _ready() -> void:
 	if Capitulos.al_abrir:
 		Capitulos.al_abrir = false
 		_nueva()
+	elif Desafios.al_abrir:
+		_desafios()
 
 
 # --- Fondo ---
@@ -123,7 +126,7 @@ func _armar_menu() -> void:
 	else:
 		v.add_child(_destacado("Nueva campaña", "Tres capítulos,\ndel norte al Perú", Adornos.foto("ejercito"), _nueva))
 	v.add_child(_aire(18))
-	var l := [["Cargar partida", _cargar if Campania.hay_para_cargar() else Callable()], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar", _como_jugar]]
+	var l := [["Cargar partida", _cargar if Campania.hay_para_cargar() else Callable()], ["Desafíos históricos", _desafios], ["Batalla personalizada", _ir_a.bind(PERSONALIZADA)], ["Cómo jugar", _como_jugar]]
 	if d:
 		l.push_front(["Nueva campaña", _nueva])
 	for x: Array in l:
@@ -222,6 +225,15 @@ func _prologo(nombre: String, nivel: String) -> void:
 func _valle() -> void:
 	Campania.pelea = {}
 	_ir_a(BATALLA)
+
+
+func _desafios() -> void:
+	var d := Desafios.new(ui, Desafios.al_abrir)
+	Desafios.al_abrir = ""
+	d.pelear.connect(func(id: String):
+		Campania.pelea = Desafios.preparar(id)
+		_ir_a(BATALLA))
+	ui.pantalla("Desafíos históricos", d, func(): pass)
 
 
 func _como_jugar() -> void:

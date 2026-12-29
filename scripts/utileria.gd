@@ -140,6 +140,28 @@ static func bandera(bando: int, h := 1.6, ancho := .8) -> Node3D:
 	return n
 
 
+const CINTAS := [Color("e8c24a"), Color("c8402f"), Color("f1ead8"), Color("4f8f4a"), Color("7a4fa0")]
+
+
+## Las cintas de las batallas, atadas arriba del asta. Entran cinco.
+static func encintar(b: Node3D, cuantas: int) -> void:
+	var t: Node3D = b.get_meta("tela")
+	for i in mini(cuantas, CINTAS.size()):
+		var m := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(.035, .34 + .05 * (i % 2))
+		q.center_offset = Vector3(0, -q.size.y / 2, 0)
+		m.mesh = q
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = CINTAS[i]
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.roughness = 1.0
+		m.material_override = mat
+		m.position = Vector3(-.03, t.position.y + .27, .02 * (i - 2))
+		m.rotation = Vector3(.12 * (i - 2), i * .9, -.2 - .1 * (i % 3))
+		b.add_child(m)
+
+
 ## Solo la tela, agarrada del lado izquierdo.
 static func tela(bando: int, ancho := .8) -> MeshInstance3D:
 	if not _tela:

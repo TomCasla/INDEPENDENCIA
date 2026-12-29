@@ -124,7 +124,7 @@ func armar(f: Reglas.Ficha) -> void:
 		m.set_meta("casa", Vector2(m.position.x, m.position.z))
 		m.set_meta("casa_r", m.rotation.y)
 		if i == porta:
-			_dar_bandera(m)
+			_dar_bandera(m, 0 if f.trofeo else bando, f.cintas)
 		add_child(m)
 		figuras.append(m)
 	_total = figuras.size()
@@ -153,8 +153,9 @@ func _quien_porta(n: int) -> int:
 	return 1 if tipo in ["I", "F"] and n > 1 and not (bando == 1 and Figuras.bandidos) else -1
 
 
-func _dar_bandera(m: MeshInstance3D) -> void:
-	var b := Utileria.bandera(bando, Poses.LARGO_ASTA, .84)
+func _dar_bandera(m: MeshInstance3D, de: int, cintas: int) -> void:
+	var b := Utileria.bandera(de, Poses.LARGO_ASTA, .84)
+	Utileria.encintar(b, cintas)
 	Cuerpos.llevar_asta(m, b)
 	m.set_meta("viento", VIENTO)
 

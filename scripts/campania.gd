@@ -5,6 +5,12 @@ extends RefCounted
 const Reglas := preload("res://scripts/reglas.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
 const Categorias := preload("res://scripts/categorias.gd")
+const Leales := preload("res://scripts/leales.gd")
+const Promesas := preload("res://scripts/promesas.gd")
+const Jefes := preload("res://scripts/jefes.gd")
+const Red := preload("res://scripts/red.gd")
+const Banderas := preload("res://scripts/banderas.gd")
+const Copla := preload("res://scripts/copla.gd")
 const VERSION := 1
 
 ## lado: de qué lado va el nombre en el mapa (-1 izquierda, 1 derecha).
@@ -267,6 +273,7 @@ static func nueva(nivel: String, nombre_ := "") -> void:
 		ciudades = {}, sitio = {}, ataque = 0, noticias = [], espiado = -99, perdida = false, columna = 0,
 		experiencia = 0, habilidades = [], cerrado = 0,
 	}
+	_con_memoria(e)
 	_fundar(e)
 	# Las dos primeras quedan a un paso de Jujuy, para que haya pelea desde el comienzo
 	e.partidas.append({camino = 3, clase = "bandidos", k = .5})
@@ -375,7 +382,15 @@ static func _leer(n: int) -> Dictionary:
 		# De antes de los capítulos: si ya tenía las ciudades, el cierre se cuenta ahora
 		d.cerrado = 0
 		_cerrar_capitulo(d)
+	_con_memoria(d)
 	return d
+
+
+## Lo que sumó la 0.9.8: sargentos, banderas, promesas, la memoria de los jefes, la red y la copla.
+## animo: con qué moral de más o de menos empieza la próxima pelea. hechos: las batallas, para el recorrido del final.
+static func _con_memoria(d: Dictionary) -> void:
+	d.merge({sargentos = 0, leales = [], reserva = [], perdidas = [], palabra = [], cumplidas = [], rencor = {}, red = Red.vacia(), plan = {}, copla = [], hechos = [], animo = 0})
+	Leales.repartir(d)
 
 
 ## cerrado es el día en que se cumplió el capítulo, o 0. Se cuenta una sola vez, aunque después caiga una ciudad.
@@ -557,9 +572,20 @@ static func pasar(dias: int, descansando := false) -> int:
 		if e.partidas.size() < PARTIDAS and dado.randf() < NUEVA_PARTIDA:
 			_nueva_partida()
 		_guerra()
+		Promesas.pasar_dia(e)
+		if e.red.gente:
+			Red.pasar_dia(e)
+		_vuelven_sargentos()
 		if asalto_hoy():
 			break
 	return se_van
+
+
+## Los sargentos que estaban con permiso o heridos.
+static func _vuelven_sargentos() -> void:
+	for x: Dictionary in Leales.vuelven(e):
+		var n: int = sumar_gente(x.trae) if x.trae else 0
+		noticia("Volvió %s" % x.nombre, "[b]%s[/b] está de vuelta con su unidad%s." % [x.nombre, " y trae [b]%d[/b] hombres que quieren pelear" % n if n else ", todavía flaco, pero en pie"], "voluntarios")
 
 
 static func _desertan(n: int) -> int:
@@ -696,6 +722,7 @@ static func formar(tipo: String, cat := Categorias.MILICIA) -> void:
 		_pagar(tipo, FICHA_MIN, cat)
 		e.plata -= BATERIA if tipo == "A" else 0
 		e.ejercito.append({tipo = tipo, hombres = FICHA_MIN, cat = cat, exp = Categorias.DESDE[cat]})
+		Leales.repartir(e)
 
 
 ## La siguiente ficha del mismo tipo, o -1.
@@ -718,6 +745,7 @@ static func dividir(i: int) -> void:
 		var n: int = f.hombres / 2
 		f.hombres -= n
 		e.ejercito.insert(i + 1, {tipo = f.tipo, hombres = n, cat = f.cat, exp = f.exp})
+		Leales.repartir(e)
 
 
 static func puede_juntar(i: int) -> bool:
@@ -730,6 +758,8 @@ static func juntar(i: int) -> void:
 		var j := par(i)
 		var va: Dictionary = e.ejercito[maxi(i, j)]
 		_sumar(e.ejercito[mini(i, j)], va.hombres, va.cat, va.exp)
+		Banderas.juntar(e.ejercito[mini(i, j)], va)
+		Leales.soltar(e, va)
 		e.ejercito.remove_at(maxi(i, j))
 
 
@@ -784,16 +814,26 @@ static func _sortear_evento(bolsa: Dictionary) -> Dictionary:
 		ev.hombres = cuantos(ev)
 	if clase == "ejercito":
 		ev.jefe = _jefe_rival()
+		if ev.jefe:
+			ev.hombres = mini(COLUMNA_REALISTA.tope, ev.hombres + Jefes.de_mas(e, ev.jefe))
 		ev.avistado = dado.randf() < .6
 	if clase == "emboscada":
 		# La caballería explora y los ve antes
 		ev.descubierta = e.ejercito.any(func(f): return f.tipo == "C" and f.hombres > 0)
+	_con_bandera(ev)
 	return ev
+
+
+## Un ejército del rey puede traer una bandera que te sacó: ev.bandera es cuál de e.perdidas.
+static func _con_bandera(ev: Dictionary) -> void:
+	if e.perdidas and ev.get("hombres", 0) >= GRANDE and dado.randf() < Banderas.APARECE:
+		ev.bandera = dado.randi() % e.perdidas.size()
 
 
 ## El jefe principal del rey que manda un ejército, o "" si es un oficial cualquiera. Recién aparecen desde mayor.
 static func _jefe_rival() -> String:
-	return JEFES[dado.randi() % JEFES.size()] if e.grado > 1 and dado.randf() < CON_JEFE else ""
+	var l := Jefes.disponibles(e, JEFES)
+	return l[dado.randi() % l.size()] if l and e.grado > 1 and dado.randf() < CON_JEFE else ""
 
 
 ## Si los bandidos exigen un pago para dejar pasar, o la tropa ya los asusta.
@@ -826,6 +866,7 @@ static func sumar_gente(n: int, cat := Categorias.MILICIA) -> int:
 		if mejor.is_empty() and e.ejercito.size() < max_fichas() and n - i >= FICHA_MIN:
 			mejor = {tipo = "I", hombres = 0, cat = cat, exp = Categorias.DESDE[cat]}
 			e.ejercito.append(mejor)
+			Leales.repartir(e)
 		if mejor.is_empty():
 			mejor = _con_lugar(["G", "F", "C"])
 		if mejor.is_empty():
@@ -908,6 +949,10 @@ static func avanzar() -> Dictionary:
 		x.dias += 1
 		if e.noticias:
 			break  # llega un chasqui: hay que decidir si se vuelve
+		var avisada := Red.al_salir(e) if x.zona == "territorio" and r.dias >= 2 else ""
+		if avisada:
+			viaje = {desde = e.lugar, hasta = e.lugar, dias = VUELTA, terreno = terreno_realista(e.lugar), evento = _sortear_evento({avisada: 1.0})}
+			break
 		if dado.randf() < _chance():
 			var bolsa: Dictionary = EXPEDICIONES[x.zona].pesos.duplicate()
 			if _buscados():
@@ -1104,6 +1149,8 @@ static func _guerra() -> void:
 			_resolver_solo()
 	elif e.dia >= e.ataque:
 		_empezar_sitio()
+	elif e.red.gente and e.plan.is_empty() and e.dia >= e.ataque - Red.ANTES:
+		e.plan = _planear_sitio()  # con alguien adentro, se puede saber antes
 	if e.ofensiva:
 		# Si vas en camino, te esperan
 		if e.dia >= e.ofensiva.vence and e.expedicion.get("objetivo") != e.ofensiva.lugar:
@@ -1160,8 +1207,26 @@ static func ocupados() -> Array:
 	return LUGARES.keys().filter(func(k: String): return not propia(k) and not LUGARES[k].has("realista") and not LUGARES[k].has("aldea"))
 
 
-## Elige a quién sitiar: un lugar patriota pegado a los realistas donde los superen, más probable cuanto más flojo.
+## Empieza el sitio que estaba planeado o, si no había o ya no se puede, elige uno en el momento.
 static func _empezar_sitio() -> void:
+	var p: Dictionary = e.plan
+	e.plan = {}
+	if p.is_empty() or not propia(p.lugar) or not _es_frente(p.lugar):
+		p = _planear_sitio()
+	if p.is_empty():
+		e.ataque = e.dia + REINTENTA
+		return
+	var cual: String = p.lugar
+	e.columna = 0
+	e.sitio = {lugar = cual, hombres = p.hombres, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres), jefe = p.jefe}
+	_con_bandera(e.sitio)
+	Red.al_sitiar(e, cual, p.hombres)
+	e.noticias.append({clase = "sitio", lugar = cual})
+
+
+## Elige a quién sitiar: un lugar patriota pegado a los realistas donde los superen, más probable cuanto más flojo.
+## Devuelve {lugar, hombres, jefe}, o vacío.
+static func _planear_sitio() -> Dictionary:
 	var c := COLUMNA_REALISTA
 	var n: int = mini(c.tope, dado.randi_range(c.de, c.a) + c.crece * maxi(0, e.grado - 1) + e.columna)
 	var bolsa := {}
@@ -1175,12 +1240,10 @@ static func _empezar_sitio() -> void:
 				bolsa[k] = ventaja
 				total += ventaja
 	if ocupados().size() >= AVANZAN[e.nivel]:
-		e.ataque = e.dia + REINTENTA
-		return
+		return {}
 	if bolsa.is_empty():
 		e.columna += 20
-		e.ataque = e.dia + REINTENTA
-		return
+		return {}
 	var x := dado.randf() * total
 	var cual := ""
 	for k: String in bolsa:
@@ -1188,9 +1251,8 @@ static func _empezar_sitio() -> void:
 		x -= bolsa[k]
 		if x < 0:
 			break
-	e.columna = 0
-	e.sitio = {lugar = cual, hombres = n, vence = e.dia + PLAZO_SITIO + VIVERES_DIAS * int(e.ciudades[cual].viveres), jefe = _jefe_rival()}
-	e.noticias.append({clase = "sitio", lugar = cual})
+	var jefe := _jefe_rival()
+	return {lugar = cual, hombres = mini(400, n + (Jefes.de_mas(e, jefe) if jefe else 0)), jefe = jefe}
 
 
 static func _levantar_sitio() -> void:
@@ -1229,6 +1291,10 @@ static func _cae(l: String, quedan_: int) -> void:
 		e.ciudades[l].tomada = true
 	e.partidas = e.partidas.filter(func(p): return CAMINOS[p.camino].a != l and CAMINOS[p.camino].b != l)
 	e.noticias.append({clase = "cayo", lugar = l})
+	Red.sacar(e, l)
+	if not LUGARES[l].has("aldea"):
+		Copla.anotar(e, "cayo", l, {l = LUGARES[l].nombre})
+		Promesas.al_caer(e, l)
 	# Sin ninguna base patriota se termina la campaña
 	e.perdida = not LUGARES.keys().any(func(k: String): return LUGARES[k].has("jefe") and propia(k))
 
@@ -1249,12 +1315,76 @@ static func _tomar(l: String) -> void:
 
 
 ## La primera noticia que falta mostrar, o vacío. Se lee una sola vez.
-static func leer_noticia() -> Dictionary:
-	if e.noticias.is_empty():
+## solo_carteles: en plena expedición se cuenta lo de la propia tropa; lo de la guerra espera a la vuelta.
+static func leer_noticia(solo_carteles := false) -> Dictionary:
+	if e.has("decide"):
+		return e.decide  # se cerró sin elegir
+	var cual := 0
+	if solo_carteles:
+		cual = e.noticias.find_custom(func(x): return x.clase == "cartel")
+	if e.noticias.is_empty() or cual < 0:
 		return {}
-	var n: Dictionary = e.noticias.pop_front()
+	var n: Dictionary = e.noticias.pop_at(cual)
+	if n.has("opciones"):
+		e.decide = n
 	guardar()
 	return n
+
+
+## Un cartel para mostrar en el mapa. opciones: [[botón, qué responde, dato], ...]; sin ellas, solo «Seguir».
+static func noticia(titulo: String, texto: String, foto := "campamento-propio", opciones := []) -> void:
+	var n := {clase = "cartel", lugar = e.lugar, titulo = titulo, texto = texto, foto = foto}
+	if opciones:
+		n.opciones = opciones
+	e.noticias.append(n)
+
+
+## Lo que se eligió en un cartel con opciones. Devuelve lo que se dice después, o "".
+static func responder(que: String, dato: Variant) -> String:
+	e.erase("decide")
+	var t := ""
+	match que:
+		"red_si", "red_no", "red_sacar", "red_mas":
+			t = Red.responder(e, que, str(dato))
+		"ventaja":
+			Banderas.elegir(e, dato[0], dato[1])
+			t = "%s: %s" % [Banderas.VENTAJAS[dato[1]].nombre, Banderas.VENTAJAS[dato[1]].texto]
+		"caido":
+			t = _cubre_la_retirada(dato) if dato.cubre else "%s vuelve en %d días" % [dato.nombre, Leales.HERIDO]
+		"jefe":
+			t = _canjear(dato[0], dato[1])
+		_:
+			t = Promesas.responder(e, que, dato)
+	guardar()
+	return t
+
+
+## Qué se hace con un jefe del rey que se rindió.
+static func _canjear(jefe: String, por: String) -> String:
+	var m := Jefes.de(e, jefe)
+	if por == "preso":
+		return "%s queda preso en Tucumán. No vuelve a mandar por %d días" % [jefe, Jefes.PRESO]
+	m.libre = e.dia + Jefes.VUELVE
+	m.canje = true
+	e.rencor[jefe] = m
+	if por == "plata":
+		e.plata += Jefes.DINERO
+		return "Pagaron %d pesos. %s se va a acordar" % [Jefes.DINERO, jefe]
+	return "Volvieron %d de los tuyos. %s se va a acordar" % [sumar_gente(Jefes.SOLDADOS, Categorias.PROFESIONALES), jefe]
+
+
+## El sargento se queda para que se salven los demás.
+static func _cubre_la_retirada(d: Dictionary) -> String:
+	for f: Dictionary in e.ejercito:
+		if f.sargento.id == d.id:
+			f.erase("sargento")
+			var n: int = clampi(d.salva, 0, mini(FICHA_MAX - de_ficha(f), tope() - hombres()))
+			f.hombres += n
+			Copla.anotar(e, "cubre", d.lugar, {s = d.nombre})
+			Leales.repartir(e)
+			e.caidos = e.get("caidos", []) + [d.nombre]
+			return "%s no volvió. Se salvaron %d hombres" % [d.nombre, n]
+	return ""
 
 
 # --- Defender una ciudad ---
@@ -1302,6 +1432,8 @@ static func enfrentar_sitio(clase: String) -> void:
 		if clase == "sitio":
 			e.sitio.salio = e.dia
 	viaje.evento = {clase = clase, k = 1.0, hombres = e.sitio.hombres, jefe = e.sitio.get("jefe", "")}
+	if e.sitio.has("bandera"):
+		viaje.evento.bandera = e.sitio.bandera
 
 
 ## Los días del camino pasan antes de llegar a una ciudad sitiada. Devuelve los desertores.
@@ -1341,6 +1473,7 @@ static func plantarse() -> int:
 	_frente_a_la_ciudad()
 	if x.has("socorro"):
 		viaje.evento = x.socorro
+	Red.al_ver(e, x.objetivo, e.ciudades[x.objetivo].guarnicion)
 	guardar()
 	return se_van
 
@@ -1421,10 +1554,19 @@ static func intimar() -> bool:
 	if e.contrato and (not LUGARES[l].has("aldea") or e.ciudades[l].guarnicion >= GRANDE):
 		t += "\n\n" + _sumar_victoria()
 	_tomar(l)
+	_canta_toma(l)
 	viaje = {desde = l, hasta = l, dias = 0, evento = {}}
 	llegar(l)
 	novedad = {titulo = "%s se rindió" % LUGARES[l].nombre, texto = t, como = "gana", ev = {clase = "asalto", hombres = 0}, ciudad = l}
 	return true
+
+
+## La toma de una ciudad por el jugador, sin pelea o con ella.
+static func _canta_toma(l: String) -> void:
+	Copla.anotar(e, l if l in OBJETIVO else "toma", l, {l = LUGARES[l].nombre})
+	e.hechos.append({dia = e.dia, lugar = l, como = "gana", titulo = "Toma de %s" % LUGARES[l].nombre})
+	Red.sacar(e, l)
+	Promesas.al_tomar(e, l)
 
 
 static func asaltar() -> void:
@@ -1444,6 +1586,11 @@ static func rivales_de(ev: Dictionary) -> Array:
 		if f.tipo != "G":
 			f.cat = l[i % l.size()]
 			i += 1
+	if jefe:
+		Jefes.preparar(e, jefe, r)
+	if ev.has("bandera") and ev.bandera < e.perdidas.size():
+		r[0].trofeo = true
+		r[0].nombre = "La que lleva tu bandera"
 	return r
 
 
@@ -1489,7 +1636,14 @@ static func preparar_pelea(esperar := false) -> void:
 	var ev: Dictionary = viaje.evento
 	var r: Dictionary = RIVALES[ev.clase]
 	var indices := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].hombres > 0)
-	var propias := indices.map(func(i: int): return {tipo = e.ejercito[i].tipo, hombres = e.ejercito[i].hombres, cat = e.ejercito[i].get("cat", Categorias.ENLISTADOS)})
+	Leales.repartir(e)
+	var propias := indices.map(func(i: int): return _a_la_batalla(e.ejercito[i]))
+	for i in propias.size():
+		# Los amigos, por su lugar en la lista
+		var de: int = e.ejercito[indices[i]].sargento.amigo
+		for k in propias.size():
+			if k != i and e.ejercito[indices[k]].sargento.id == de and Leales.esta(e.ejercito[indices[k]].sargento, e.dia) and Leales.esta(e.ejercito[indices[i]].sargento, e.dia):
+				propias[i].camarada = k
 	var rivales := rivales_de(ev)
 	var cuantos := 0
 	for f: Dictionary in propias + rivales:
@@ -1514,10 +1668,18 @@ static func preparar_pelea(esperar := false) -> void:
 		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, medida, emboscada), nivel = e.nivel, cansados = cansancio() > 0,
 		propias = propias, rivales = rivales, indices = indices, moral = moral, jefe = ev.get("jefe", ""),
 		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
-		estilo = "lanzado" if esperar or emboscada else "equilibrado", habilidades = e.habilidades.duplicate(),
+		estilo = "lanzado" if esperar or emboscada else "equilibrado", habilidades = e.habilidades.duplicate(), animo = e.animo,
 	}
 	if r.has("huye"):
 		pelea.huye = r.huye
+
+
+## Una unidad propia tal como la lee la batalla, con lo que le dan su sargento y su bandera.
+static func _a_la_batalla(f: Dictionary) -> Dictionary:
+	var r := {tipo = f.tipo, hombres = f.hombres, cat = f.get("cat", Categorias.ENLISTADOS), dones = Leales.dones(f, e.dia) + Banderas.dones(f), cintas = f.bandera.cintas.size()}
+	if Leales.esta(f.sargento, e.dia):
+		r.sargento = f.sargento.nombre
+	return r
 
 
 ## Los vecinos que pelean al lado del jugador: hasta 50 por unidad, y los artilleros del cañón de plaza.
@@ -1569,6 +1731,7 @@ static func _sortear_campo(terreno: String, medida := "chico", seco := false) ->
 	campo.espejo = dado.randf() < .5
 	campo.hora = ["mañana", "mediodía", "tarde"][dado.randi() % 3]
 	campo.clima = clima("puna" if viaje.get("hasta", "") in CON_NIEVE and terreno == "quebrada" else terreno)
+	campo.vivos = randi()
 	return campo
 
 
@@ -1588,6 +1751,9 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 	var sigue: bool = not e.expedicion.is_empty() and como == "gana" and ciudad == ""
 	var antes := hombres()
 	var peleaban := en_pie()
+	var donde: String = ciudad if ciudad else (viaje.hasta if viaje.get("hasta", "") else e.lugar)
+	e.animo = 0
+	var tras := _tras_la_batalla(como, filas, ev, donde)
 	var parte := .5 if como == "gana" else .25
 	var aprenden := Categorias.gana(como, peleaban, ev.hombres, ev.hombres - quedan_rival, ev.hombres >= GRANDE)
 	var pie := 0
@@ -1621,6 +1787,10 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		f.exp = minf(Categorias.TOPE, f.exp + aprenden)
 	if not sigue:
 		_reincorporar()
+	for i: int in pelea.indices:
+		if de_ficha(e.ejercito[i]) <= 0 and Banderas.perder(e, e.ejercito[i], donde):
+			tras.append("Se llevaron una de tus banderas, con todas sus cintas.")
+			Copla.anotar(e, "pierde_bandera", donde)
 	_acomodar()
 	if artilleros:
 		var en_pie_antes: Array = e.ejercito.map(func(f): return f.hombres)
@@ -1644,6 +1814,8 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		t += " Los heridos y los que huyeron pelean de nuevo recién cuando vuelvas de la expedición."
 	if sin_canones:
 		t += "\n\nPerdiste los cañones: los artilleros que quedan pasan a la infantería."
+	for x: String in tras:
+		t += "\n\n" + x
 	var aprende := Habilidades.experiencia(como, ev.hombres, ev.hombres - quedan_rival, ciudad != "", aguanto)
 	e.experiencia += aprende
 	var destino: String = viaje.hasta
@@ -1660,6 +1832,13 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 			t += " Incluye [b]%d[/b] por tomar la ciudad." % premio(ciudad)
 		if cuenta(ev):
 			t += "\n\n" + _sumar_victoria()
+		if ev.has("bandera") and ev.bandera < e.perdidas.size():
+			var f := Banderas.recuperar(e, ev.bandera)
+			Copla.anotar(e, "trae_bandera", donde)
+			t += "\n\n[b]Recuperaste tu bandera[/b], con sus cintas. La lleva ahora la unidad de %s." % f.get("sargento", {nombre = "tu tropa"}).nombre
+		if e.victorias == 1:
+			Copla.anotar(e, "primera", donde)
+		Promesas.al_ganar(e, ev.clase)
 	else:
 		destino = viaje.desde
 		e.derrotas += 1  # la retirada también cuenta
@@ -1676,7 +1855,9 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 	var listas := range(e.ejercito.size()).filter(func(i: int): return e.ejercito[i].cat < Categorias.ELITE and e.ejercito[i].exp >= Categorias.DESDE[e.ejercito[i].cat + 1])
 	if listas:
 		t += "\n\n%s para ascender en «Tu tropa»." % ("Una unidad tiene experiencia" if listas.size() == 1 else "[b]%d[/b] unidades tienen experiencia" % listas.size())
+	_cantar(como, ev, ciudad, donde)
 	if como == "pierde":
+		Promesas.al_perder(e)
 		var ayuda: bool = e.jefe != "" and e.dia - e.ayuda >= REPONE
 		var n := sumar_gente((PISO_JEFE if ayuda else PISO) - hombres(), Categorias.ENLISTADOS if ayuda else Categorias.MILICIA)
 		if n and ayuda:
@@ -1719,8 +1900,79 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		var veces: Dictionary = e.get_or_add("jefes", {})
 		veces[ev.jefe] = veces.get(ev.jefe, 0) + 1
 		novedad.merge({jefe = ev.jefe, veces = veces[ev.jefe]}, true)
+		if veces[ev.jefe] % 2 == 0:
+			e.rencor[ev.jefe].libre = e.dia + Jefes.PRESO
+			noticia("%s, prisionero" % ev.jefe, "[b]%s[/b] espera en tu campamento, sentado muy derecho. Los del rey ya mandaron un parlamentario.\n\n[b]Canjearlo[/b] te da plata o a tus soldados presos, pero en %d días vuelve a mandar, y se va a acordar de vos. [b]Preso[/b] en Tucumán no te da nada, pero no manda por %d días." % [ev.jefe, Jefes.VUELVE, Jefes.PRESO], "ejercito",
+				[["Por %d pesos" % Jefes.DINERO, "jefe", [ev.jefe, "plata"]], ["Por %d soldados tuyos" % Jefes.SOLDADOS, "jefe", [ev.jefe, "soldados"]], ["Que quede preso", "jefe", [ev.jefe, "preso"]]])
 	pelea = {}
 	guardar()
+
+
+## Lo que la batalla deja en la memoria: el jefe del rey, las cintas de las banderas, las que se perdieron y el sargento
+## que cayó. Se llama con la tropa como estaba antes de contar las bajas. Devuelve frases para el cartel.
+static func _tras_la_batalla(como: String, filas: Array, ev: Dictionary, donde: String) -> Array:
+	var r := []
+	var mejor := ""
+	var hizo := {}
+	for i in filas.size():
+		var t: String = pelea.propias[i].tipo
+		hizo[t] = hizo.get(t, 0) + filas[i].get("hizo", 0) + 5 * filas[i].get("huyeron", 0)
+		if mejor == "" or hizo[t] > hizo[mejor]:
+			mejor = t
+	if ev.get("jefe", "") and como != "retirada":
+		Jefes.anotar(e, ev.jefe, como == "gana", mejor, LUGARES[donde].nombre)
+		if como == "pierde":
+			r.append("[b]%s[/b] te venció: lo van a ascender, y la próxima vez va a traer más gente." % ev.jefe)
+	var orden := range(pelea.indices.size()).filter(func(i: int): return filas[i].pie > 0 and filas[i].has("hizo") and filas[i].hizo + filas[i].huyeron > 0)
+	orden.sort_custom(func(a, b): return filas[a].hizo + 5 * filas[a].huyeron > filas[b].hizo + 5 * filas[b].huyeron)
+	if como == "gana" and (ev.hombres >= GRANDE or ev.clase in ["defensa", "sitio", "asalto"]):
+		var quienes := []
+		for i: int in orden.slice(0, Banderas.SE_LUCEN):
+			var f: Dictionary = e.ejercito[pelea.indices[i]]
+			quienes.append("la %s de %s" % [{"I": "infantería", "F": "de fusileros", "C": "caballería", "A": "batería", "G": "escolta"}[f.tipo], f.sargento.nombre])
+			if Banderas.premiar(e, f, LUGARES[donde].nombre):
+				noticia("Tres cintas en la bandera", "La unidad de [b]%s[/b] ya lleva tres cintas: %s. La tropa le puso un lema a su bandera.\n\n¿Cuál?" % [f.sargento.nombre, ", ".join(f.bandera.cintas.map(func(c): return c.lugar))], "ascenso",
+					Banderas.VENTAJAS.keys().map(func(k: String): return ["%s (%s)" % [Banderas.VENTAJAS[k].nombre, Banderas.VENTAJAS[k].texto], "ventaja", [f.sargento.id, k]]))
+		if quienes:
+			r.append("Se lució %s: su bandera lleva una cinta de %s." % [" y ".join(quienes).replace("la de fusileros", "la de los fusileros"), LUGARES[donde].nombre])
+	for i in pelea.indices.size():
+		var f: Dictionary = e.ejercito[pelea.indices[i]]
+		if como == "pierde" and filas[i].pie == 0 and Banderas.perder(e, f, donde):
+			r.append("Los del rey se llevaron la bandera de la unidad de [b]%s[/b], con sus cintas. Puede aparecer en otro ejército: si lo vencés, vuelve." % f.sargento.nombre)
+			Copla.anotar(e, "pierde_bandera", donde)
+	# Como mucho, un sargento por batalla
+	var golpeadas := range(pelea.indices.size()).filter(func(i: int): return ev.hombres >= 20 and (filas[i].pie == 0 or filas[i].caidos * 2 > filas[i].pie + filas[i].huidos + filas[i].caidos) and filas[i].caidos >= 5 and Leales.esta(e.ejercito[pelea.indices[i]].sargento, e.dia))
+	if golpeadas and filas[golpeadas[0]].has("hizo") and dado.randf() < Leales.CAE:
+		var i: int = golpeadas[dado.randi() % golpeadas.size()]
+		var s: Dictionary = e.ejercito[pelea.indices[i]].sargento
+		var salva := maxi(2, roundi(filas[i].caidos * .5 * Leales.SALVA))
+		s.fuera = e.dia + Leales.HERIDO  # si no se elige nada, lo sacaron
+		s.erase("trae")
+		var d := {id = s.id, nombre = s.nombre, salva = salva, lugar = donde}
+		noticia("Cayó %s" % s.nombre, "En lo peor de la pelea, [b]%s[/b]%s queda en el suelo con una pierna rota. Grita que lo dejen: él puede cubrir la retirada de los suyos.\n\n[b]Sacarlo[/b] cuesta tiempo: se salva, pero falta %d días. Si [b]cubre la retirada[/b], no vuelve, y se salvan [b]%d[/b] hombres de su unidad." % [s.nombre, ", uno de los treinta," if s.leal else ",", Leales.HERIDO, salva], "derrota",
+			[["Sacarlo como sea", "caido", d.merged({cubre = false})], ["Dejar que cubra la retirada", "caido", d.merged({cubre = true})]])
+	return r
+
+
+## La estrofa y el lugar en el recorrido.
+static func _cantar(como: String, ev: Dictionary, ciudad: String, donde: String) -> void:
+	var l := {l = LUGARES[donde].nombre, j = ev.get("jefe", "")}
+	if ev.clase == "asalto" and como == "gana":
+		_canta_toma(ciudad)
+		return
+	if ev.hombres < GRANDE and ciudad == "" and l.j == "":
+		return
+	if como != "retirada":
+		e.hechos.append({dia = e.dia, lugar = donde, como = como, titulo = ("Defensa de %s" if ciudad else "Batalla cerca de %s") % l.l + (", contra %s" % l.j if l.j else "")})
+	if como == "gana":
+		if ciudad:
+			Copla.anotar(e, "defensa", donde, l)
+		if l.j:
+			Copla.anotar(e, "entrega_jefe" if e.get("jefes", {}).get(l.j, 0) % 2 == 1 else "huye_jefe", donde, l)
+		elif ciudad == "":
+			Copla.anotar(e, "batalla", donde, l)
+	elif como == "pierde":
+		Copla.anotar(e, "perdio_jefe" if l.j else "derrota", donde, l)
 
 
 ## Qué pasa con la ciudad por la que se peleó. Devuelve adónde va la tropa.
@@ -1793,6 +2045,9 @@ static func _acomodar() -> void:
 			else:
 				m.hombres -= 1
 			_sumar(g, 1, m.cat, m.exp)
+	for f: Dictionary in e.ejercito:
+		if de_ficha(f) <= 0:
+			Leales.soltar(e, f)
 	e.ejercito = e.ejercito.filter(func(f): return de_ficha(f) > 0)
 
 
@@ -1840,6 +2095,7 @@ static func regalar(tipo: String, n: int) -> Dictionary:
 				n -= entran
 		if n >= FICHA_MIN and e.ejercito.size() < max_fichas() and cuantas("C") < CUPO.C:
 			e.ejercito.append({tipo = "C", hombres = n, cat = Categorias.ENLISTADOS, exp = Categorias.DESDE[Categorias.ENLISTADOS]})
+			Leales.repartir(e)
 			r.C += n
 			n = 0
 	r.I = sumar_gente(n, Categorias.ENLISTADOS)
@@ -1865,6 +2121,10 @@ static func firmar() -> void:
 	sumar_gente(refuerzo(), Categorias.ENLISTADOS)
 	e.regalo = {} if e.vencido else regalar(PAGA_GENERAL[con].tipo, PAGA_GENERAL[con].hombres)
 	e.contrato = _contrato(con, e.dia)
+	if not e.red.ofrecida:
+		e.red.ofrecida = true
+		noticia("Macacha", "Una mujer te espera a la salida, sin escolta. Es [b]Macacha Güemes[/b], la hermana del gobernador.\n\n[i]—Los oficiales del rey hablan delante de las mujeres como si fuéramos muebles. En cada pueblo tengo a alguien que lava, cose o sirve la mesa. ¿Quiere saber lo que ellas saben?[/i]\n\nPor [b]%d pesos[/b] ponés a una informante en un pueblo. Cada tanto manda avisos: qué ciudad van a sitiar, cuántos son, qué traen. Algunos llegan viejos o equivocados: vos decidís a quién creerle." % Red.COSTO, "recuperada",
+			[["Quiero saberlo todo", "red_si", ""], ["Por ahora no", "red_no", ""]])
 	guardar()
 
 
@@ -1883,6 +2143,10 @@ static func premiar(p: Dictionary) -> String:
 	if p.has("plata"):
 		e.plata += p.plata
 		return "Recibís %d pesos" % p.plata
+	if not p.has("hombres"):
+		return Promesas.prometer(e, p.palabra)
+	if p.has("palabra"):
+		Promesas.prometer(e, p.palabra)
 	var n := sumar_gente(p.hombres)
 	return ("Se te suma 1 hombre" if n == 1 else "Se te suman %d hombres" % n) if n else "Ya llevás todos los hombres que podés mandar"
 
@@ -1913,6 +2177,8 @@ static func _sumar_victoria() -> String:
 	e.cumplidos += 1
 	e.plata += CONTRATO.premio
 	e.carta = "ascenso" if e.grado < GRADOS.size() - 1 else "cumplido"
+	if e.grado == GRADOS.size() - 2:
+		Copla.anotar(e, "grado", e.lugar)
 	e.grado = mini(e.grado + 1, GRADOS.size() - 1)
 	return "[b]Cumpliste el contrato con %s.[/b]" % c.jefe
 

@@ -18,5 +18,9 @@ Licencia Creative Commons Atribución-CompartirIgual 3.0 (creativecommons.org/li
 Disparos y cañones: armados con muestras del proyecto Freedoom, licencia BSD de 3 cláusulas.
 Copyright 2001-2024 Contributors to the Freedoom project.
 
+Desafíos históricos: contados a partir de Wikipedia (Suipacha, San Lorenzo, Tambo Nuevo), Hispanopedia (La Florida), Todo Jujuy (Humahuaca) y argentina.gob.ar y Perfil (Las Piedras). Las fuerzas van en proporción y los campos son una interpretación.
+La red de informantes se inspira en las mujeres que espiaron para Güemes en Salta, como María Loreto Sánchez de Peón Frías y Juana Moro (Billiken).
+Los sargentos, las informantes del juego, las charlas y las coplas son inventados.
+
 Tipografías: IM Fell English SC y Alegreya, licencia SIL OFL.
 Hecho con Godot Engine (godotengine.org/license).[/center]"

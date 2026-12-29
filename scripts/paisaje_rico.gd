@@ -22,13 +22,14 @@ const PAISAJES := {
 }
 ## La luz a cada hora: el sol siempre bajo. fuerza y cielo ya van con el revelado ACES.
 const HORAS := {
+	"noche": {sol = Vector3(-40, -60, 0), luz = Color("93b2ff"), fuerza = 2.8, arriba = Color("22334f"), horizonte = Color("3c4f70"), ambiente = 2.2, tono = Color("2a3850")},
 	"valle": {sol = Vector3(-30, -56, 0), luz = Color("ffd3a0"), fuerza = 2.5, arriba = Color("5f7f9f"), horizonte = Color("cbbfa8"), ambiente = .62, tono = Color("f6e6cf")},
 	"mañana": {sol = Vector3(-24, 52, 0), luz = Color("ffd9b0"), fuerza = 2.3, arriba = Color("6d8aa6"), horizonte = Color("cfc6b6"), ambiente = .62, tono = Color("f8e8d2")},
 	"mediodía": {sol = Vector3(-46, -34, 0), luz = Color("ffe9cb"), fuerza = 2.5, arriba = Color("55799f"), horizonte = Color("bfc3bf"), ambiente = .62, tono = Color("f4ece0")},
 	"tarde": {sol = Vector3(-19, -62, 0), luz = Color("ffb877"), fuerza = 2.6, arriba = Color("5c6b88"), horizonte = Color("d3ab82"), ambiente = .55, tono = Color("f7dcc0")},
 }
 ## El cielo es una foto; se gira para que el sol quede donde está la luz. sol_en: en qué parte de la foto está.
-const CIELOS := {"valle": ["cielo-dia", .632, -1.0], "mañana": ["cielo-dia", .632, -1.0], "mediodía": ["cielo-dia", .632, -1.0], "tarde": ["cielo-tarde", .603, 1.0]}
+const CIELOS := {"valle": ["cielo-dia", .632, -1.0], "mañana": ["cielo-dia", .632, -1.0], "mediodía": ["cielo-dia", .632, -1.0], "tarde": ["cielo-tarde", .603, 1.0], "noche": ["cielo-tarde", .603, 1.0]}
 const CIELO_USA := "
 uniform sampler2D foto : source_color, filter_linear, repeat_enable;
 uniform float gira;

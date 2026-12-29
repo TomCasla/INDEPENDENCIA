@@ -19,6 +19,9 @@ const Opciones := preload("res://scripts/opciones.gd")
 const Momentos := preload("res://scripts/momentos.gd")
 const Maqueta := preload("res://scripts/maqueta.gd")
 const Creditos := preload("res://scripts/creditos.gd")
+const Cuaderno := preload("res://scripts/cuaderno.gd")
+const Fogon := preload("res://scripts/fogon.gd")
+const Recorrido := preload("res://scripts/recorrido.gd")
 const Adornos := preload("res://scripts/adornos.gd")
 const BATALLA := "res://escenas/batalla.tscn"
 const MENU := "res://escenas/menu.tscn"
@@ -38,6 +41,12 @@ const AYUDA := "[b]Viajar:[/b] hacé clic en un lugar vecino del mapa, o tocá s
 [b]Contratos:[/b] al firmar con un general tenés 120 días para ganar 3 batallas contra 80 hombres o más. Al cumplirlo cobrás 300 pesos y ascendés. Después firmás otro con cualquiera de los dos, en su ciudad. Güemes da 450 pesos y hasta 20 jinetes; Belgrano, 600 pesos y hasta 30 infantes. Si se vence, no ascendés y el siguiente viene sin esa paga, aunque el general te completa la tropa hasta 100 hombres. También cuentan romper un sitio, y defender o conquistar una ciudad, sean cuantos sean.
 [b]Sitios:[/b] cuando ya tenés jefe, los realistas bajan a sitiar ciudades. Desde que llega el aviso hay unos 10 días hasta el asalto. Podés atacar a los sitiadores o entrar y defenderla con sus vecinos. En «Defensas» se gasta plata en barricadas, milicianos, víveres y un cañón.
 [b]Conquistas:[/b] con «Conquistar», desde un lugar vecino, marchás sobre una ciudad o un pueblo realista (bandera blanca con la cruz roja). Al llegar podés asaltarla, sitiarla para debilitarla o pedirle la rendición. Las ciudades pagan 500 pesos; los pueblos chicos, 150, y suman al contrato solo si tienen 80 hombres o más. La ciudad cae si vencés a la guarnición o si una unidad tuya pisa una de las dos entradas. Cada tanto un general avisa que va a atacar un pueblo del rey: si marchás a tiempo, sus hombres pelean a tu lado.
+[b]El cuaderno:[/b] el botón del libro, arriba a la izquierda (o la tecla C). Ahí están las promesas que hiciste y su plazo, la red de informantes, las banderas, lo que saben de vos los jefes del rey y la copla de la campaña, que se puede recorrer en el mapa o guardar como imagen.
+[b]Tu palabra:[/b] en los viajes tranquilos te cruzás con gente, y algunas respuestas son una promesa. Semanas después vuelve, para bien o para mal.
+[b]Los sargentos:[/b] cada unidad tiene uno; los primeros son de los treinta que se quedaron con vos. Al terminar un descanso podés sentarte con uno en el fogón: cuando te tiene confianza, su unidad gana algo en la batalla. Si una unidad queda deshecha, su sargento puede caer.
+[b]Banderas:[/b] en cada victoria grande, las dos unidades que más se lucieron suman una cinta. Con tres, elegís una ventaja. Si la unidad cae o huye en una derrota, la bandera queda en manos del rey y puede aparecer en otro de sus ejércitos.
+[b]Jefes del rey:[/b] Olañeta, La Serna y Valdés se acuerdan. El que perdió vuelve preparado contra lo que lo venció, y el que ganó asciende y trae más gente. La segunda vez que vencés a uno, cae prisionero.
+[b]La red de Macacha:[/b] después de firmar con un general, por 40 pesos ponés informantes en los pueblos. Avisan qué ciudad van a sitiar, con cuántos y con qué, cuántos hombres hay en una guarnición o cuándo pasa una caravana. Algunos avisos son viejos o falsos. Si sospechan de una, conviene sacarla.
 [b]Descansar:[/b] con 6 escaramuzas, 3 batallas o 30 días sin descansar, la tropa pelea con la moral baja. Tres días de descanso la recuperan.
 [b]El objetivo:[/b] juntar 50 hombres, presentarte ante Güemes, en Salta, o ante Belgrano, en Tucumán, y cumplir tres contratos para volver a ser coronel. El capítulo 1 se cierra cuando Tupiza y Potosí son patriotas a la vez; en el camino hay pueblos realistas. Tarija es optativa.
 [b]Mapa:[/b] rueda para acercar, arrastrar para moverlo, M para ver toda la campaña. Con el mouse sobre un lugar ves sus datos. La línea roja es el frente. Si el mapa anda lento, en Opciones se le puede bajar el detalle. La partida se guarda sola en cada lugar. Además podés guardar hasta 3 partidas aparte, desde el botón de arriba o la pausa."
@@ -277,6 +286,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				else:
 					_pausar()
 			KEY_M: _ver_todo()
+			KEY_C: _ver_cuaderno()
 			KEY_F11: _opcion("completa", not Opciones.valores.completa)
 	if ui.hay_cartel():
 		_arrastra = false
@@ -433,6 +443,11 @@ func _datos(q: String) -> String:
 	else:
 		var i := Campania.informe(q)
 		t += "\nGuarnición: [b]%s[/b] hombres\nTomarlo paga %d pesos" % [str(i[0]) if i[0] == i[1] else "%d a %d" % i, Campania.premio(q)]
+		var sabe := Campania.Red.sobre(Campania.e, q)
+		if sabe:
+			t += "\n" + Interfaz._pintar(sabe, Interfaz.DORADO)
+	if Campania.e.red.gente.has(q):
+		t += "\nTenés una informante: %s" % Campania.e.red.gente[q].nombre
 	var general := Campania.general_en(q)
 	if general:
 		t += "\nAcá está [b]%s[/b]" % general
@@ -462,7 +477,7 @@ func _armar_paneles() -> void:
 	arriba.add_theme_constant_override("separation", 8)
 	arriba.position = Vector2(24, 20)
 	ui.raiz.add_child(arriba)
-	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver toda la campaña o volver a tu tropa (M)", _ver_todo], ["leyenda", "El capítulo y su objetivo", _ver_capitulo]]:
+	for x: Array in [["pausa", "Pausa y opciones (Esc)", _pausar], ["guardar", "Guardar la partida", _ver_guardar], ["mapa", "Ver toda la campaña o volver a tu tropa (M)", _ver_todo], ["leyenda", "El capítulo y su objetivo", _ver_capitulo], ["cuaderno", "Cuaderno de campaña: tu palabra, la red, las banderas, los jefes y la copla (C)", _ver_cuaderno]]:
 		var b := Button.new()
 		b.icon = Interfaz.ICONOS[x[0]]
 		b.tooltip_text = x[1]
@@ -471,6 +486,9 @@ func _armar_paneles() -> void:
 		b.pressed.connect(x[2])
 		ui._animar(b)
 		arriba.add_child(b)
+		if x[0] == "cuaderno":
+			b.name = "Cuaderno"
+			_estado.cuaderno = b
 	# Qué hacer: en qué anda el capítulo y el contrato
 	_estado.que = PanelContainer.new()
 	_estado.que.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -644,6 +662,8 @@ func actualizar() -> void:
 	_armar_que_hacer()
 	_armar_destinos()
 	_armar_lugar()
+	# El cuaderno brilla si hay avisos sin leer
+	_estado.cuaderno.modulate = Color(1.5, 1.3, .8) if e.red.sin_leer else Color.WHITE
 	_info_de = ""
 	maqueta.actualizar("" if viajando else e.lugar)
 
@@ -665,6 +685,10 @@ func _armar_que_hacer() -> void:
 		l.append(["[b]Contrato.[/b] " + _donde_firmar(), 0, 0])
 	else:
 		l.append(["[b]Conseguir un general.[/b] Con %d hombres, presentate ante Güemes, en %s, o Belgrano, en %s" % [Campania.PARA_JEFE, Campania.LUGARES[Campania.sede("Güemes")].nombre, Campania.LUGARES[Campania.sede("Belgrano")].nombre], 0, 0])
+	for p_: Dictionary in e.palabra.slice(0, 2):
+		l.append(["[b]Tu palabra.[/b] %s %s" % [Campania.Promesas.TODAS[p_.id].promesa, Interfaz._pintar(Campania.Promesas.estado(e, p_), Interfaz.APAGADO)], 0, 0])
+	if e.palabra.size() > 2:
+		l.append([Interfaz._pintar("Y %d más en el cuaderno" % (e.palabra.size() - 2), Interfaz.APAGADO), 0, 0])
 	for x: Array in l:
 		var r := ui._rico(290)
 		r.add_theme_font_size_override("normal_font_size", 19)
@@ -901,7 +925,63 @@ func _descansar() -> void:
 	actualizar()
 	if not Campania.asalto_hoy():
 		avisar("La tropa descansó %d días" % Campania.DESCANSO)
+		Fogon.mostrar(ui, func():
+			actualizar()
+			_al_dia())
+		return
 	_al_dia()
+
+
+func _ver_cuaderno() -> void:
+	if viajando or ui.hay_cartel():
+		return
+	var c := Cuaderno.new(ui)
+	c.cambio.connect(func():
+		Campania.guardar()
+		actualizar())
+	c.recorrer.connect(func(): ui.elegir(_recorrer_campania.bind(_ver_cuaderno)))
+	c.imagen.connect(_guardar_copla)
+	ui.cartel("Cuaderno de campaña", c, [["Listo", actualizar]], 1200)
+
+
+## Guarda la copla como imagen y dice dónde quedó.
+func _guardar_copla() -> void:
+	var a := await Cuaderno.guardar_imagen(ui)
+	avisar("La copla quedó en %s" % a if a else "No se pudo guardar la imagen")
+
+
+## La cámara va de batalla en batalla, en orden.
+func _recorrer_campania(luego := func(): pass) -> void:
+	var antes := viajando
+	viajando = true
+	ui.raiz.visible = false
+	var r := Recorrido.new()
+	add_child(r)
+	r.ver(Campania.e, func(l: String):
+		if _vuelo:
+			_vuelo.kill()
+		_vuelo = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_vuelo.tween_property(self, "zoom", 3.6, 1.3)
+		_vuelo.tween_property(self, "centro", _lugar(l) + Vector2(ANCHO_PANEL / 2.0, 20) / 3.6, 1.3))
+	await r.termino
+	r.queue_free()
+	ui.raiz.visible = true
+	viajando = antes
+	_encuadrar(false)
+	luego.call()
+
+
+signal _dicho(cual: int)
+
+
+## Un encuentro en el camino, escrito: cuando las escenas están apagadas.
+func charla_escrita(charla: Dictionary) -> Dictionary:
+	var botones := range(charla.respuestas.size()).map(func(i: int): return [charla.respuestas[i][0], func(): _dicho.emit.call_deferred(i)])
+	ui.con("voluntarios").cartel(charla.nombre, "[center][i]—%s[/i][/center]" % "\n".join(charla.dice), botones, 760, true)
+	var i: int = await _dicho
+	ui.con("voluntarios").cartel(charla.nombre, "[center][i]—%s[/i][/center]" % charla.respuestas[i][1], [["Seguir viaje", func(): _dicho.emit.call_deferred(-1)]], 760)
+	await _dicho
+	return {elegida = i}
 
 
 ## Te presentás ante el general de acá: te explica qué ofrece, y se puede aceptar o pensarlo.
@@ -1024,10 +1104,10 @@ static func _redondo(n: int) -> int:
 
 
 ## Muestra, si hay, la próxima noticia de la guerra. Devuelve si había.
-func _noticia(luego: Callable) -> bool:
-	var n := Campania.leer_noticia()
+func _noticia(luego: Callable, solo_carteles := false) -> bool:
+	var n := Campania.leer_noticia(solo_carteles)
 	if n.is_empty():
-		if Campania.e.perdida:
+		if Campania.e.perdida and not solo_carteles:
 			son.tocar_uno("derrota")
 			ui.con("derrota").cartel("El norte está perdido", "[center]Salta y Tucumán cayeron en manos realistas. Los generales cruzan el río con lo que queda del ejército y ya no hay adónde volver.\n\nLlegaste hasta [b]%s[/b], con %s.[/center]" % [Campania.fecha(), _parte_guerra()],
 				[["Cargar una partida", _ver_cargar_o.bind(func(): _noticia(luego))], ["Menú principal", _al_menu]], 760)
@@ -1063,6 +1143,14 @@ func _noticia(luego: Callable) -> bool:
 		"potosi":
 			son.tocar_rato("campanas", 7.0)
 			ui.con("potosi").cartel("Potosí es patriota", "[center][i]Por primera vez en años, las campanas de la Villa Imperial tocan por la patria. La plata del Cerro Rico ya no paga los ejércitos del rey.[/i]\n\nLo lograste en [b]%s[/b], con %s. Es lo más al norte que llega esta campaña.%s\n\nDel otro lado quedan Chuquisaca y La Paz, y desde ahí van a querer recuperarla.[/center]" % [_dias(Campania.e.dia), _parte_guerra(), "" if Campania.propia("tupiza") else " Para cerrar el capítulo falta recuperar [b]Tupiza[/b]."], [["Seguir", luego]], 800)
+		"cartel":
+			var botones: Array = n.get("opciones", []).map(func(o: Array): return [o[0], func():
+				var dice := Campania.responder(o[1], o[2])
+				actualizar()
+				if dice:
+					avisar(dice)
+				luego.call()])
+			ui.con(n.foto, 190).cartel(n.titulo, "[center]%s[/center]" % n.texto, botones if botones else [["Seguir", luego]], 820, botones.size() > 2)
 		"capitulo":
 			son.tocar("fusiles")
 			_cierre(luego)
@@ -1081,6 +1169,8 @@ func _cierre(luego := func(): pass) -> void:
 	x.nueva = func():
 		Capitulos.al_abrir = true
 		_al_menu()
+	x.recorrer = func(volver: Callable): _recorrer_campania(volver)
+	x.imagen = _guardar_copla
 	x.guardar = func(): _elegir_donde(func(pie := ""): Capitulos.final(ui, x, pie))
 	Capitulos.cierre(ui, x)
 
@@ -1099,7 +1189,7 @@ func _al_dia() -> void:
 
 ## Muestra, si hay, la noticia del contrato: ascenso, cumplido o vencido. Devuelve si había.
 func _carta(luego := func(): pass) -> bool:
-	if Campania.e.noticias or Campania.e.perdida:
+	if Campania.e.noticias or Campania.e.perdida or Campania.e.has("decide"):
 		return _noticia(luego)
 	var c := Campania.leer_carta()
 	if c == "":
@@ -1676,8 +1766,10 @@ func _ejercito(ev: Dictionary) -> void:
 func _balance(ev: Dictionary) -> String:
 	var t := "Traen unidades así: %s.\n" % Categorias.describir(Campania.rivales_de(ev))
 	if ev.get("jefe", ""):
-		t = "Los manda [b]%s[/b], uno de los jefes principales del rey, con tropa de élite. " % ev.jefe + t
+		t = "Los manda [b]%s[/b], uno de los jefes principales del rey, con tropa de élite.\n%s\n" % [ev.jefe, Campania.Jefes.aviso(Campania.e, ev.jefe)] + t
 	t += "Vos llevás [b]%d[/b] hombres. Si ganás, son [b]%d pesos[/b]." % [Campania.en_pie(), Campania.paga(ev)]
+	if ev.has("bandera") and ev.bandera < Campania.e.perdidas.size():
+		t += "\n" + Interfaz._pintar("Entre las suyas llevan una bandera tuya, la que perdiste en %s. Si los vencés, vuelve." % Campania.LUGARES[Campania.e.perdidas[ev.bandera].lugar].nombre, Interfaz.DORADO) + "\n"
 	if Campania.cuenta(ev):
 		t += " " + Interfaz._pintar("Cuenta para tu contrato.", Interfaz.VERDE)
 	elif Campania.e.carta == "vencido":
@@ -1701,7 +1793,7 @@ func _novedad() -> void:
 		Historia.castigo(ui, n.inicio, _la_vuelta)
 	elif n.has("texto"):
 		await Momentos.tras_la_pelea(self, son, n)
-		ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _preguntar if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
+		ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _lo_de_la_tropa if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 	elif Campania.e.expedicion:
 		if Campania.retomar():
 			_evento(Campania.viaje.evento)
@@ -1709,6 +1801,12 @@ func _novedad() -> void:
 			_preguntar()
 	else:
 		_al_dia()
+
+
+## En la expedición: lo que pasó con los propios, y después se elige cómo seguir.
+func _lo_de_la_tropa() -> void:
+	if not _noticia(_lo_de_la_tropa, true):
+		_preguntar()
 
 
 func _la_vuelta() -> void:

@@ -283,6 +283,12 @@ func _armar_unidad(v: Container, i: int) -> void:
 	cual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cual.add_theme_color_override("font_color", Interfaz.DORADO)
 	c.add_child(cual)
+	var s: Dictionary = f.sargento
+	var g := Campania.Leales.GENIOS[s.genio] as Dictionary
+	var como: String = "vuelve en %d días" % (s.fuera - Campania.e.dia) if s.fuera > Campania.e.dia else (g.don if s.conf else "todavía no te conoce: sentate con él en el fogón, al descansar")
+	_texto(v, "Sargento %s%s, %s: %s" % [s.nombre, ", de los treinta" if s.leal else "", g.nombre, como], Interfaz.VERDE if s.conf and s.fuera <= Campania.e.dia else Interfaz.APAGADO, 18).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if f.bandera.cintas:
+		_texto(v, "Bandera: %d %s%s" % [f.bandera.cintas.size(), "cinta" if f.bandera.cintas.size() == 1 else "cintas", ". " + Campania.Banderas.VENTAJAS[f.bandera.ventaja].texto if f.bandera.ventaja else ""], Interfaz.DORADO, 18)
 	var tope: bool = f.cat == Categorias.ELITE
 	var lleva := Label.new()
 	lleva.text = "La mejor categoría" if tope else "Experiencia %s de %d" % [Campania.decimal(f.exp), int(Categorias.DESDE[f.cat + 1])]

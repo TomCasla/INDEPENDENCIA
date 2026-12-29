@@ -6,6 +6,7 @@ const Figuras := preload("res://scripts/figuras.gd")
 const Naturaleza := preload("res://scripts/naturaleza.gd")
 const Clima := preload("res://scripts/clima.gd")
 const Rico := preload("res://scripts/paisaje_rico.gd")
+const Utileria := preload("res://scripts/utileria.gd")
 const Pueblo := preload("res://scripts/pueblo.gd")
 const Rural := preload("res://scripts/rural.gd")
 const TEX := "res://imagenes/terreno/"
@@ -279,6 +280,7 @@ const COLORES := {
 	"amenaza": Color(1.0, 0.5, 0.2, 0.6), "ubicar": Color(0.55, 0.8, 1.0, 0.7),
 	"tiro": Color(1.0, 0.62, 0.15, 0.7), "mover_tiro": Color(0.75, 1.0, 0.7, 0.9),
 	"entrada": Color(1.0, 0.82, 0.25, 0.95), "romper": Color(1.0, 0.45, 0.1, 0.95),
+	"vivo": Color(0.15, 1.0, 0.85, 0.9), "viene": Color(1.0, 0.12, 0.62, 0.95),
 }
 ## Las casillas adonde se puede mover y también disparar: borde verde y fondo naranja.
 const FONDOS := {"tiro": Color(1.0, 0.6, 0.12, 0.34), "mover_tiro": Color(1.0, 0.6, 0.12, 0.34)}
@@ -302,6 +304,7 @@ const ESPECIES := {
 const SAUCE := 4
 ## Dirección y color del sol, y colores del cielo (arriba, horizonte) y de la bruma.
 const HORAS := {
+	"noche": {sol = Vector3(-38, -58, 0), luz = Color("9fb8e6"), fuerza = 1.1, cielo = Color("1c2a42"), horizonte = Color("3a4b68"), bruma = Color("1d2a40"), densidad = .008},
 	"valle": {sol = Vector3(-46, -38, 0), luz = Color("ffe7c2"), fuerza = 1.5, cielo = Color("5d8fc0"), horizonte = Color("e2d6bd"), bruma = Color("d9c9ab"), densidad = .006},
 	"mañana": {sol = Vector3(-34, 48, 0), luz = Color("fff0dc"), fuerza = 1.35, cielo = Color("7fb0d8"), horizonte = Color("e6e6df"), bruma = Color("dfe3e0"), densidad = .007},
 	"mediodía": {sol = Vector3(-66, -30, 0), luz = Color("fff8ea"), fuerza = 1.6, cielo = Color("4a86c4"), horizonte = Color("cfdde2"), bruma = Color("cfd6d2"), densidad = .004},
@@ -334,6 +337,7 @@ var _claros_tex: ImageTexture
 var _edificios := {}  # casilla -> lo que hay dibujado en la ciudad
 var _sueltos: Array[Dictionary] = []  # los animales de los corrales: se corren si llega la tropa
 var _materiales := {}
+var _puente: Array[Node] = []
 var _ruido: NoiseTexture2D
 
 
@@ -628,6 +632,7 @@ func _ready() -> void:
 	if Reglas.MAPA.any(func(f: String): return "W" in f):
 		_agua()
 	_casillas()
+	_metas()
 	_claros = Image.create(Reglas.ANCHO, Reglas.ALTO, false, Image.FORMAT_RF)
 	_claros_tex = ImageTexture.create_from_image(_claros)
 	Naturaleza.ralear(_claros_tex, Vector2(Reglas.ANCHO, Reglas.ALTO))
@@ -1254,7 +1259,7 @@ func _construcciones() -> void:
 			var c := Vector2i(x, y)
 			var p := centro(c)
 			match Reglas.terreno(c):
-				"H":
+				"H", "T":
 					edificar(c)
 				"P":
 					# Una pared en cada borde que no da a otra pirca
@@ -1294,7 +1299,17 @@ func _construcciones() -> void:
 				juncos.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.8, 1.4)), Vector3(x, h, z)))
 	for x: Array in [[pircas, Figuras.pirca], [tablones, Figuras.puente], [barandas, Figuras.baranda], [juncos, Figuras.junco], [piedras, Naturaleza.roca.bind(0)]]:
 		if x[0]:
-			_nevar(_poner(x[1].call(), x[0]))
+			var n := _poner(x[1].call(), x[0])
+			_nevar(n)
+			if x[0] == tablones or x[0] == barandas:
+				_puente.append(n)
+
+
+## Lo cortaron: queda el agua.
+func sin_puente() -> void:
+	for n in _puente:
+		n.queue_free()
+	_puente.clear()
 
 
 # --- La ciudad ---
@@ -1341,6 +1356,25 @@ func edificar(c: Vector2i) -> void:
 		_edificios[c] = n
 	if _marcas.has(c):
 		_marcas[c].position.y = Figuras.PISO_CASA + .012 if Reglas.es_casa(c) else 0.0
+
+
+## Las casillas que hay que tomar en un desafío: brillan, y tienen la bandera del rey y una carpa atrás.
+func _metas() -> void:
+	for c: Vector2i in Reglas.METAS:
+		var brillo := MeshInstance3D.new()
+		brillo.mesh = _tela(c.x - medio().x, c.y - medio().y, 1.0, 5, .018)
+		brillo.material_override = _materiales["entrada"]
+		brillo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(brillo)
+		var b := Utileria.bandera(1, 1.9, .9)
+		b.position = centro(c) + Vector3(.42 if c == Reglas.METAS[-1] else -.42, 0, -.42)
+		add_child(b)
+		var m := MeshInstance3D.new()
+		m.mesh = Utileria.carpa()
+		m.position = centro(c) + Vector3(.35 if c == Reglas.METAS[-1] else -.35, 0, -1.35)
+		m.position.y = altura(m.position.x, m.position.z)
+		m.rotation.y = .25 if c == Reglas.METAS[-1] else -.2
+		add_child(m)
 
 
 func _casillas() -> void:
