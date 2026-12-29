@@ -945,6 +945,10 @@ func ir(p: Vector3, tiempo: float) -> void:
 	apoyar()
 
 
+func tarda_en(largo: float) -> float:
+	return largo * (.62 if montados else (1.25 if tipo == "A" else 1.1)) + .2
+
+
 ## Sigue el camino de corrido: arranca y frena de a poco y dobla en curva, sin parar en cada casilla.
 func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 	if camino.is_empty():
@@ -973,7 +977,7 @@ func marchar(camino: Array[Vector2i], desde: Vector2i) -> void:
 	pose("marcha")
 	marchando = true
 	var largo := curva.get_baked_length()
-	var tarda := largo * (.62 if montados else (1.25 if tipo == "A" else 1.1)) + .2
+	var tarda := tarda_en(largo)
 	var rampa := minf(.3, tarda / 3)
 	var maxima := largo / (tarda - rampa)
 	var antes := [0.0]

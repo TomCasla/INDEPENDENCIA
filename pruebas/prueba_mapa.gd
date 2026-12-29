@@ -57,7 +57,7 @@ func escena(n: String) -> void:
 
 
 func en(k: String) -> Vector2:
-	return root.get_final_transform() * current_scene.a_pantalla(current_scene._donde(k))
+	return root.get_final_transform() * current_scene.a_pantalla(current_scene._lugar(k))
 
 
 func _init() -> void:
@@ -92,8 +92,11 @@ func _init() -> void:
 	await boton("Quedarse")
 	m._ver_todo()
 	await create_timer(.9).timeout
-	await clic(en("San Luis") + Vector2(-10, -12))
-	if not "Cuyo" in m.aviso.text: push_error("no avisó Cuyo: " + m.aviso.text)
+	for k: String in Campania.LUGARES:
+		if not Rect2(0, 0, 1192, 824).has_point(m.a_pantalla(m._lugar(k))): push_error("al ver toda la campaña no entra " + k)
+	var z: float = m.zoom
+	m._acercar(.5, Vector2(600, 400))
+	if m.zoom < z - .01: push_error("se aleja más que la campaña")
 	await foto("c-7-entero")
 	m._ver_todo()
 	await create_timer(.9).timeout

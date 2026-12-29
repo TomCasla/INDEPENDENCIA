@@ -516,7 +516,7 @@ func _ordenar(cual: String) -> void:
 	ui.avisar(h.grito, 1.8)
 	ui.anotar("Tu general da una orden: %s." % h.nombre)
 	if cual == "ataque":
-		son.tocar("choque")
+		son.tocar("alarma", 0.0)
 	for f in quienes:
 		_texto(regs[f.id].position, {"arenga": "Moral ↑", "ataque": "+2", "otra": "¡De nuevo!"}[cual], Color("9be86a"))
 	_refrescar_todas()
@@ -698,7 +698,8 @@ func _amenaza_asi(f: Reglas.Ficha, gastados: int) -> Dictionary:
 				var d := Reglas.distancia(c, q)
 				if Reglas.MAPA[y][x] in ["R", "X", "W"] or d == 0:
 					continue
-				if (d == 1 and f.tipo != "A" and f.forma != "cuadro") or (d > 1 and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
+				var pegado := Reglas.pegadas(c, q)
+				if (pegado and f.tipo != "A" and f.forma != "cuadro") or (not pegado and d <= (Reglas.alcance_de(f, c) if f.tiro else 0) and Reglas.ve(c, q)):
 					r[q] = true
 	return r
 
@@ -794,6 +795,14 @@ func _clic(c: Vector2i) -> void:
 		_elegir(null)
 
 
+## Marcha con ruido de pasos o de cascos.
+func _marchar(u: Reglas.Ficha, camino: Array[Vector2i], desde: Vector2i) -> void:
+	var r: Regimiento = regs[u.id]
+	if camino:
+		son.tocar_rato("galope" if r.montados else "marcha", r.tarda_en(camino.size()) + .3, -7.0 if r.montados else 0.0)
+	await r.marchar(camino, desde)
+
+
 ## Mueve y espera. Devuelve false si mientras tanto se empezó otra partida.
 func _mover(u: Reglas.Ficha, c: Vector2i) -> bool:
 	var p := partida
@@ -804,7 +813,7 @@ func _mover(u: Reglas.Ficha, c: Vector2i) -> bool:
 	_guardar()
 	esc.limpiar_marcas()
 	ui.mostrar_ataque(null, null, {}, "", false)
-	await regs[u.id].marchar(camino, desde)
+	await _marchar(u, camino, desde)
 	if p != partida:
 		return false
 	if regs[u.id].formacion != u.forma:
@@ -929,13 +938,14 @@ func _tarjeta(id: int) -> void:
 
 func _por_que_no(a: Reglas.Ficha, b: Reglas.Ficha) -> String:
 	var d := Reglas.distancia(a.pos, b.pos)
+	var pegado := Reglas.pegadas(a.pos, b.pos)
 	if a.ataco:
 		return "Esa unidad ya atacó"
 	if a.movidos >= a.pasos or (a.tipo == "A" and a.movidos > 0):
 		return "Ya no le quedan acciones"
-	if a.forma == "cuadro" and (a.tiro == 0 or d == 1):
+	if a.forma == "cuadro" and (a.tiro == 0 or pegado):
 		return "En cuadro no puede cargar"
-	if a.tipo == "A" and d == 1:
+	if a.tipo == "A" and pegado:
 		return "Los cañones no pueden cargar"
 	if a.tiro == 0 or d > Reglas.alcance_de(a, a.pos):
 		return "Está demasiado lejos"
@@ -1043,7 +1053,7 @@ func _turno_rival() -> void:
 		var desde := u.pos
 		est.mover(u, j.alcanza, j.hasta)
 		if camino:
-			await regs[u.id].marchar(camino, desde)
+			await _marchar(u, camino, desde)
 			if p != partida or _terminada():
 				return
 		if j.despues != Rival.IGUAL:
@@ -1086,7 +1096,12 @@ func _forma_rival(u: Reglas.Ficha) -> void:
 
 # --- Ataques ---
 
+## Si la unidad tiene regimiento, también lo dice: puede haber dos iguales.
 func _nombre(f: Reglas.Ficha) -> String:
+	return _que_es(f) + (" (%s)" % f.nombre if f.nombre else "")
+
+
+func _que_es(f: Reglas.Ficha) -> String:
 	if f.bando == 0:
 		return {"I": "tu infantería", "F": "tus fusileros", "C": "tu caballería", "A": "tus cañones", "G": "tu general"}[f.tipo]
 	if Figuras.bandidos:
@@ -1252,7 +1267,7 @@ func _romper(a: Reglas.Ficha, c: Vector2i) -> void:
 		await _espera(.35)
 	else:
 		ra.pose("pelea")
-		son.tocar("choque")
+		son.tocar("hacha")
 		await _espera(1.0)
 	var r := est.romper(a, c)
 	if fase == "jugador":
@@ -1273,6 +1288,7 @@ func _derrumbe(c: Vector2i, que: String) -> void:
 	fx.terrones(p + Vector3(0, .3, 0), 40 if que else 14, 2.2, Color("cbb488"))
 	if que == "":
 		return
+	son.tocar("barricada" if que == "barricada" else "derrumbe")
 	esc.edificar(c)
 	var f := est.en(c)
 	if f and regs.has(f.id):
@@ -1613,7 +1629,7 @@ func _input(ev: InputEvent) -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventKey and ev.pressed and not ev.echo:
+	if ev is InputEventKey and ev.pressed and not ev.echo and (not ui.hay_cartel() or ev.keycode in [KEY_ESCAPE, KEY_F11]):
 		match ev.keycode:
 			KEY_G: _girar_elegida()
 			KEY_Z: _deshacer()

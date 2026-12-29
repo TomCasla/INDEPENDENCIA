@@ -15,9 +15,6 @@ const ACERO := Color("a9adb3")
 const PELO_COMUN := Color("33241a")
 const CASACA := [Color("34487c"), Color("9c2f29"), Color("8f836a")]
 const VIVO := {"F0": Color("e2be46"), "I0": Color("bf3a2c"), "F1": Color("e8d79c"), "I1": Color("e4dcc8"), "F2": Color("8c5a34"), "I2": Color("7a2f22")}
-## Los fusileros van de verde los patriotas y de rojo con pantalón verde los realistas, para distinguirlos de lejos.
-const VERDE := [Color("3f5a3a"), Color("33452f")]
-const VERDE_RICO := [Color("33492f"), Color("2c3a29")]
 const CELESTE := Color("86b4dc")
 const CELESTE_RICO := Color("6795bd")
 ## El poncho de los milicianos, según el bando y el arma.
@@ -445,7 +442,7 @@ static func _grupo(tipo: String) -> String:
 ## pelaje: el del caballo; en J y K, sumarle 10 por cada lugar en PERSONAJES.
 ## cat: la categoría (ver categorias.gd). La milicia va de poncho; los enlistados, con el uniforme sucio, roto y remendado;
 ## los profesionales, completos, y la élite, de paño más oscuro, con alamares, cordones, flecos y penacho alto.
-## Los fusileros llevan gorra de cuartel y verde en la ropa.
+## Los fusileros van con los colores de su bando: se distinguen por la gorra de cuartel y los vivos amarillos.
 static func vestir(m: MeshInstance3D, tipo: String, bando: int, pelaje := 0, cat := 1) -> void:
 	_azar += 1
 	m.set_meta("cuerpo", [tipo, bando, pelaje, cat, _azar % CARAS if not tipo in ["J", "K", "V", "M"] else 0])
@@ -644,12 +641,6 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 	var casaca: Color = (CASACA_RICA if rico() else CASACA)[bando]
 	var vivo: Color = (VIVO_RICO if rico() else VIVO)[("F" if tipo == "F" else "I") + str(bando)]
 	var pantalon := Color("6e6250") if poncho else Color("998d74" if rico() else "c9bda0")
-	if fusilero:
-		var verdes: Array = VERDE_RICO if rico() else VERDE
-		if bando == 0:
-			casaca = verdes[0]
-		else:
-			pantalon = verdes[1]
 	if jefe:
 		casaca = _quien.get("casaca", casaca.darkened(.2)); vivo = Color("962420")
 		pantalon = _quien.get("pantalon", pantalon)
@@ -665,8 +656,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 		casaca = vivo; vivo = x  # los tambores realistas llevan los colores del regimiento al revés
 	if elite and not tambor:
 		casaca = casaca.darkened(.38)
-		if not fusilero or bando == 0:
-			pantalon = pantalon.lightened(.22)
+		pantalon = pantalon.lightened(.22)
 	elif roto:
 		casaca = casaca.lerp(Color("6f675a"), .34); vivo = vivo.lerp(Color("5a4436"), .45); pantalon = pantalon.lerp(Color("5c4c38"), .5)
 	var persona := PERSONAJES.find(_quien) if jefe and not _quien.is_empty() else -1
@@ -767,7 +757,7 @@ static func _hombre(p: Cuerpo, tipo: String, bando: int, cat: int, cara := 0) ->
 		p.parte("morrion" + final, paleta)
 		if elite:  # galón dorado y penacho alto
 			p.tubo([[Vector3(0, 1.050, .012), .0705, .0795, ORO, G], [Vector3(0, 1.060, .012), .0705, .0795, ORO, G]], 18, false, false)
-			var pluma := vivo if not fusilero else Color("4f6b3c")
+			var pluma := vivo
 			p.tubo([[Vector3(0, 1.09, .045), .008, .008, ORO, G], [Vector3(0, 1.115, .045), .017, .017, Color("e2dccb"), G], [Vector3(0, 1.145, .044), .024, .022, Color("e2dccb"), G], [Vector3(0, 1.15, .044), .024, .022, pluma, G],
 				[Vector3(0, 1.20, .038), .022, .021, pluma, G], [Vector3(0, 1.235, .028), .015, .015, pluma, G], [Vector3(0, 1.25, .022), .004, .004, pluma, G]], 8)
 	# El fondo oscuro del sombrero, que se ve cuando se cae

@@ -1,4 +1,4 @@
-"""Arma los sonidos de las cinemáticas: tambores de desfile, gente que festeja, campanas, fuego y galope. Obra propia.
+"""Arma los sonidos de las cinemáticas: tambores de desfile y campanas, y los vivas que usa armar_reales.py. Obra propia.
 Todos se repiten sin corte. Uso: python3 herramientas/armar_ambiente.py sonidos. Lo mismo que armar_musica.py, más scipy."""
 import subprocess
 import sys
@@ -139,40 +139,7 @@ def campanas(salida, dura=9.6):
     guardar([sala(x, n, 1.6, .4, 2500) for x in lados], salida, -24)
 
 
-def fuego(salida, dura=9):
-    n = int(dura * HZ)
-    lados = []
-    for _ in range(2):
-        h = HZ // 2
-        r = az.normal(size=n + 2 * h)
-        y = (banda(r, 60, 420, 1) * 1.2 + banda(r, 800, 4000, 1) * .12)[h:]
-        y *= np.interp(np.arange(n + h), np.linspace(0, n + h, 34), az.uniform(.5, 1, 34))
-        borde = np.linspace(0, 1, h)
-        y[:h] = y[:h] * borde + y[n:] * (1 - borde)
-        y = y[:n]
-        for _ in range(110):
-            k = int(az.uniform(.002, .016) * HZ)
-            i = az.integers(n - k)
-            y[i:i + k] += az.normal(size=k) * np.exp(-np.arange(k) / k * 5) * az.pareto(2.2) * .7
-        lados.append(sosfilt(butter(1, 7000, "low", fs=HZ, output="sos"), y))
-    guardar(lados, salida, -25)
-
-
-def galope(salida, trancos=6, tranco=.46):
-    n = int(trancos * tranco * HZ)
-    y = np.zeros(2 * n)
-    for t in range(trancos):
-        for d, f in [(0, .8), (.115, .7), (.2, 1)]:
-            k = int(.09 * HZ)
-            s = np.arange(k) / HZ
-            g = np.sin(2 * np.pi * (95 * s + 1.6 * (1 - np.exp(-s * 60)))) * np.exp(-s * 48) + banda(az.normal(size=k), 300, 1700, 1) * np.exp(-s * 85) * .5
-            i = int((t * tranco + d + az.normal(0, .006) + .02) * HZ)
-            y[i:i + k] += g * f * az.uniform(.8, 1.05)
-    x = sala(y, n, .35, .25)
-    guardar([x, x], salida, -21)
-
-
 if __name__ == "__main__":
-    for f in (tambores, multitud, campanas, fuego, galope):
+    for f in (tambores, campanas):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]:
             f(f"{sys.argv[1]}/{f.__name__}.ogg")

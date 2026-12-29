@@ -846,6 +846,7 @@ static func _con_lugar(tipos: Array) -> Dictionary:
 ## Termina el viaje en su destino, o donde empezó. Devuelve los que desertaron en el camino.
 static func llegar(donde := "") -> int:
 	e.expedicion.erase("objetivo")
+	e.erase("pendiente")
 	var se_van := pasar(viaje.dias)
 	e.lugar = refugio(donde if donde else viaje.hasta)
 	viaje = {}
@@ -921,7 +922,19 @@ static func avanzar() -> Dictionary:
 			x.avisado = true
 			r.desgaste = true
 			break
+	# Se guarda con lo que apareció: al volver a abrir la partida, el encuentro sigue ahí
+	if viaje:
+		e.pendiente = viaje.duplicate(true)
+	guardar()
 	return r
+
+
+## Al cargar una partida en plena expedición: vuelve al encuentro que quedó sin resolver. Devuelve si había.
+static func retomar() -> bool:
+	if not e.has("pendiente"):
+		return false
+	viaje = e.pendiente.duplicate(true)
+	return true
 
 
 ## De la expedición se vuelve en dos días; de una conquista, en lo que lleva el camino hecho.
@@ -1567,6 +1580,7 @@ static func preparar_prologo(nivel: String, nombre_ := "") -> void:
 ## aguanto: ganó por resistir en posición, así que hay menos botín. quedan_rival: con cuántos sigue el rival, contando
 ## a los que huyeron y a los heridos; -1 si no se sabe.
 static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_rival := -1) -> void:
+	e.erase("pendiente")
 	var ev: Dictionary = viaje.evento
 	var ciudad: String = {"defensa": e.sitio.get("lugar", ""), "sitio": e.sitio.get("lugar", ""), "asalto": e.expedicion.get("objetivo", "")}.get(ev.clase, "")
 	if quedan_rival < 0:
