@@ -1145,9 +1145,17 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		r.text = cuerpo
 		v.add_child(r)
 		_que_entre.call_deferred(r, p)
-	var h: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 12)
+	var h: Container
+	if not vertical and botones.size() > 4:
+		# No entran en un renglón
+		h = HFlowContainer.new()
+		h.alignment = FlowContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("h_separation", 12)
+		h.add_theme_constant_override("v_separation", 10)
+	else:
+		h = VBoxContainer.new() if vertical else HBoxContainer.new()
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
 	var destacado := vertical  # en las listas, ninguno
 	for x: Array in botones:

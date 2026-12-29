@@ -1572,7 +1572,7 @@ static func _canta_toma(l: String) -> void:
 
 
 static func asaltar() -> void:
-	viaje.evento = {clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion, aldea = LUGARES[e.expedicion.objetivo].has("aldea")}
+	viaje.evento = {sin_canones = e.expedicion.get("clavado", false), clase = "asalto", k = 1.0, hombres = e.ciudades[e.expedicion.objetivo].guarnicion, aldea = LUGARES[e.expedicion.objetivo].has("aldea")}
 
 
 # --- Pelear ---
@@ -1590,6 +1590,10 @@ static func rivales_de(ev: Dictionary) -> Array:
 			i += 1
 	if jefe:
 		Jefes.preparar(e, jefe, r)
+	if ev.get("sin_canones", false):
+		for f: Dictionary in r:
+			if f.tipo == "A":
+				f.tipo = "I"  # los artilleros pelean a pie
 	if ev.has("bandera") and ev.bandera < e.perdidas.size():
 		r[0].trofeo = true
 		r[0].nombre = "La que lleva tu bandera"
@@ -1665,11 +1669,18 @@ static func preparar_pelea(esperar := false) -> void:
 	var moral: int = r.get("moral", 1)
 	if ev.clase == "asalto" and e.expedicion.sitiando >= QUIEBRA:
 		moral = 0
+	if ev.get("desanimados", false):
+		moral = 0
+	if ev.get("despiertos", false):
+		moral = 1
+	if ev.clase == "asalto" and e.expedicion.get("sin_vigia", false):
+		e.animo = mini(1, e.animo + 1)
+		e.expedicion.erase("sin_vigia")
 	pelea = {
 		clase = ev.clase, titulo = {"defensa": "Defensa de %s", "asalto": "Asalto a %s"}[ev.clase] % LUGARES[ciudad].nombre if ciudad else "Emboscada" if emboscada else ("Batalla" if ev.hombres >= GRANDE else "Escaramuza"),
 		campo = _campo_ciudad(ciudad) if ciudad else _sortear_campo(viaje.terreno, medida, emboscada), nivel = e.nivel, cansados = cansancio() > 0,
 		propias = propias, rivales = rivales, indices = indices, moral = moral, jefe = ev.get("jefe", ""),
-		emboscada = emboscada, descuidados = ev.clase == "campamento", aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
+		emboscada = emboscada, descuidados = ev.clase == "campamento" and not ev.get("despiertos", false), aguante = Reglas.ASALTO if ev.clase == "defensa" else (AGUANTE if esperar else 0),
 		estilo = "lanzado" if esperar or emboscada else "equilibrado", habilidades = e.habilidades.duplicate(), animo = e.animo,
 	}
 	if r.has("huye"):
@@ -1903,11 +1914,22 @@ static func cerrar_pelea(como: String, filas: Array, aguanto := false, quedan_ri
 		veces[ev.jefe] = veces.get(ev.jefe, 0) + 1
 		novedad.merge({jefe = ev.jefe, veces = veces[ev.jefe]}, true)
 		if veces[ev.jefe] % 2 == 0:
-			e.rencor[ev.jefe].libre = e.dia + Jefes.PRESO
-			noticia("%s, prisionero" % ev.jefe, "[b]%s[/b] espera en tu campamento, sentado muy derecho. Los del rey ya mandaron un parlamentario.\n\n[b]Canjearlo[/b] te da plata o a tus soldados presos, pero en %d días vuelve a mandar, y se va a acordar de vos. [b]Preso[/b] en Tucumán no te da nada, pero no manda por %d días." % [ev.jefe, Jefes.VUELVE, Jefes.PRESO], "ejercito",
-				[["Por %d pesos" % Jefes.DINERO, "jefe", [ev.jefe, "plata"]], ["Por %d soldados tuyos" % Jefes.SOLDADOS, "jefe", [ev.jefe, "soldados"]], ["Que quede preso", "jefe", [ev.jefe, "preso"]]])
+			_preso(ev.jefe)
 	pelea = {}
 	guardar()
+
+
+## Un jefe del rey cae prisionero: se avisa y se elige qué hacer con él.
+static func _preso(jefe: String) -> void:
+	e.rencor[jefe].libre = e.dia + Jefes.PRESO
+	noticia("%s, prisionero" % jefe, "[b]%s[/b] espera en tu campamento, sentado muy derecho. Los del rey ya mandaron un parlamentario.\n\n[b]Canjearlo[/b] te da plata o a tus soldados presos, pero en %d días vuelve a mandar, y se va a acordar de vos. [b]Preso[/b] en Tucumán no te da nada, pero no manda por %d días." % [jefe, Jefes.VUELVE, Jefes.PRESO], "ejercito",
+		[["Por %d pesos" % Jefes.DINERO, "jefe", [jefe, "plata"]], ["Por %d soldados tuyos" % Jefes.SOLDADOS, "jefe", [jefe, "soldados"]], ["Que quede preso", "jefe", [jefe, "preso"]]])
+
+
+## El que se escapaba y lo agarraste. La próxima vez que lo venzas, se escapa de nuevo.
+static func capturar(jefe: String) -> void:
+	e.jefes[jefe] += 1
+	_preso(jefe)
 
 
 ## Lo que la batalla deja en la memoria: el jefe del rey, las cintas de las banderas, las que se perdieron y el sargento

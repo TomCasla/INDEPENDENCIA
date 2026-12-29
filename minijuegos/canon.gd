@@ -509,6 +509,7 @@ func _seguir_o_terminar() -> void:
 	for b in blancos:
 		l.append("%s [b]%s[/b]: %s" % ["[color=#9be86a]✓[/color]" if b.roto else "[color=#ff8a6d]✗[/color]", b.nombre, "fuera de combate" if b.roto else "sigue en pie"])
 	l.append("Casas de vecinos rotas: [b]%d[/b]" % vecinos_rotas)
+	logro = {rotos = blancos.filter(func(b): return b.roto).map(func(b): return b.nombre), casas = vecinos_rotas}
 	fin(gano, "Camino abierto" if gano else "La ciudad sigue cerrada", "\n".join(l),
 		"cada cosa que rompés cambia el asalto: menos tiros al entrar, una calle libre o el cañón callado. Las casas de vecinos rotas te bajan el apoyo del pueblo.", .4)
 

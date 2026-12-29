@@ -21,6 +21,7 @@ const Maqueta := preload("res://scripts/maqueta.gd")
 const Creditos := preload("res://scripts/creditos.gd")
 const Cuaderno := preload("res://scripts/cuaderno.gd")
 const Fogon := preload("res://scripts/fogon.gd")
+const Aventuras := preload("res://scripts/aventuras.gd")
 const Recorrido := preload("res://scripts/recorrido.gd")
 const Adornos := preload("res://scripts/adornos.gd")
 const BATALLA := "res://escenas/batalla.tscn"
@@ -925,11 +926,18 @@ func _descansar() -> void:
 	actualizar()
 	if not Campania.asalto_hoy():
 		avisar("La tropa descansó %d días" % Campania.DESCANSO)
-		Fogon.mostrar(ui, func():
-			actualizar()
-			_al_dia())
+		_fogon(true)
 		return
 	_al_dia()
+
+
+func _fogon(con_truco: bool) -> void:
+	var truco := func():
+		await Aventuras.truco(self)
+		_fogon(false)
+	Fogon.mostrar(ui, func():
+		actualizar()
+		_al_dia(), truco if con_truco else Callable())
 
 
 func _ver_cuaderno() -> void:
@@ -1488,9 +1496,10 @@ func _frente(antes := "") -> void:
 		b.append(["Mandar espías, %d pesos" % Campania.ESPIAS, func(): Campania.pagar_espias(); _frente("Los espías vuelven con el número exacto.")])
 	if Campania.traba_intimar() == "":
 		b.append(["Pedir la rendición", _intimar])
+	b.append_array(Aventuras.de_la_ciudad(self))
 	b.append(["Volver", _volver])
 	b.append(["Pausa", _pausa_expedicion])
-	ui.con("puertas").cartel("A las puertas de %s" % l.nombre, t + "[/center]", b, 1060)
+	ui.con("puertas").cartel("A las puertas de %s" % l.nombre, t + Aventuras.explica_ciudad(self) + "[/center]", b, 1060)
 
 
 func _asaltar() -> void:
@@ -1701,7 +1710,7 @@ func _evento(ev: Dictionary) -> void:
 			if Campania.e.plata > 0:
 				opciones.append(["Pagarles %d pesos" % Campania.rescate(), func(): Campania.pagar_rescate(); _seguir()])
 			var sin := "" if Campania.e.plata > 0 else " No tenés ni un peso para darles, así que hay que pelear."
-			ui.con("bandidos").cartel("Bandidos", "[center]%d hombres armados cortan el camino. Te dejan pasar si les das un quinto de tu plata.%s\n\n%s[/center]" % [ev.hombres, sin, _balance(ev)], opciones, 720)
+			ui.con("bandidos").cartel("Bandidos", "[center]%d hombres armados cortan el camino. Te dejan pasar si les das un quinto de tu plata.%s\n\n%s%s[/center]" % [ev.hombres, sin, _balance(ev), Aventuras.explica(self, ev)], opciones + Aventuras.botones(self, ev), 760)
 		"dispersos":
 			ui.con("dispersos").cartel("Realistas dispersos", "[center]%d soldados realistas perdidos de su columna acampan cerca del camino. Están desanimados y no te vieron.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Atacarlos", _pelear], ["Dejarlos ir", _seguir]], 720)
@@ -1720,8 +1729,8 @@ func _evento(ev: Dictionary) -> void:
 			ui.con("caravana").cartel("Una caravana", "[center]Mulas cargadas con plata y provisiones para el ejército realista, con [b]%d[/b] hombres de escolta. Paga el doble.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
 				[["Atacarla", _pelear], ["Dejarla pasar", _seguir]], 720)
 		"campamento":
-			ui.con("campamento").cartel("Un campamento descuidado", "[center]Unos [b]%d[/b] realistas acampan sin centinelas. Si atacás ahora, los sorprendés desordenados y con la moral baja.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
-				[["Atacar", _pelear], ["Dejarlos dormir", _seguir]], 720)
+			ui.con("campamento").cartel("Un campamento descuidado", "[center]Unos [b]%d[/b] realistas acampan sin centinelas. %s\n\n%s%s[/center]" % [ev.hombres, "Pero ya sonó la alarma y están formando." if ev.get("despiertos", false) else "Si atacás ahora, los sorprendés desordenados y con la moral baja.", _balance(ev), Aventuras.explica(self, ev)],
+				[["Atacar", _pelear], ["Irse" if ev.get("despiertos", false) else "Dejarlos dormir", _seguir]] + Aventuras.botones(self, ev), 760)
 		"emboscada":
 			if ev.descubierta:
 				ui.con("emboscada").cartel("Tu caballería los vio", "[center]Unos [b]%d[/b] realistas te esperan escondidos a los lados del camino, pero tus jinetes los descubrieron a tiempo.\n\n%s[/center]" % [ev.hombres, _balance(ev)],
@@ -1760,7 +1769,7 @@ func _ejercito(ev: Dictionary) -> void:
 		if Campania.puede_escapar():
 			t += "\n\nSon tan pocos que todavía pueden escurrirse."
 			l.append(["Escapar", _media_vuelta])
-	ui.con("ejercito").cartel("Un ejército realista", t + "[/center]", l, 900)
+	ui.con("ejercito").cartel("Un ejército realista", t + Aventuras.explica(self, ev) + "[/center]", l + Aventuras.botones(self, ev), 900)
 
 
 func _balance(ev: Dictionary) -> String:
@@ -1793,7 +1802,12 @@ func _novedad() -> void:
 		Historia.castigo(ui, n.inicio, _la_vuelta)
 	elif n.has("texto"):
 		await Momentos.tras_la_pelea(self, son, n)
-		ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _lo_de_la_tropa if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
+		if n.get("jefe", "") and n.veces % 2 == 1 and not n.has("perseguido"):
+			n.perseguido = true
+			ui.con("ejercito").cartel("%s se escapa" % n.jefe, "[center]Su ejército se deshizo, pero [b]%s[/b] montó a tiempo y va camino al norte con dos ayudantes. Tenés un caballo descansado.\n\nSi lo alcanzás, es tu prisionero.[/center]" % n.jefe,
+				[["Perseguirlo", func(): await Aventuras.perseguir(self, n.jefe); _parte_de_la_pelea(n)], ["Dejarlo ir", _parte_de_la_pelea.bind(n)]], 720)
+			return
+		_parte_de_la_pelea(n)
 	elif Campania.e.expedicion:
 		if Campania.retomar():
 			_evento(Campania.viaje.evento)
@@ -1801,6 +1815,10 @@ func _novedad() -> void:
 			_preguntar()
 	else:
 		_al_dia()
+
+
+func _parte_de_la_pelea(n: Dictionary) -> void:
+	ui.con("campamento-propio").cartel(n.titulo, "[center]%s[/center]" % n.texto, [["Seguir", _lo_de_la_tropa if Campania.e.expedicion else _ante_el_cerco.bind(0) if Campania.viaje else _al_dia]], 720)
 
 
 ## En la expedición: lo que pasó con los propios, y después se elige cómo seguir.

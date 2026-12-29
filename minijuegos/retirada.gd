@@ -233,6 +233,7 @@ func _cerrar(salio: bool, n: int) -> void:
 	if not salio and retaguardia:
 		t += "\n[color=#ff8a6d]La retaguardia no volvió[/color]"
 	var bien := salio and total * 100 >= _empezaron * 60
+	logro = {parte = float(total) / maxi(1, _empezaron)}
 	fin(bien, "Perdiste el campo, no el ejército" if bien else ("La retaguardia cayó" if not salio else "Se salvaron pocos"),
 		"Salvaste a [b]%d de %d[/b] hombres.%s" % [total, _empezaron, t],
 		"seguís la campaña con los que se salvaron. Si la retaguardia vuelve, gana el doble de experiencia; si cae, los que quedaron son prisioneros y se pueden rescatar.", .8)

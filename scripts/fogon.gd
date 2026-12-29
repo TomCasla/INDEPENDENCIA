@@ -21,15 +21,16 @@ static func quienes() -> Array:
 	return l.slice(0, CUANTOS)
 
 
-static func mostrar(ui: Interfaz, luego: Callable) -> void:
+## truco: abre una partida y vuelve acá. Vacío si esta noche ya se jugó.
+static func mostrar(ui: Interfaz, luego: Callable, truco := Callable()) -> void:
 	var l := quienes()
 	var par := Leales.pareja(Campania.e)
-	if l.is_empty() and par.is_empty():
+	if l.is_empty() and par.is_empty() and not truco.is_valid():
 		luego.call()
 		return
 	var v := ui._columna(16)
 	var t := ui._rico(900)
-	t.text = "[center]Es la última noche de descanso. Los sargentos hacen rueda alrededor del fuego. ¿Con quién te sentás?[/center]"
+	t.text = "[center]Es la última noche de descanso. Los sargentos hacen rueda alrededor del fuego.%s[/center]" % (" ¿Con quién te sentás?" if l else "")
 	v.add_child(t)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -38,6 +39,8 @@ static func mostrar(ui: Interfaz, luego: Callable) -> void:
 	for f: Dictionary in l:
 		h.add_child(_carta(ui, f, sentarse.bind(ui, f, luego)))
 	var botones := [["Dormir", luego]]
+	if truco.is_valid():
+		botones.append(["Jugar un truco", truco])
 	if par:
 		botones.push_front(["Que compartan la guardia %s y %s" % [par[0].nombre, par[1].nombre], _guardia.bind(ui, par, luego)])
 	ui.con("campamento-propio", 150).cartel("El fogón", v, botones, 960)

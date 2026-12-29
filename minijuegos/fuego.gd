@@ -338,6 +338,7 @@ func _terminar() -> void:
 	for g in fila:
 		if not g.get("muerto", false):
 			posar(g, "festejo" if gano else "quieto")
+	logro = {quedan = hombres / 30.0, frenadas = float(frenadas) / CARGAS}
 	fin(gano, "La línea aguantó" if gano else "Rompieron la línea", "Te quedaron [b]%d de 30[/b] hombres. Bajaste a [b]%d[/b] jinetes y frenaste [b]%d de %d[/b] cargas." % [hombres, bajas_total, frenadas, CARGAS],
 		"una descarga a tiempo puede frenar la carga antes del choque; si tirás lejos, se resuelve como hasta ahora. Aparecería solo cuando te cargan de frente.")
 

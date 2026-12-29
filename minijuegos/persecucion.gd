@@ -88,7 +88,7 @@ func _poner_a_los_dos() -> void:
 		e.m.queue_free()
 	estorbos.clear()
 	yo = poner("K", 0, 0, LARGO_ / 2.0 - 8, 180, "b_galopa", YO, 2)
-	el = poner("K", 1, .4, yo.z - 10.5, 180, "b_huye", 52, 2)
+	el = poner("K", 1, .4, yo.z - 10.5, 180, "b_huye", {"Olañeta": 32, "La Serna": 42}.get(campania.get("jefe", ""), 52), 2)
 	yo.sube = piso(0, yo.z).y
 	el.sube = piso(0, el.z).y
 	if is_instance_valid(bola):
@@ -388,7 +388,7 @@ func _cayendo(delta: float) -> void:
 			if not panel:
 				largar(false)
 			return
-		fin(true, "¡Lo agarraste!", "Volteaste a Valdés a los [b]%d segundos[/b], con [b]%d[/b] tiros de sobra." % [roundi(reloj), tiros],
+		fin(true, "¡Lo agarraste!", "Volteaste a %s a los [b]%d segundos[/b], con [b]%d[/b] tiros de sobra." % [campania.get("jefe", "Valdés"), roundi(reloj), tiros],
 			"el jefe queda prisionero en vez de escaparse: hoy se escapa siempre que le quedan hombres.", .6)
 
 

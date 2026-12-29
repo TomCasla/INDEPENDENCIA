@@ -1,9 +1,10 @@
 extends "res://scripts/cinematica.gd"
 ## Lo común a las pruebas de minijuegos: el lugar armado como en las cinemáticas, la pantalla de cómo se juega, los
 ## carteles, la pausa y el resultado. Cada minijuego define armar(), comenzar(), paso(delta) y tecla(ev).
-## No usa ni toca nada de la campaña.
+## No toca nada de la campaña: si lo abre ella (scripts/aventuras.gd), recibe cómo es en `campania` y contesta con `termino_`.
 
 signal volver
+signal termino_(gano: bool)
 
 const PosesExtra := preload("res://minijuegos/poses_extra.gd")
 const Poses := preload("res://scripts/poses.gd")
@@ -26,6 +27,11 @@ var consejos: Array = []
 var ajustes: Array = []  # {id, nombre, valores = [[nombre, nota], ...]}
 var con_practica := true
 
+static var semilla := 0
+## Vacío en las pruebas sueltas. En la campaña: nivel, fijos {ajuste = valor}, intro, solo (chance de ganar), si y no (qué deja).
+var campania := {}
+var logro := {}  # lo que se consiguió, además de ganar o perder; lo lee la campaña
+var solo := false
 var practica := false
 var jugando := false
 var pausado := false
@@ -96,7 +102,10 @@ func empezar() -> void:
 	PosesExtra.agregar()
 	_bandidos = Figuras.bandidos
 	Figuras.bandidos = false
-	azar.randomize()
+	if semilla:  # para filmar dos veces lo mismo
+		azar.seed = semilla
+	else:
+		azar.randomize()
 	await armar()
 	explicar()
 	_titulo.text = ""
@@ -362,6 +371,8 @@ func _elegir(v: Control, nombre: String, valores: Array, actual: int, cambia: Ca
 
 
 func ajuste(id: String) -> int:
+	if campania and campania.fijos.has(id):
+		return campania.fijos[id]
 	return elegido.get(titulo + id, 0)
 
 
@@ -376,7 +387,7 @@ func explicar() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	var q := _rico(900, 23)
-	q.text = de_que_va
+	q.text = de_que_va if campania.is_empty() else campania.intro + "\n\n" + de_que_va.replace(", a quince", "")
 	v.add_child(q)
 	var g := GridContainer.new()
 	g.columns = 2
@@ -393,17 +404,35 @@ func explicar() -> void:
 		b.custom_minimum_size.x = 660
 		g.add_child(b)
 	v.add_child(HSeparator.new())
-	for x: Dictionary in ajustes:
+	for x: Dictionary in ajustes.filter(func(x): return campania.is_empty() or not campania.fijos.has(x.id)):
 		_elegir(v, x.nombre, x.valores, ajuste(x.id), func(i: int): elegido[titulo + x.id] = i)
-	_elegir(v, "Dificultad", NIVELES.map(func(n): return [n, ""]), nivel, func(i: int): _cambiar_nivel(i))
+	if campania.is_empty():
+		_elegir(v, "Dificultad", NIVELES.map(func(n): return [n, ""]), nivel, func(i: int): _cambiar_nivel(i))
 	var l := [["Jugar", largar.bind(false)]]
 	if con_practica:
 		l = [["Practicar", largar.bind(true)], ["Jugar", largar.bind(false)]]
+	if campania:
+		l.reverse()  # primero jugar: practicar es optativo
+		_botones(v, l + [["Resolver solo", resolver_solo]])
+		return
 	_botones(v, l + [["Volver al menú", irse]])
 
 
 static func _cambiar_nivel(i: int) -> void:
 	nivel = i
+
+
+## La campaña no obliga a jugarlo: lo decide el azar, con la experiencia del general y de la tropa.
+func resolver_solo() -> void:
+	get_tree().paused = false
+	pausado = false
+	Engine.time_scale = 1
+	jugando = false
+	practica = false
+	solo = true
+	hud.visible = false
+	gano_ = randf() < campania.solo
+	_resultado(gano_, "Salió bien" if gano_ else "Salió mal", "No lo jugaste: lo decidieron la suerte y tu experiencia.")
 
 
 func largar(es_practica: bool) -> void:
@@ -431,7 +460,7 @@ func pausar() -> void:
 	var t := _rotulo("Pausa", 36, Interfaz.DORADO, Interfaz.TITULOS)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	for x: Array in [["Seguir", seguir], ["Empezar de nuevo", func(): largar(practica)], ["Cómo se juega y opciones", explicar], ["Volver al menú", irse]]:
+	for x: Array in [["Seguir", seguir], ["Empezar de nuevo", func(): largar(practica)], ["Cómo se juega y opciones", explicar], ["Volver al menú", irse]] if campania.is_empty() or practica else [["Seguir", seguir], ["Resolver solo", resolver_solo]]:
 		var b := Button.new()
 		b.text = x[0]
 		b.custom_minimum_size.y = 54
@@ -462,13 +491,23 @@ func fin(gano: bool, t: String, texto: String, efecto := "", espera := 1.2) -> v
 	await get_tree().create_timer(espera).timeout
 	if jugando or panel:
 		return
+	_resultado(gano, t, texto, efecto)
+
+
+func _resultado(gano: bool, t: String, texto: String, efecto := "") -> void:
 	var v := _abrir(820)
 	var l := _rotulo(t, 42, Interfaz.VERDE if gano else Interfaz.COLORADO, Interfaz.TITULOS)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
 	var q := _rico(750, 23)
+	if campania:
+		efecto = ""
+		texto += "\n\n[color=#f7e3b0]" + campania.deja.call(gano, {} if solo else logro) + "[/color]"
 	q.text = texto + ("\n\n[color=#f7e3b0][b]En el juego:[/b][/color] " + efecto if efecto else "")
 	v.add_child(q)
+	if campania:
+		_botones(v, [["Seguir", func(): termino_.emit(gano)]])
+		return
 	_botones(v, [["Jugar otra vez", largar.bind(false)], ["Cambiar opciones", explicar], ["Volver al menú", irse]])
 
 

@@ -11,7 +11,7 @@ const GUIONES := {
 	amago = [[.3, "para", 1], [.3, "yo", 1], [2.0, "para", 0], [2.0, "yo", 0], [3.8, "amaga", 0], [4.25, "yo", 2], [5.8, "", 0]],
 	pierde = [[.1, "contra", 0], [.5, "el", 1], [5.0, "", 0]],
 	corto = [[.1, "yo", 0], [1.1, "yo", 1], [2.1, "el", 2], [2.6, "def", 2], [3.7, "tierra", 0], [5.0, "", 0]],
-	video = [[1.2, "el", 1], [1.5, "def", 1], [2.25, "yo", 0], [4.0, "el", 0], [4.3, "def", 0], [5.05, "yo", 2], [6.8, "para", 1], [6.8, "yo", 1], [8.0, "el", 2], [8.3, "def", 2], [9.1, "yo", 1], [10.8, "amaga", 0], [11.2, "remata", 0], [16.2, "", 0]],
+	video = [[.9, "el", 1], [1.2, "def", 1], [1.95, "yo", 0], [3.4, "el", 0], [3.7, "def", 0], [4.45, "yo", 2], [6.0, "para", 1], [6.0, "yo", 1], [7.2, "el", 2], [7.5, "def", 2], [8.25, "yo", 1], [9.8, "amaga", 0], [10.35, "remata", 0], [14.6, "", 0]],
 	guardia = [[4.0, "", 0]],
 }
 
@@ -24,6 +24,7 @@ func _init() -> void:
 	var m := Menu.new()
 	root.add_child.call_deferred(m)
 	for i in 4: await process_frame
+	Menu.Base.semilla = 7
 	m.abrir("duelo")
 	var j: Node = m.juego
 	while j.panel == null: await process_frame
@@ -40,6 +41,7 @@ func _init() -> void:
 	j.largar(false)
 	var tramo: Array = Array(a[5].split("-")) if a.size() > 5 else ["0", "99999"]  # para repartir la filmación entre varios
 	for i in 70: await process_frame
+	j.riv = j.riv.duplicate(); j.riv.contra = 0.0  # que no se salga del libreto
 	var guion: Array = GUIONES[a[1]].duplicate()
 	var n := 0
 	while guion:
@@ -71,7 +73,6 @@ func _init() -> void:
 		if dibuja:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/%s-%04d.jpg" % [a[0], a[1], n], .95)
-		else:
-			await process_frame
+		await process_frame
 		n += 1
 	quit()

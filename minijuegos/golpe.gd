@@ -420,6 +420,8 @@ func terminada() -> bool:
 	for x in premios:
 		t += "\n%s %s" % ["[color=#9be86a]✓[/color]" if x.fuera else "[color=#ff8a6d]✗[/color]", x.nombre]
 	var bien := not l.is_empty() and salieron > 0
+	for x in l:
+		logro[x.id] = true
 	fin(bien, ("Se llevaron todo" if l.size() == 4 else "Golpe dado") if bien else ("Volvieron sin nada" if salieron else "No volvió nadie"), t,
 		(", ".join(l.map(func(x): return x.efecto)) if l else "un golpe que falla deja al campamento avisado") + ". Está inspirado en el golpe a Humahuaca de marzo de 1817.", .8)
 	return true

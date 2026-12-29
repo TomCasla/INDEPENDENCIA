@@ -20,6 +20,7 @@ Copyright 2001-2024 Contributors to the Freedoom project.
 
 Desafíos históricos: contados a partir de Wikipedia (Suipacha, San Lorenzo, Tambo Nuevo), Hispanopedia (La Florida), Todo Jujuy (Humahuaca) y argentina.gob.ar y Perfil (Las Piedras). Las fuerzas van en proporción y los campos son una interpretación.
 La red de informantes se inspira en las mujeres que espiaron para Güemes en Salta, como María Loreto Sánchez de Peón Frías y Juana Moro (Billiken).
+El golpe de mano nocturno se inspira en el de Humahuaca, de marzo de 1817. Los sables, las boleadoras y las cartas suenan con ruidos hechos para este juego.
 Los sargentos, las informantes del juego, las charlas y las coplas son inventados.
 
 Tipografías: IM Fell English SC y Alegreya, licencia SIL OFL.

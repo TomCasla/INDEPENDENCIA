@@ -503,6 +503,7 @@ func _agarrado(g: Dictionary) -> void:
 	posar(g, "apunta")
 	_dibujar(0)
 	var h := metas.filter(func(m): return m.hecha).size()
+	logro = {}
 	fin(false, "Te agarraron", "Habías hecho [b]%d de 3[/b] cosas. Los centinelas quedaron avisados." % h, "tu enviado queda preso hasta que tomes la ciudad o lo cambies por un prisionero, y la guarnición refuerza la guardia.", .8)
 
 
@@ -543,6 +544,8 @@ func _metas(delta: float) -> void:
 		var l := []
 		for m in metas:
 			l.append("%s %s" % ["[color=#9be86a]✓[/color]" if m.hecha else "[color=#ff8a6d]✗[/color]", m.nombre])
+		for m in metas:
+			logro[m.id] = m.hecha
 		fin(true, "Saliste sin que te vieran" if h == 3 else "Saliste con lo que pudiste", "\n".join(l) + "\n\nTardaste [b]%d segundos[/b]." % roundi(reloj),
 			"contar la tropa te muestra la guarnición exacta antes del asalto; la informante te marca la calle menos defendida, y el cañón clavado no tira ese día.", .3)
 

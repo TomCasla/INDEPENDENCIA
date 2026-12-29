@@ -115,7 +115,7 @@ func armar() -> void:
 	boton_tecla("→", "Estocada", atacar.bind(MEDIO), Color("5f2a22"))
 	boton_tecla("↓", "A las piernas", atacar.bind(PIERNAS), Color("5f2a22"))
 	boton_tecla("E", "Tirar tierra", echar_tierra)
-	mirar(1, Vector3(0, .56, 1.95), Vector3(0, .25, 0), Vector3.INF, Vector3.INF, 34)
+	mirar(1, Vector3(0, .5, 1.7), Vector3(0, .25, 0), Vector3.INF, Vector3.INF, 34)
 	_estela = MeshInstance3D.new()
 	_estela.mesh = ImmediateMesh.new()
 	var m := StandardMaterial3D.new()
@@ -607,10 +607,10 @@ func _process(delta: float) -> void:
 	_golpe_cam = move_toward(_golpe_cam, 0, de_verdad * 2.2)
 	_sacude = move_toward(_sacude, 0, de_verdad * .09)
 	var x := (_lugar_x(yo) + _lugar_x(el)) / 2
-	var lejos := 1.62 if el.estado == "arma" or yo.estado == "arma" else 1.74
-	var alto := .5
+	var lejos := 1.46 if el.estado == "arma" or yo.estado == "arma" else 1.56
+	var alto := .47
 	if yo.estado == "gana" or el.estado == "gana":
-		lejos = 1.42; alto = .44
+		lejos = 1.32; alto = .42
 	lejos -= .16 * _golpe_cam
 	var r := 1 - exp(-(9.0 if _golpe_cam > .5 else 3.5) * de_verdad)
 	_plano.de = _plano.de.lerp(Vector3(x, alto, lejos), r)
