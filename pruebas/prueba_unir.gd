@@ -85,10 +85,11 @@ func _init() -> void:
 	Campania.ARCHIVO = "user://prueba-unir.sav"
 	Campania.nueva("normal")
 	var e := Campania.e
-	e.jefe = "Güemes"; e.grado = 3; e.ataque = 99999; e.plata = 900
+	e.red.ofrecida = true; e.jefe = "Güemes"; e.grado = 3; e.ataque = 99999; e.plata = 900
 	e.habilidades = ["arenga", "sequito"]
 	e.ejercito = [{tipo = "G", hombres = 40, cat = 1, exp = 3.0}, {tipo = "I", hombres = 20, cat = 0, exp = 3.5}, {tipo = "I", hombres = 20, cat = 2, exp = 9.0}, {tipo = "F", hombres = 15, cat = 1, exp = 5.0},
 		{tipo = "F", hombres = 10, cat = 1, exp = 8.5}, {tipo = "C", hombres = 25, cat = 3, exp = 17.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 10, cat = 0, exp = 0.0}]
+	Campania.Leales.repartir(e)
 	e.lugar = "salta"
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 	await escena("Campania")

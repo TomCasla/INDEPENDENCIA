@@ -107,7 +107,7 @@ func _init() -> void:
 	Campania.ARCHIVO = "user://prueba-exp.sav"
 	Campania.nueva("normal")
 	var e := Campania.e
-	e.lugar = "salta"
+	e.lugar = "salta"; e.red.ofrecida = true
 	e.ejercito[1].hombres = 40
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 	await escena("Campania")

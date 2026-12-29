@@ -47,7 +47,7 @@ static func _carta(ui: Interfaz, f: Dictionary, accion: Callable) -> Button:
 	var s: Dictionary = f.sargento
 	var b := Button.new()
 	b.name = "Sargento%d" % s.id
-	b.custom_minimum_size = Vector2(228, 330)
+	b.custom_minimum_size = Vector2(228, 350)
 	for x: Array in [["normal", "16100c"], ["hover", "3a281c"], ["pressed", "4a3423"]]:
 		b.add_theme_stylebox_override(x[0], ui._caja(Color(x[1]), 1, 1))
 	b.pressed.connect(ui.elegir.bind(accion))
@@ -66,7 +66,7 @@ static func _carta(ui: Interfaz, f: Dictionary, accion: Callable) -> Button:
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(n)
 	for x: Array in [["Uno de los treinta" if s.leal else "Se sumó en el camino", Interfaz.DORADO if s.leal else Interfaz.APAGADO],
-			["Tu escolta" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre, Interfaz.CLARO], ["%s: %s" % [Leales.GENIOS[s.genio].nombre.capitalize(), Leales.GENIOS[s.genio].don], Interfaz.VERDE if s.conf else Interfaz.APAGADO]]:
+			["Tu escolta" if f.tipo == "G" else Reglas.TIPOS[f.tipo].nombre, Interfaz.CLARO], ["%s: %s" % [Leales.GENIOS[s.genio].nombre.left(1).to_upper() + Leales.GENIOS[s.genio].nombre.substr(1), Leales.GENIOS[s.genio].don], Interfaz.VERDE if s.conf else Interfaz.APAGADO]]:
 		var t := Label.new()
 		t.text = x[0]
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

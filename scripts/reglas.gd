@@ -609,7 +609,7 @@ func armar(p: Dictionary) -> void:
 				f.dones = l[i].dones
 				_calificar(f, f.cat)
 			f.amigo = l[i].get("camarada", -1)
-			f.sargento = l[i].get("sargento", "")
+			f.sargento = l[i].sargento if l[i].get("sargento") is String else ""
 			f.cintas = l[i].get("cintas", 0)
 			f.trofeo = l[i].get("trofeo", false)
 			f.mira = l[i].get("mira", f.mira)

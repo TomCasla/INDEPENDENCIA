@@ -573,6 +573,8 @@ static func pasar(dias: int, descansando := false) -> int:
 			_nueva_partida()
 		_guerra()
 		Promesas.pasar_dia(e)
+		if e.jefe:
+			_presenta_macacha()  # las partidas de antes de que ella estuviera
 		if e.red.gente:
 			Red.pasar_dia(e)
 		_vuelven_sargentos()
@@ -2121,11 +2123,16 @@ static func firmar() -> void:
 	sumar_gente(refuerzo(), Categorias.ENLISTADOS)
 	e.regalo = {} if e.vencido else regalar(PAGA_GENERAL[con].tipo, PAGA_GENERAL[con].hombres)
 	e.contrato = _contrato(con, e.dia)
+	_presenta_macacha()
+	guardar()
+
+
+## Una sola vez, cuando ya tenés jefe.
+static func _presenta_macacha() -> void:
 	if not e.red.ofrecida:
 		e.red.ofrecida = true
-		noticia("Macacha", "Una mujer te espera a la salida, sin escolta. Es [b]Macacha Güemes[/b], la hermana del gobernador.\n\n[i]—Los oficiales del rey hablan delante de las mujeres como si fuéramos muebles. En cada pueblo tengo a alguien que lava, cose o sirve la mesa. ¿Quiere saber lo que ellas saben?[/i]\n\nPor [b]%d pesos[/b] ponés a una informante en un pueblo. Cada tanto manda avisos: qué ciudad van a sitiar, cuántos son, qué traen. Algunos llegan viejos o equivocados: vos decidís a quién creerle." % Red.COSTO, "recuperada",
+		noticia("Macacha", "Una mujer se te acerca, sin escolta. Es [b]Macacha Güemes[/b], la hermana del gobernador.\n\n[i]—Los oficiales del rey hablan delante de las mujeres como si fuéramos muebles. En cada pueblo tengo a alguien que lava, cose o sirve la mesa. ¿Quiere saber lo que ellas saben?[/i]\n\nPor [b]%d pesos[/b] ponés a una informante en un pueblo. Cada tanto manda avisos: qué ciudad van a sitiar, cuántos son, qué traen. Algunos llegan viejos o equivocados: vos decidís a quién creerle." % Red.COSTO, "recuperada",
 			[["Quiero saberlo todo", "red_si", ""], ["Por ahora no", "red_no", ""]])
-	guardar()
 
 
 static func quedan() -> int:

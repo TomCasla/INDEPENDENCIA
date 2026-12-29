@@ -183,7 +183,7 @@ func _jefes(v: Control) -> void:
 		var m := Jefes.de(e, j)
 		var t := "[b]%s[/b]   %s" % [j, Interfaz._pintar(Jefes.grado(e, j) if m.gano else "Todavía no se conocen" if m.perdio == 0 else "", Interfaz.DORADO)]
 		if m.gano + m.perdio:
-			t += "\nLo venciste [b]%s[/b] y te venció [b]%s[/b]. La última fue en %s, el %s." % [_veces(m.perdio), _veces(m.gano), m.lugar, Campania.fecha(m.dia)]
+			t += "\n%s y %s. La última fue en %s, el %s." % ["Lo venciste [b]%s[/b]" % _veces(m.perdio) if m.perdio else "Nunca lo venciste", "te venció [b]%s[/b]" % _veces(m.gano) if m.gano else "nunca te ganó", m.lugar, Campania.fecha(m.dia)]
 			if m.gano:
 				t += "\nTrae [b]%d hombres[/b] más que antes." % Jefes.de_mas(e, j)
 			if Jefes.APRENDE.has(m.con):
@@ -194,7 +194,7 @@ func _jefes(v: Control) -> void:
 
 
 static func _veces(n: int) -> String:
-	return {0: "ninguna vez", 1: "una vez"}.get(n, "%d veces" % n)
+	return {1: "una vez"}.get(n, "%d veces" % n)
 
 
 func _copla(v: Control) -> void:

@@ -103,6 +103,7 @@ func _init() -> void:
 	var e := Campania.e
 	e.lugar = "salta"
 	e.ejercito[1].hombres = 40
+	e.red.ofrecida = true  # Macacha tiene su propia prueba
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 	await escena("Campania")
 	root.msaa_3d = Viewport.MSAA_DISABLED

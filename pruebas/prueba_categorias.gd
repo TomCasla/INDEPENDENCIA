@@ -38,7 +38,7 @@ func tropa() -> void:
 	ok(e.ejercito[1].cat == 0 and e.ejercito[2].cat == 0, "se empieza con milicia")
 	e.plata = 5000
 	ok(Campania.traba_reclutar("I", 10, 1, 2) != "" and Campania.traba_reclutar("I", 10, 1, 1) == "", "profesionales, con general")
-	e.grado = 1; e.jefe = "Güemes"; e.lugar = "salta"
+	e.grado = 1; e.red.ofrecida = true; e.jefe = "Güemes"; e.lugar = "salta"
 	ok(Campania.traba_reclutar("I", 10, 1, 2) == "" and Campania.traba_reclutar("I", 10, 1, 3) != "", "élite, con grado")
 	e.grado = 3
 	ok(Campania.traba_reclutar("I", 10, 1, 3) == "", "teniente coronel recluta élite")
