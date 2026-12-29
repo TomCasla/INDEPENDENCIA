@@ -394,7 +394,7 @@ func _pega(a: Dictionary, d: Dictionary) -> void:
 func _empujar(cuanto: float) -> void:
 	if practica:
 		return
-	ventaja = clampf(ventaja + cuanto * .44, -TOPE, TOPE)
+	ventaja = clampf(ventaja + cuanto * .36, -TOPE, TOPE)
 	if absf(ventaja) >= TOPE - .01:
 		var gano := ventaja > 0
 		var pierde := el if gano else yo

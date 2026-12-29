@@ -214,7 +214,7 @@ func paso(delta: float) -> void:
 	var s := _saltar(yo, alto, vy, delta)
 	alto = s[0]; vy = s[1]
 	# El que escapa: apura si lo tienen cerca, y algo se cansa
-	var suyo: float = TROTE + [-.25, -.03, .05][nivel] + .22 * sin(reloj * .55)
+	var suyo: float = TROTE + [-.13, -.03, .05][nivel] + .22 * sin(reloj * .55)
 	if distancia() < 2.4:
 		suyo += .75
 	el_vel = move_toward(el_vel, suyo, delta * 1.5)

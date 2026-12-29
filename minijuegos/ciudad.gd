@@ -70,7 +70,7 @@ func armar() -> void:
 	campo.add_child(esc)
 	fx = Efectos.new()
 	campo.add_child(fx)
-	_anochecer()
+	_anochecer(2.3)  # en calidad Alta las casas salen mucho más oscuras
 	malla.region = Rect2i(0, 0, 32, 26)
 	malla.cell_size = Vector2(.5, .5)
 	malla.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES

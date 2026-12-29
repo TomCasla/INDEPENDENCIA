@@ -74,7 +74,7 @@ func armar() -> void:
 	l.position = piso(-.75, .0) + Vector3(0, .62, .1)
 	var f := OmniLight3D.new()  # el reflejo del fuego en la cara, que es lo que hay que mirar
 	f.light_color = Color("ffbe7a")
-	f.light_energy = .55
+	f.light_energy = 1.2 if Opciones.alta() else .55
 	f.omni_range = 1.3
 	campo.add_child(f)
 	f.position = piso(-.28, -.05) + Vector3(0, .5, 0)
@@ -382,7 +382,7 @@ func _una_mano(id: int) -> void:
 					if g >= 0:
 						await _pausa(.5)
 						if id == ronda:
-							_sumar(g, valor, "Ganaste la mano" if g == 0 else "La mano es de %s" % riv.nombre)
+							_sumar(g, valor, "Ganaste la mano" if g == 0 else "Se la lleva %s" % riv.nombre)
 							await _pausa(1.2)
 						return
 					await _pausa(.45)
@@ -494,7 +494,7 @@ func _envido(id: int, quien: int, canto: String) -> bool:
 		await _pausa(.9)
 		if id != ronda:
 			return false
-		_sumar(g, _vale(cantos), "El envido es tuyo" if g == 0 else "El envido es de %s" % riv.nombre)
+		_sumar(g, _vale(cantos), "El envido es tuyo" if g == 0 else "El envido se lo lleva %s" % riv.nombre)
 		await _pausa(1.2)
 		break
 	_gesto("t_mano")
@@ -755,6 +755,7 @@ func _poner_botones() -> void:
 				l.append([DICE[c].trim_prefix("¡").trim_suffix("!"), "por %d" % _vale(opciones.cantos + [c]), {que = "envido", canto = c}])
 	for x: Array in l:
 		var b := boton_tecla(x[0], x[1], _elige.bind(x[2]), x[3] if x.size() > 3 else Color("3a281c"))
+		_luces.erase(x[0])
 		b.get_parent().remove_child(b)
 		b.custom_minimum_size.x = 138
 		_botones_.add_child(b)

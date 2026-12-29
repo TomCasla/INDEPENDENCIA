@@ -44,6 +44,8 @@ func _init() -> void:
 func armar() -> void:
 	lugar("lomas", "mañana", false)
 	despejar(Rect2(-4.5, -11, 9, 13), 1)
+	if Opciones.alta():  # el pasto alto taparía las franjas
+		despejar(Rect2(-3.55, -11, 7.1, 10.95))
 	cartel = cartel_vivo(150)
 	boton_tecla("Espacio", "¡Fuego!", fuego, Color("6a2a1c")).custom_minimum_size.x = 260
 	bandera(0, -2.1, .35, 1.25, .6)

@@ -629,10 +629,12 @@ func cartel_vivo(alto := 96.0) -> Label:
 
 
 ## Convierte la tarde en noche de luna.
-func _anochecer() -> void:
+func _anochecer(claro := 1.0) -> void:
+	if not Opciones.alta():
+		claro = 1.0
 	for l: DirectionalLight3D in esc.find_children("*", "DirectionalLight3D", true, false):
 		l.light_color = Color("9db8ea")
-		l.light_energy = .34
+		l.light_energy = .34 * claro
 		l.rotation_degrees = Vector3(-58, 35, 0)
 	for w: WorldEnvironment in esc.find_children("*", "WorldEnvironment", true, false):
 		var e := w.environment
@@ -640,7 +642,7 @@ func _anochecer() -> void:
 		e.background_color = Color("0b1220")
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		e.ambient_light_color = Color("5f78ad")
-		e.ambient_light_energy = .42
+		e.ambient_light_energy = .42 * claro
 		e.fog_light_color = Color("0e1626")
 		e.fog_density = .012
 		e.volumetric_fog_enabled = false
