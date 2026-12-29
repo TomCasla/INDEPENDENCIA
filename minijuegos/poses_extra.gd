@@ -199,20 +199,21 @@ static func _en_la_mesa(pose: String, k: float) -> Poses.Pose:
 	p.md = Vector3(-.16, .55, .16)
 	match pose:
 		"t_mano":
-			p.cab = Vector3(.3, .1 + .05 * o, 0)
+			p.cab = Vector3(.17, .1 + .05 * o, 0)
 		"t_fijo":
 			p.cab = Vector3(-.03, 0, 0)
 		"t_piensa":
 			p.cab = Vector3(.22, .12, .05)
-			p.md = Vector3(-.03, .85 + .006 * sin(k * TAU * 3), .14)
+			p.md = Vector3(-.03, .755 + .006 * sin(k * TAU * 3), .17)
+			p.cd = Vector3(-.6, -1, .1)
 		"t_sombrero":
 			p.cab = Vector3(.12, -.12, -.05)
-			p.md = Vector3(-.12, 1.02 + .008 * sin(k * TAU * 2), .1)
-			p.cd = Vector3(-1, -.2, .2)
+			p.md = Vector3(-.075, .87 + .008 * sin(k * TAU * 2), .15)
+			p.cd = Vector3(-1, -.5, .2)
 		"t_bigote":
 			p.cab = Vector3(.0, .1, .06)
-			p.md = Vector3(-.045 - .012 * sin(k * TAU * 3), .915, .125)
-			p.cd = Vector3(-1, -.5, .2)
+			p.md = Vector3(-.03 - .012 * sin(k * TAU * 3), .755, .17)
+			p.cd = Vector3(-.6, -1, .1)
 		"t_costado":
 			p.cab = Vector3(.1, -.75 + .05 * o, 0)
 			p.t.y = -.08

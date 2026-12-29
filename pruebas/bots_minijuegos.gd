@@ -76,28 +76,50 @@ func canon(j: Object, d: float) -> void:
 
 
 func ciudad(j: Object, d: float) -> void:
-	# Va a cada objetivo y se queda quieto o se esconde si un centinela mira para ese lado
+	# Mira unos segundos por dónde va cada centinela; avanza si el tramo que sigue no lo ve nadie, y si no, espera escondido
 	espera -= d
-	if espera > 0: return
-	espera = .3
+	if espera > 0 or not j.va_a_esconderse.is_empty(): return
+	espera = .25
 	var meta: Vector3 = j.salida_
 	for m: Dictionary in [j.metas[1], j.metas[0], j.metas[2]]:
 		if not m.hecha:
-			meta = m.p if m.id != "contar" else j._en(7.5, 8.3)
+			meta = m.p if m.id != "contar" else j._en(7.5, 8.0)
 			break
 	var yo := Vector3(j.yo.x, 0, j.yo.z)
-	var peligro := false
-	for g: Dictionary in j.guardias:
-		var v := Vector2(yo.x - g.x, yo.z - g.z)
-		if v.length() < j.VE[j.nivel] + .9 and j._se_ve(Vector3(g.x, 0, g.z), yo) and absf(angle_difference(g.ang, atan2(v.x, v.y))) < 1.3: peligro = true
-	if peligro:
-		if not j.escondido and j.va_a_esconderse.is_empty():
-			var mejor := {}
-			var n := 5.0
-			for e: Dictionary in j.escondites:
-				var x := Vector2(e.p.x - yo.x, e.p.z - yo.z).length()
-				if x < n: n = x; mejor = e
-			if mejor: j.ir(mejor.p)
+	var ve := func(p: Vector3, margen: float) -> bool:
+		for g: Dictionary in j.guardias:
+			var de := Vector3(g.x + sin(g.ang) * .5, 0, g.z + cos(g.ang) * .5)
+			var v := Vector2(p.x - g.x, p.z - g.z)
+			if v.length() < .8 or v.length() < j.VE[j.nivel] + margen and j._se_ve(Vector3(g.x, 0, g.z), p) and absf(angle_difference(g.ang, atan2(v.x, v.y))) < 1.0: return true
+			if v.length() < 2.2 and j._se_ve(de, p) and absf(angle_difference(g.ang, atan2(v.x, v.y))) < 1.6: return true
+		return false
+	var ruta: Array = j._ruta(yo, meta)
+	var sigue := yo
+	if ruta: sigue = yo + (ruta[0] - yo).limit_length(1.0)
+	if not ve.call(yo, 1.0) and not ve.call(sigue, .8):
+		if Vector2(meta.x - yo.x, meta.z - yo.z).length() > .35: j.ir(meta)
 		return
-	if j.escondido and randf() < .6: return
-	if Vector2(meta.x - yo.x, meta.z - yo.z).length() > .4: j.ir(meta)
+	if not j.escondido.is_empty(): return
+	var mejor := {}
+	var n := 6.0
+	for e: Dictionary in j.escondites:
+		var x := Vector2(e.p.x - yo.x, e.p.z - yo.z).length() + (3.0 if ve.call(e.p, 0.0) else 0.0)
+		if x < n: n = x; mejor = e
+	if mejor: j.ir(mejor.p)
+
+
+func truco(j: Object, d: float) -> void:
+	if j.opciones.is_empty(): return
+	espera += d
+	if espera < .6: return
+	espera = 0
+	var o: Dictionary = j.opciones
+	var t: int = j.tantos(j.repartidas[0])
+	var k: Dictionary = j._pensar(0)
+	match o.cuando:
+		"turno":
+			if o.envido and t >= 27: j._elige({que = "envido", canto = "envido"})
+			elif o.truco and (k.p > .7 or randf() < .06): j._elige({que = "truco"})
+			else: j._elige({que = "carta", carta = k.carta})
+		"truco": j._elige({que = "quiero" if k.p > .42 else "no"})
+		"envido": j._elige({que = "quiero" if t >= 27 else "no"})

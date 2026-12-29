@@ -18,12 +18,12 @@ const MAPA := [
 	"HHHHHHH..HHHHHHH"]
 const RONDAS := [
 	[[1, 1], [4, 1], [4, 4], [1, 4]], [[11, 4], [14, 4], [14, 1], [11, 1]],
-	[[4, 5], [4, 9], [11, 9], [11, 5]], [[1, 11], [14, 11]],
-	[[6, 1], [9, 1], [9, 4], [9, 1], [6, 1], [6, 4]], [[14, 5], [14, 7], [13, 7], [13, 9], [14, 9], [14, 11]],
+	[[4, 5], [4, 9], [11, 9], [11, 5]], [[6, 1], [9, 1], [9, 4], [9, 1], [6, 1], [6, 4]],
+	[[14, 11], [1, 11]], [[14, 5], [14, 7], [13, 7], [13, 9], [14, 9], [14, 11]],
 	[[1, 4], [1, 7], [2, 7], [2, 9], [1, 9]],
 ]
 const CUANTOS := [4, 6, 7]
-const VE := [2.6, 3.1, 3.6]  # hasta dónde ven
+const VE := [2.5, 2.9, 3.4]  # hasta dónde ven
 const ANGULO := .56
 const RAYOS := 22
 const ANDA_ := .8
@@ -41,6 +41,7 @@ var metas: Array[Dictionary] = []
 var malla := AStarGrid2D.new()
 var anillo: MeshInstance3D
 var destino: MeshInstance3D
+var aro: MeshInstance3D
 var avance_: ProgressBar
 var letrero: Label
 var _onda := 0.0
@@ -82,9 +83,11 @@ func armar() -> void:
 	# El fogón de la plaza, con la tropa
 	Utileria.fuego(campo, fx, _en(7.5, 5.5), .6)
 	# Escondites
-	for x: Array in [["parva", 1, 7], ["carreta", 10.4, 8.75], ["zaguan", 4.0, 2.5], ["parva", 11.1, 3.2], ["zaguan", 6.0, 10.0], ["carreta", 5.4, 7.0 - .55], ["parva", 13.0, 11.2], ["zaguan", 1.0, 5.5], ["zaguan", 14.0, 3.0]]:
+	for x: Array in [["parva", 1, 7], ["carreta", 10.4, 8.75], ["zaguan", 4.0, 2.5], ["parva", 11.1, 3.2], ["zaguan", 6.0, 10.0], ["carreta", 5.3, 5.95], ["parva", 13.0, 11.2], ["zaguan", 1.0, 5.5], ["zaguan", 14.0, 3.0]]:
 		_escondite(x[0], _en(x[1], x[2]))
 	anillo = _rueda(.42, Color(.5, .8, 1, .8))
+	aro = _rueda(.2, Color(.55, .85, 1, .85))
+	aro.material_override.no_depth_test = true  # se ve aunque lo tape un techo
 	destino = _rueda(.14, Color(1, .9, .5, .9))
 	destino.visible = false
 	var s := _rueda(.75, Color(.45, 1, .55, .55))
@@ -108,25 +111,6 @@ func armar() -> void:
 
 func _en(x: float, y: float) -> Vector3:
 	return piso(x + .5 - 8, y + .5 - 6.5)
-
-
-## Convierte la tarde en noche de luna.
-func _anochecer() -> void:
-	for l: DirectionalLight3D in esc.find_children("*", "DirectionalLight3D", true, false):
-		l.light_color = Color("9db8ea")
-		l.light_energy = .34
-		l.rotation_degrees = Vector3(-58, 35, 0)
-	for w: WorldEnvironment in esc.find_children("*", "WorldEnvironment", true, false):
-		var e := w.environment
-		e.background_mode = Environment.BG_COLOR
-		e.background_color = Color("0b1220")
-		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		e.ambient_light_color = Color("5f78ad")
-		e.ambient_light_energy = .42
-		e.fog_light_color = Color("0e1626")
-		e.fog_density = .012
-		e.volumetric_fog_enabled = false
-		e.adjustment_saturation = .85
 
 
 func _rueda(r: float, color: Color) -> MeshInstance3D:
@@ -156,7 +140,10 @@ func _escondite(que: String, p: Vector3) -> void:
 		"parva":
 			var m := Rural.parva()
 			var b := m.get_aabb()
-			cosa(m, p.x, p.z, 0, Vector3.ONE * (.75 / maxf(b.size.x, b.size.z)))
+			var paja := StandardMaterial3D.new()
+			paja.albedo_color = Color("6b5526")
+			paja.roughness = 1
+			cosa(m, p.x, p.z, 0, Vector3.ONE * (.75 / maxf(b.size.x, b.size.z))).material_override = paja
 		"carreta":
 			cosa(Figuras.carreta(false), p.x, p.z, .5, Vector3.ONE * TAM * .95)
 		"zaguan":
@@ -208,7 +195,7 @@ func _poblar_todo() -> void:
 		g.va_a = 1
 		g.camino = []
 		g.modo = "ronda"
-		g.para = .5 + i * .3
+		g.para = 3.0 if i == 4 else .5 + i * .3
 		g.ang = 0.0
 		g.mira_ = 0.0
 		g.sospecha = 0.0
@@ -290,6 +277,8 @@ func _ruta(a: Vector3, b: Vector3) -> Array:
 	if l.is_empty():
 		return []
 	l[-1] = Vector3(b.x, 0, b.z)
+	if l.size() > 1:
+		l.pop_front()  # la casilla donde ya está
 	# Se saltean los puntos que sobran
 	var r := []
 	var de := Vector3(a.x, 0, a.z)
@@ -435,7 +424,7 @@ func _guardia(g: Dictionary, delta: float) -> void:
 		else:
 			var a: Vector3 = g.camino[0]
 			var d := Vector2(a.x - g.x, a.z - g.z)
-			var v: float = [.42, .52, .6][nivel] * (1.45 if g.modo == "busca" else 1.0) * delta
+			var v: float = [.42, .48, .58][nivel] * (1.45 if g.modo == "busca" else 1.0) * delta
 			quiere = atan2(d.x, d.y)
 			if d.length() <= v:
 				g.camino.pop_front()
@@ -457,7 +446,7 @@ func _guardia(g: Dictionary, delta: float) -> void:
 		ve = true
 	if ve:
 		var antes: float = g.sospecha
-		g.sospecha += delta * lerpf(2.6, .75, clampf(d.length() / VE[nivel], 0, 1)) * [.6, 1.0, 1.35][nivel]
+		g.sospecha += delta * lerpf(2.6, .75, clampf(d.length() / VE[nivel], 0, 1)) * [.4, .62, 1.0][nivel]
 		quiere = atan2(d.x, d.y)
 		if g.sospecha > .35:
 			anda = false
@@ -568,6 +557,8 @@ func _tablero() -> void:
 
 
 func _dibujar(delta: float) -> void:
+	aro.position = piso(yo.x, yo.z) + Vector3(0, .03, 0)
+	aro.visible = escondido.is_empty()
 	_onda = maxf(0, _onda - delta * 2.2)
 	anillo.visible = _onda > 0
 	if anillo.visible:
@@ -627,8 +618,8 @@ func _camara(delta: float) -> void:
 		hud.add_child(_flechas)
 		hud.move_child(_flechas, 0)
 		_flechas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var c := Vector3(clampf(yo.x, -4.6, 4.6), 0, clampf(yo.z, -4.4, 4.0))
-	var de := c + Vector3(0, 7.6, 3.6)
+	var c := Vector3(clampf(yo.x, -5.2, 5.2), 0, clampf(yo.z, -4.8, 4.4))
+	var de := c + Vector3(0, 6.7, 2.1)
 	var a := c + Vector3(0, 0, .15)
 	if _plano.is_empty():
 		mirar(1, de, a, Vector3.INF, Vector3.INF, 46)

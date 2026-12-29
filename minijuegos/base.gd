@@ -253,6 +253,7 @@ func estado(t: String) -> void:
 
 func gritar(t: String, color := Interfaz.DORADO, dura := 1.1) -> void:
 	_grande.text = t
+	_grande.add_theme_font_size_override("font_size", 58 if t.length() < 22 else 42)
 	_grande.add_theme_color_override("font_color", color)
 	if _w_grande:
 		_w_grande.kill()
@@ -625,3 +626,22 @@ func cartel_vivo(alto := 96.0) -> Label:
 	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	l.offset_top = alto - 60
 	return l
+
+
+## Convierte la tarde en noche de luna.
+func _anochecer() -> void:
+	for l: DirectionalLight3D in esc.find_children("*", "DirectionalLight3D", true, false):
+		l.light_color = Color("9db8ea")
+		l.light_energy = .34
+		l.rotation_degrees = Vector3(-58, 35, 0)
+	for w: WorldEnvironment in esc.find_children("*", "WorldEnvironment", true, false):
+		var e := w.environment
+		e.background_mode = Environment.BG_COLOR
+		e.background_color = Color("0b1220")
+		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		e.ambient_light_color = Color("5f78ad")
+		e.ambient_light_energy = .42
+		e.fog_light_color = Color("0e1626")
+		e.fog_density = .012
+		e.volumetric_fog_enabled = false
+		e.adjustment_saturation = .85
