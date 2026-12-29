@@ -88,7 +88,7 @@ def chico(cual):
     return p
 if __name__=='__main__':
     import io,struct
-    cual=sys.argv[2] if len(sys.argv)>2 else 'jinete'
+    cual=sys.argv[2] if len(sys.argv)>2 else 'sol'
     g={'jinete':A,'general':B,'sol':C}[cual](); q=chico(cual)
     g.resize((256,256),Image.LANCZOS).save('iconos/juego/icono.png')
     T=[16,24,32,48,64,128,256]; L=[]
