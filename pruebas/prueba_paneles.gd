@@ -19,7 +19,7 @@ func _init() -> void:
 			e.lugar = k; e.experiencia = 150; e.peleas = 2
 			e.ciudades[k].bando = 0
 			if caso != "sin jefe":
-				e.jefe = "Güemes"; e.grado = 2
+				e.red.ofrecida = true; e.jefe = "Güemes"; e.grado = 2
 			if caso == "contrato": e.contrato = {jefe = "Güemes", victorias = 1, vence = 96}
 			if caso == "sitio": e.sitio = {lugar = k, hombres = 160, vence = 9}
 			var p: Dictionary = {}

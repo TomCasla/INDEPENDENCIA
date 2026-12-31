@@ -103,6 +103,7 @@ func _init() -> void:
 	var e := Campania.e
 	e.lugar = "salta"
 	e.ejercito[1].hombres = 40
+	e.red.ofrecida = true  # Macacha tiene su propia prueba
 	change_scene_to_file.call_deferred("res://escenas/campania.tscn")
 	await escena("Campania")
 	root.msaa_3d = Viewport.MSAA_DISABLED
@@ -143,9 +144,11 @@ func _init() -> void:
 	current_scene.actualizar()
 	await foto("k-10-por-vencer")
 	await boton("Descansar")
+	await boton("Dormir")  # el fogón
 	await foto("k-11-vencido")
 	await boton("Seguir")
 	Campania.e.ejercito = [{tipo = "G", hombres = 20, cat = 1, exp = 3.0}, {tipo = "I", hombres = 5, cat = 0, exp = 0.0}]  # sin lo que regalaron los generales
+	Campania.Leales.repartir(Campania.e)
 	await llevar("salta")
 	await boton("Firmar con")
 	await foto("k-12-segunda")

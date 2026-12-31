@@ -317,20 +317,53 @@ static func cierre(ui: Interfaz, acciones: Dictionary) -> void:
 	var e := Campania.e
 	ui.cartel("El camino al Alto Perú está abierto", Paginas.cuerpo(ui, load(FOTOS % "cierre"),
 		"[b]%s.[/b] Tupiza y Potosí son patriotas. %s" % [Campania.fecha(), CIERRE[e.jefe]]),
-		[["Siguiente", _llamado.bind(ui, acciones)]], 960, false, "1 de 2")
+		[["Siguiente", _copla.bind(ui, acciones)]], 960, false, "1 de 3")
+
+
+## La copla que los gauchos fueron armando, y quiénes quedan de los treinta.
+static func _copla(ui: Interfaz, acciones: Dictionary) -> void:
+	var e := Campania.e
+	var c := ScrollContainer.new()
+	c.custom_minimum_size = Vector2(900, 470)
+	c.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var r := ui._rico(880)
+	for k in ["normal", "italics"]:
+		r.add_theme_font_size_override(k + "_font_size", 25)
+	r.text = "[center]En el fogón de Potosí alguien pide la copla entera.\n\n[i]%s[/i][/center]" % "\n\n".join(Campania.Copla.entera(e, true))
+	c.add_child(r)
+	var volver := _copla.bind(ui, acciones)
+	var l := [["Anterior", cierre.bind(ui, acciones)]]
+	if e.hechos and acciones.has("recorrer"):
+		l.append(["Recorrer la campaña", func(): acciones.recorrer.call(volver)])
+	if acciones.has("imagen"):
+		l.append(["Guardar como imagen", func():
+			await acciones.imagen.call()
+			volver.call()])
+	ui.cartel("La copla de tu campaña", c, l + [["Siguiente", _llamado.bind(ui, acciones)]], 960, false, "2 de 3")
+
+
+## Los sargentos de los treinta que siguen con vos.
+static func treinta() -> String:
+	var e := Campania.e
+	var l: Array = e.ejercito.filter(func(f): return f.has("sargento") and f.sargento.leal).map(func(f): return f.sargento.nombre)
+	l += e.reserva.filter(func(s): return s.leal).map(func(s): return s.nombre)
+	var t := "De los treinta, van con vos [b]%s[/b]." % ", ".join(l) if l else ""
+	if e.get("caidos", []):
+		t += " No volvieron [b]%s[/b]." % ", ".join(e.caidos)
+	return t
 
 
 static func _llamado(ui: Interfaz, acciones: Dictionary) -> void:
 	var e := Campania.e
 	ui.cartel("La carta de San Martín", Paginas.cuerpo(ui, load(FOTOS % "2"), CARTA % [Campania.GRADOS[e.grado].nombre.to_lower() + (" " + Campania.nombre() if Campania.nombre() else ""), "el gobernador Güemes" if e.jefe == "Güemes" else "el general Belgrano"]),
-		[["Anterior", cierre.bind(ui, acciones)], ["Siguiente", final.bind(ui, acciones)]], 960, false, "2 de 2")
+		[["Anterior", _copla.bind(ui, acciones)], ["Siguiente", final.bind(ui, acciones)]], 960, false, "3 de 3")
 
 
 ## En lugar de seguir con el capítulo 2, "Próximamente". pie: lo que acaba de pasar.
 static func final(ui: Interfaz, acciones: Dictionary, pie := "") -> void:
 	var e := Campania.e
-	var t := "[center][b]Capítulo 1 cumplido[/b]\n\nLo lograste en [b]%d días[/b], con [b]%d[/b] %s y [b]%d[/b] %s. Tenés el grado de [b]%s[/b] y [b]%d[/b] hombres.\n\nLa historia sigue en Cuyo, con San Martín, en el [b]capítulo 2: %s[/b]. Todavía no se puede jugar: guardá la partida para retomarla con tu general y tu tropa cuando esté.[/center]" % [
+	var t := "[center][b]Capítulo 1 cumplido[/b]\n\nLo lograste en [b]%d días[/b], con [b]%d[/b] %s y [b]%d[/b] %s. Tenés el grado de [b]%s[/b] y [b]%d[/b] hombres. %s\n\nLa historia sigue en Cuyo, con San Martín, en el [b]capítulo 2: %s[/b]. Todavía no se puede jugar: guardá la partida para retomarla con tu general y tu tropa cuando esté.[/center]" % [
 		e.cerrado, e.victorias, "victoria" if e.victorias == 1 else "victorias", e.derrotas, "derrota" if e.derrotas == 1 else "derrotas",
-		Campania.GRADOS[e.grado].nombre.to_lower(), Campania.hombres(), TODOS[1].nombre]
+		Campania.GRADOS[e.grado].nombre.to_lower(), Campania.hombres(), treinta(), TODOS[1].nombre]
 	ui.cartel("Continuará en los Andes", t, [["Capítulo 2: próximamente", Callable()], ["Guardar partida", acciones.guardar], ["Seguir en el norte", acciones.seguir],
 		["Empezar otra campaña", acciones.nueva], ["Menú principal", acciones.menu]], 820, true, pie if pie else "La partida también se guarda sola")

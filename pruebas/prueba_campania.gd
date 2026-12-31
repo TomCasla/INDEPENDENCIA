@@ -239,6 +239,7 @@ func expediciones() -> void:
 	print("Primeros 10 días en territorio realista: ", eventos)
 	e = capitan()
 	e.sin_descanso = 29
+	e.red.ofrecida = true  # si no, corta antes el cartel de Macacha
 	Campania.salir_expedicion("alrededores")
 	Campania.dado.seed = 3
 	var r := Campania.avanzar()

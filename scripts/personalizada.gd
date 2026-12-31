@@ -206,6 +206,8 @@ static func preparar(a: Dictionary) -> Dictionary:
 	campo.espejo = false
 	campo.hora = a.hora
 	campo.clima = a.get("clima", "sol")
+	if not ciudad and not campo.has("valle"):
+		campo.vivos = randi()
 	# El general al medio y los cañones y la caballería en las puntas
 	var filas: Array = a.ejercitos.map(func(l: Array):
 		var r := []

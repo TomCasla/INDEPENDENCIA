@@ -6,6 +6,8 @@ const Rival := preload("res://scripts/rival.gd")
 const Figuras := preload("res://scripts/figuras.gd")
 const Escenario := preload("res://scripts/escenario.gd")
 const Efectos := preload("res://scripts/efectos.gd")
+const Vivos := preload("res://scripts/vivos.gd")
+const Desafios := preload("res://scripts/desafios.gd")
 const Huellas := preload("res://scripts/huellas.gd")
 const Cuerpos := preload("res://scripts/cuerpos.gd")
 const Regimiento := preload("res://scripts/regimiento.gd")
@@ -31,6 +33,8 @@ const AYUDA := "[b]Tu turno:[/b] clic en una unidad tuya y clic en una casilla v
 [b]Categorías:[/b] los galones dicen qué tan buena es la unidad: ninguno es milicia; uno, enlistados; dos, profesionales; tres, élite. Cada escalón suma un punto y hace que aguante más antes de huir.
 [b]Unir:[/b] dos unidades iguales que estén pegadas se pueden juntar con el botón «Unir», hasta 50 hombres. A las dos se les termina el turno. Después de la batalla, cada una vuelve a ser la de antes con sus bajas.
 [b]Terreno:[/b] los bosques, los vados y las pircas frenan. El bosque y la pirca cubren; en el vado se defiende peor. El agua no se cruza, pero se dispara por encima. Con más tropa, el campo es más grande.
+[b]El campo:[/b] casi todos traen algo que se puede usar una sola vez, con el borde turquesa: pasto seco para prender, una tropilla para soltar, piedras para hacer rodar o un puente para cortar. Elegí una unidad que llegue al lado (los cañones no) y usá el botón de su panel: gasta su ataque. Pasa recién al empezar tu próximo turno. Las casillas donde va a pegar quedan en fucsia y le pega a cualquiera que siga ahí, tuyo o de ellos. El rival también los puede usar. Con lluvia o nieve el pasto no prende.
+[b]Sargentos y banderas:[/b] en la campaña, los sargentos que te tienen confianza y las banderas con tres cintas le suman algo a su unidad. Se ve entre los puntos del ataque.
 [b]Ciudades:[/b] el que ataca gana si vence a todos o si pisa una de las dos entradas, que tienen un arco y una bandera. En las azoteas entran la infantería, los fusileros y el general a pie: casi no les llegan los disparos y no tienen espalda. Desde la iglesia se tira más lejos y se ve todo. Las barricadas tapan la calle: las rompen un cañonazo o la infantería pegada, gastando su ataque. Dos cañonazos tiran una casa.
 [b]Tu general:[/b] en la campaña aprende habilidades. Las que son órdenes tienen su botón abajo a la derecha: una sola por turno, y cada una una vez por batalla. Si tu general huye, no puede dar más.
 [b]Cámara:[/b] rueda para acercar, flechas o WASD para mover, botón del medio para girar e inclinar.
@@ -73,6 +77,7 @@ var _mouse := Vector2(-1, -1)
 var _apuntada := Vector2i(-1, -1)
 var fx: Efectos
 var huellas: Huellas
+var vivos: Vivos
 ## Lo que se ve: persigue a pivote, distancia, giro e inclinar, que es lo que pide el jugador.
 var _vista := {}
 var _paseo := Vector3.ZERO  # a qué velocidad lleva la cámara el jugador
@@ -136,6 +141,7 @@ func _ready() -> void:
 	ui.deshacer.connect(_deshacer)
 	ui.formar.connect(_formar_elegida)
 	ui.unir.connect(_unir_elegida)
+	ui.usar.connect(_usar_elegida)
 	ui.retirada.connect(_pedir_retirada)
 	ui.pausa.connect(_pausar)
 	ui.rapido.connect(func(): _opcion("rapido", ui.b_rapido.button_pressed))
@@ -149,6 +155,10 @@ func _ready() -> void:
 	fx.pego.connect(func(_en: Vector3): _temblor = 1.0 if _acompaña() else 0.0)
 	huellas = Huellas.new(fx)
 	add_child(huellas)
+	vivos = Vivos.new()
+	vivos.fx = fx
+	vivos.son = son
+	add_child(vivos)
 	son.ambiente(Escenario.clima)
 	_nueva()
 	if not has_meta("sin_preparar"):  # solo prueba_tirones
@@ -188,6 +198,7 @@ func _nueva() -> void:
 			_vestir(f)
 		if s:
 			_reponer(s)
+		vivos.armar(est.vivos, esc)
 	else:
 		for x: Array in FORMACION:
 			_poner(x, 0)
@@ -219,6 +230,8 @@ func _nueva() -> void:
 		elif pelea.campo.has("escenario"):
 			var x: Dictionary = Reglas.ESCENARIOS[pelea.campo.escenario]
 			ui.anotar("%s. %s" % [x.nombre, x.nota])
+		if est.vivos:
+			ui.anotar("En este campo hay algo para usar: %s." % " y ".join(est.vivos.map(func(v): return Reglas.VIVOS[v.clase].nombre.to_lower())))
 		_ubicar(pelea.nivel)
 		if pelea.has("guiada"):
 			ui.avisar("")
@@ -258,7 +271,7 @@ func _guardar(en_fase := "", como := "") -> void:
 	Campania.guardar_pelea({fase = en_fase if en_fase else fase, como = como, nivel = nivel, azar = azar.state,
 		mapa = Reglas.MAPA.duplicate(), golpes = Reglas._golpes.duplicate(), fichas = fichas.duplicate(true), vivas = est.fichas.map(func(f): return f.id),
 		cuentas = cuentas.duplicate(true), medio_turno = est.medio_turno, dadas = est.dadas.duplicate(), orden = est.orden,
-		dio_orden = est.dio_orden, unidas = unidas, iniciales = est._iniciales.duplicate(), aguante = est.aguante})
+		dio_orden = est.dio_orden, unidas = unidas, iniciales = est._iniciales.duplicate(), aguante = est.aguante, vivos = est.vivos.duplicate(true)})
 
 
 ## Saca las que ya no estaban y devuelve las cuentas y lo de las reglas.
@@ -281,6 +294,8 @@ func _reponer(s: Dictionary) -> void:
 	est.dio_orden = s.dio_orden
 	est._iniciales.assign(s.iniciales)
 	est.aguante = s.aguante
+	if s.has("vivos"):
+		est.vivos.assign(s.vivos.duplicate(true))
 
 
 func _seguir_pelea(s: Dictionary) -> void:
@@ -367,7 +382,9 @@ func _pausar() -> void:
 	ui.al_cerrar(func(): get_tree().paused = false)
 	var l := [["Seguir", func(): pass], ["Opciones", _ver_opciones.bind(_pausar)], ["Cómo se juega", _ayuda.bind(_pausar)],
 		["Créditos", _creditos.bind(_pausar)], ["Empezar de nuevo", _otra_vez if suelta else func(): get_tree().paused = false; _nueva()], ["Menú principal", _al_menu]]
-	if suelta and guia == null:
+	if pelea.has("desafio"):
+		l.insert(5, ["Otros desafíos", _a_los_desafios])
+	elif suelta and guia == null:
 		l.insert(5, ["Cambiar los ejércitos", _ir_a.bind(PERSONALIZADA)])
 	elif escaramuza and not suelta:
 		l.remove_at(4)
@@ -425,6 +442,8 @@ func _vestir(f: Reglas.Ficha) -> Reglas.Ficha:
 	e.bando = bando
 	e.inicial = f.inicial
 	e.cat = f.cat
+	e.cintas = f.cintas
+	e.trofeo = f.trofeo
 	e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.etiquetas.add_child(e)
 	etqs[f.id] = e
@@ -438,7 +457,9 @@ func _ubicar(n: String) -> void:
 	if Reglas.DEFIENDE == 0:
 		ui.avisar("Defendé las entradas durante %d rondas" % est.aguante)
 	elif Reglas.DEFIENDE == 1:
-		ui.avisar("Vencelos o pisá una entrada antes de %d rondas" % Reglas.ASALTO)
+		ui.avisar("Vencelos o pisá una entrada antes de %d rondas" % Reglas.LIMITE)
+	elif pelea.has("desafio"):
+		ui.avisar(Desafios.TODOS[pelea.desafio].corta)
 	else:
 		ui.avisar("Ellos atacan primero: ganás si resistís %d rondas" % est.aguante if est.aguante else "Ubicá tus unidades en las dos primeras filas")
 	ui.estado.text = ""
@@ -473,10 +494,12 @@ func _ronda() -> int:
 
 func _turno_jugador() -> void:
 	if est.no_entro():
-		ui.anotar("Se acabó el tiempo: la ciudad resistió.")
+		ui.anotar("Se acabó el tiempo: la ciudad resistió." if Reglas.DEFIENDE == 1 else "Se acabó el tiempo.")
 		_final("retirada")
 		return
 	var animadas := est.empezar_turno(0)
+	if est.sucesos and not await _pasan_cosas():
+		return
 	fase = "jugador"
 	ocupado = false
 	elegida = null
@@ -492,6 +515,97 @@ func _turno_jugador() -> void:
 	_refrescar_todas()
 	_marcar()
 	_guardar()
+
+
+## Muestra lo que hicieron el fuego, la tropilla, las piedras o el puente. Devuelve false si con eso terminó la batalla.
+func _pasan_cosas() -> bool:
+	var p := partida
+	ocupado = true
+	esc.limpiar_marcas()
+	for s: Dictionary in est.sucesos.duplicate():
+		var v: Dictionary = s.cual
+		ui.avisar({"pasto": "¡El fuego!", "tropilla": "¡La tropilla!", "piedras": "¡Las piedras!", "puente": "¡Cae el puente!"}[v.clase], 1.6)
+		var medio := Vector3.ZERO
+		for c: Vector2i in v.va:
+			medio += Escenario.centro(c) / v.va.size()
+		if v.va:
+			_acompañar(medio, .75)
+		await vivos.pasa(est.vivos.find(v), v, esc)
+		if p != partida:
+			return false
+		var linea: Array[String] = []
+		for g: Dictionary in s.golpes:
+			var f: Reglas.Ficha = g.ficha
+			cuentas[f.id].sufrio += g.caidos
+			regs[f.id].quedan(f.hombres, campo, "canon")
+			_numero(regs[f.id].position, g.caidos)
+			linea.append("%s pierde%s %d%s" % [_nombre(f), "n" if f.tipo in ["F", "A"] else "", g.caidos, " y huye" + ("n" if f.tipo in ["F", "A"] else "") if g.huye else ""])
+			if g.huye:
+				_sacar(f)
+			elif Escenario.casilla(regs[f.id].position) != f.pos:
+				await regs[f.id].ir(Escenario.centro(f.pos), .8)
+				regs[f.id].apoyar()
+		ui.anotar("%s: %s." % [{"pasto": "El fuego corre por el pasto", "tropilla": "Pasa la tropilla", "piedras": "Ruedan las piedras", "puente": "Se cae el puente"}[v.clase], ", ".join(linea) if linea else "no quedaba nadie"])
+		_toma = {}
+		await _espera(.7)
+		if p != partida:
+			return false
+	_refrescar_todas()
+	ocupado = false
+	return not _terminada()
+
+
+## Lo del campo que la elegida puede usar en este turno, o vacío.
+func _usable() -> Dictionary:
+	if fase == "jugador" and not ocupado and elegida and guia == null:
+		for v in est.vivos:
+			if est.mejor_usar(elegida, v, alcanza).x >= 0:
+				return v
+	return {}
+
+
+func _usar_elegida() -> void:
+	var v := _usable()
+	if v.is_empty() or ui.hay_cartel():
+		return
+	var u := elegida
+	var desde := est.mejor_usar(u, v, alcanza)
+	var p := partida
+	ocupado = true
+	if desde != u.pos and not await _mover(u, desde):
+		return
+	deshacer.clear()
+	await _usar(u, v)
+	if p != partida:
+		return
+	ocupado = false
+	elegida = null
+	if not _terminada():
+		_marcar()
+
+
+## Una unidad gasta su ataque en ponerlo en marcha.
+func _usar(u: Reglas.Ficha, v: Dictionary) -> void:
+	est.usar(u, v)
+	if fase == "jugador":
+		_guardar()
+	esc.limpiar_marcas()
+	var r: Regimiento = regs[u.id]
+	await r.encarar(Escenario.centro(v.de[0]))
+	r.pose("festejo" if v.clase == "tropilla" else "pelea")
+	son.tocar({"pasto": "fuego", "puente": "hacha", "tropilla": "multitud"}.get(v.clase, "barricada"))
+	await _espera(.9)
+	if not is_instance_valid(r):
+		return
+	r.pose("quieto")
+	r.girar(u.mira)
+	vivos.empieza(est.vivos.find(v), v)
+	for c: Vector2i in v.va:
+		esc.marcar(c, "viene")
+	ui.anotar("%s: %s. Pasa al empezar %s." % [_mayus(_nombre(u)), {"pasto": "prende el pasto", "tropilla": "suelta la tropilla", "piedras": "afloja las piedras", "puente": "corta el puente"}[v.clase], "tu próximo turno" if u.bando == 0 else "el próximo turno de ellos"])
+	ui.avisar("¡Salí de las casillas fucsias!" if u.bando == 1 else "En tu próximo turno", 1.8)
+	_refrescar(u)
+	await _espera(.6 if u.bando == 0 else 1.0)
 
 
 ## Las habilidades del general que se pueden usar ahora.
@@ -529,7 +643,7 @@ func _ordenar(cual: String) -> void:
 
 
 func _mostrar_ronda() -> void:
-	var tope: int = Reglas.ASALTO if Reglas.DEFIENDE == 1 else est.aguante
+	var tope: int = Reglas.LIMITE if Reglas.LIMITE else est.aguante
 	ui.ronda.text = "Ronda %d" % _ronda() + (" de %d" % tope if tope else "")
 
 
@@ -559,7 +673,24 @@ func _marcar() -> void:
 	var vista := elegida if elegida else sobre
 	ui.mostrar_ficha(vista, fase == "jugador", _bonos(vista, vista.pos, vista.movidos) if vista else [])
 	_ver_formas()
-	if ocupado or fase == "menu" or fase == "fin":
+	if elegida and fase == "jugador":
+		alcanza = est.alcanzables(elegida)
+	var usable := _usable()
+	ui.mostrar_usar(Reglas.VIVOS[usable.clase].hacer if usable else "", "Gasta el ataque de esta unidad. Pasa al empezar tu próximo turno, y le pega a cualquiera que esté ahí.")
+	if fase == "menu" or fase == "fin":
+		return
+	for v in est.vivos:
+		if v.estado == "viene":
+			for c: Vector2i in v.va:
+				esc.marcar(c, "viene")
+		elif v.estado == "listo":
+			for c: Vector2i in v.de:
+				esc.marcar(c, "vivo")
+			if _apuntada in v.de:
+				for c: Vector2i in v.va:
+					if not c in v.de:
+						esc.marcar(c, "amenaza")
+	if ocupado:
 		return
 	if fase == "ubicar":
 		for y in Reglas.ALTO:
@@ -572,7 +703,6 @@ func _marcar() -> void:
 	if fase != "jugador":
 		return
 	if elegida:
-		alcanza = est.alcanzables(elegida)
 		# El alcance se ve desde donde está o, si se apunta a una casilla verde, desde ahí
 		var desde := _apuntada if alcanza.has(_apuntada) else elegida.pos
 		var tiro := est.alcance_de_tiro(elegida, desde, alcanza[desde][0])
@@ -586,6 +716,13 @@ func _marcar() -> void:
 				esc.marcar(e.pos, "atacar")
 		for c in _rompibles(elegida):
 			esc.marcar(c, "romper")
+		if usable:
+			for c: Vector2i in usable.de:
+				esc.marcar(c, "vivo")
+		for x in est.vivos:
+			if x.estado == "viene":
+				for c: Vector2i in x.va:
+					esc.marcar(c, "viene")
 		if _uniendo:
 			for o in est.puede_unir(elegida):
 				esc.marcar(o.pos, "ubicar")
@@ -633,6 +770,12 @@ func _explicar_casilla() -> void:
 			"W": "Agua: no se cruza, pero no tapa los disparos", "V": "Vado: frena y ahí se defiende peor", "U": "Puente: se cruza sin frenar",
 			"P": "Pirca: frena y cubre de los disparos",
 		}.get(Reglas.terreno(_apuntada), t)
+		for v in est.vivos:
+			if v.estado == "listo" and _apuntada in v.de:
+				t = {"pasto": "Pasto seco: si se prende, el fuego corre con el viento", "tropilla": "Tropilla: se la puede espantar contra una línea",
+					"piedras": "Piedras flojas: se pueden hacer rodar", "puente": "Puente: se lo puede cortar"}[v.clase]
+		if est.viene(_apuntada):
+			t = {"pasto": "Acá llega el fuego", "tropilla": "Por acá pasa la tropilla", "piedras": "Acá caen las piedras", "puente": "Este puente se cae"}[est.viene(_apuntada).clase]
 	ui.explicar(t)
 
 
@@ -670,6 +813,9 @@ func _bonos(f: Reglas.Ficha, c: Vector2i, movidos: int) -> Array:
 			r.append(["apiñados, contra disparos", Reglas.B_APINADOS])
 	if movidos == 0:
 		r.append(["mantiene posición", Reglas.B_FIRME])
+	for k: String in f.dones:
+		if Reglas.DONES.has(k):
+			r.append([Reglas.DONES[k].to_lower() if f.bando == 0 else Reglas.DONES[k].replace("Te conoce, ", "te conoce "), Reglas.B_DON])
 	if f.bando == 0 and est.orden == "ataque":
 		r.append(["al atacar", Reglas.B_ORDEN])
 	return r
@@ -777,6 +923,8 @@ func _clic(c: Vector2i) -> void:
 		elegida = null
 		if not _terminada():
 			_marcar()
+	elif elegida and not alcanza.has(c) and _usable() and c in _usable().de:
+		_usar_elegida()
 	elif elegida and alcanza.has(c):
 		var u := elegida
 		_recordar(u)
@@ -1024,6 +1172,8 @@ func _turno_rival() -> void:
 			_final("gana")
 		return
 	var animadas := est.empezar_turno(1)
+	if est.sucesos and not await _pasan_cosas():
+		return
 	_mostrar_ronda()
 	for f in animadas:
 		ui.anotar("El general realista levanta el ánimo de %s." % _nombre(f))
@@ -1073,6 +1223,10 @@ func _turno_rival() -> void:
 				return
 			esc.limpiar_marcas()
 			if _terminada():
+				return
+		elif j.usar >= 0:
+			await _usar(u, est.vivos[j.usar])
+			if p != partida:
 				return
 		elif j.romper.x >= 0:
 			await _romper(u, j.romper)
@@ -1407,6 +1561,9 @@ func _final(como: String) -> void:
 	if guia:
 		_final_guia(como)
 		return
+	if pelea.has("desafio"):
+		_final_desafio(como)
+		return
 	if escaramuza:
 		ui.con("victoria" if como == "gana" else "derrota", 140).cartel("La ciudad resistió" if Reglas.DEFIENDE == 1 and como == "retirada" else FINALES_ESCARAMUZA[como], ui.cuerpo_resumen("[center][b]%d[/b] rondas · Te quedan en pie [b]%d[/b] de %d hombres · A %s, [b]%d[/b] de %d[/center]" % [
 			_ronda(), est.hombres_de(0), est.iniciales_de(0), ellos, est.hombres_de(1), est.iniciales_de(1)], filas),
@@ -1425,6 +1582,27 @@ func _final_guia(como: String) -> void:
 		[["Cómo es la campaña", Paginas.mostrar.bind(ui, _final_guia.bind(como))], ["Jugar de nuevo", _otra_vez], ["Menú principal", _al_menu]], 760, true)
 
 
+## Las estrellas de esta vez y lo que pasó de verdad aquel día.
+func _final_desafio(como: String) -> void:
+	var id: String = pelea.desafio
+	var caidas := 0
+	for c: Dictionary in cuentas.values():
+		if c.bando == 0:
+			caidas += c.sufrio
+	var nuevas := Desafios.estrellas(id, como == "gana", est, _ronda(), caidas)
+	Desafios.anotar(id, nuevas)
+	var d: Dictionary = Desafios.TODOS[id]
+	var gano := como == "gana"
+	ui.con("victoria" if gano else "derrota", 130).cartel("%s: %s" % [d.nombre, "victoria" if gano else "esta vez no"], "[center]%d %s · Perdiste [b]%d[/b] de %d hombres\n%s[/center]\n\n%s  %s" % [
+		_ronda(), "ronda" if _ronda() == 1 else "rondas", caidas, est.iniciales_de(0), Desafios.lista(id, nuevas), Interfaz._pintar("Lo que pasó de verdad.", Interfaz.DORADO), d.historia],
+		[["Jugar de nuevo", _otra_vez], ["Otros desafíos", _a_los_desafios], ["Menú principal", _al_menu]], 980)
+
+
+func _a_los_desafios() -> void:
+	Desafios.al_abrir = pelea.desafio
+	_al_menu()
+
+
 ## Vuelve a cargar la escena, porque en una ciudad pueden haber quedado casas y barricadas rotas.
 func _otra_vez() -> void:
 	_ir_a("res://escenas/batalla.tscn")
@@ -1437,7 +1615,7 @@ func _cerrar_escaramuza(como: String) -> void:
 		var c: Dictionary = cuentas[id]
 		var queda: int = c.inicial - c.sufrio
 		var vive: bool = est.quedan_de(_fichas[id])[1]
-		filas.append({pie = queda if vive else 0, huidos = 0 if vive else queda, caidos = c.sufrio})
+		filas.append({pie = queda if vive else 0, huidos = 0 if vive else queda, caidos = c.sufrio, hizo = c.hizo, huyeron = c.huyeron})
 	# Con cuántos siguen los realistas: los que quedaron en pie, los que huyeron y una parte de los heridos
 	var quedan := 0.0
 	for c: Dictionary in cuentas.values():

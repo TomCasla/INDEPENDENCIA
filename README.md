@@ -4,7 +4,7 @@ Juegazo: batallas por turnos en 3D en las guerras de independencia sudamericanas
 
 Tiene el menú principal, la batalla del valle 7 contra 7, la campaña beta del norte, la batalla personalizada y Cómo jugar.
 
-Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso con una flecha, y siete páginas con imágenes que explican la campaña.
+Cómo jugar tiene una batalla guiada de unos 3 turnos, que enseña paso a paso con una flecha, y once páginas con imágenes que explican la campaña.
 
 En Batalla personalizada se arman los dos ejércitos (hasta 10 unidades por lado, con su regimiento y sus hombres) y se elige el campo o la ciudad, la hora, el clima (soleado, lluvia o nieve) y la dificultad. No hay plata ni consecuencias, y se acuerda de lo último que se armó.
 
@@ -15,6 +15,8 @@ Cada unidad tiene una categoría: milicia, enlistados, profesionales o élite. S
 El general del jugador aprende cinco habilidades con la experiencia de sus combates. Dos valen siempre (el séquito a caballo y la voz de mando) y tres son órdenes que se dan en la batalla. Con cada ascenso, los realistas mandan un 10 % más de gente en su territorio.
 
 La campaña se divide en tres capítulos, que se eligen y se leen en «Nueva campaña»: el norte, el cruce de los Andes y la liberación del Perú. Solo el primero se puede jugar. Se cierra cuando Tupiza y Potosí son patriotas a la vez (`OBJETIVO`, en `scripts/campania.gd`), con el llamado de San Martín; después se puede guardar, seguir en el norte o empezar otra.
+
+Nueve momentos de la campaña se pueden jugar a mano, siempre optativos y con «Resolver solo»: el duelo, la persecución, fuego a la orden, la retirada, el golpe de mano, el fuego de guardia, entrar a espiar una ciudad, apuntar los cañones y el truco. Están en `minijuegos/`; cuándo aparecen y qué dejan está en `scripts/aventuras.gd`. `minijuegos/menu.tscn` los abre sueltos.
 
 En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de las dos entradas del fondo o si derrota a todos; el que defiende, si aguanta. Las casas dan altura y reparo, las barricadas frenan, y los cañones rompen las dos cosas.
 
@@ -52,6 +54,7 @@ En una ciudad se pelea 15 rondas como mucho. El que ataca gana si pisa una de la
 - `scripts/capitulos.gd`: la pantalla de nueva campaña, los tres capítulos, sus textos históricos y el cierre del primero. Los mapas de `imagenes/capitulos/` se rehacen con `python herramientas/dibujar_capitulos.py imagenes` y `cierre.webp`, con `herramientas/sacar_historia.gd -- cierre`.
 - `scripts/cinematica.gd`: con qué se filman las cinemáticas (planos, desfiles, gente, diálogos); `scripts/escenas.gd`, qué pasa en cada una; `scripts/momentos.gd`, cuándo aparecen en la campaña; `scripts/charlas.gd`, los diálogos y los encuentros en el camino, y `scripts/utileria.gd`, banderas, fuegos, carpas y edificios. Se apagan en las opciones. Los sonidos se rehacen con `python3 herramientas/armar_ambiente.py sonidos`.
 - `scripts/paginas.gd`: los textos de las páginas de la campaña. Las imágenes de `imagenes/ayuda/` se rehacen con `herramientas/sacar_paginas.gd`.
+- `iconos/juego/`: el ícono del .exe y el de la ventana. Se rehace con `herramientas/sacar_icono.gd` y `python herramientas/armar_icono.py <carpeta> [jinete|general|sol]`. Al cambiar de versión, cambiarla también en `export_presets.cfg` (`file_version` y `product_version`).
 - `scripts/interfaz.gd`: paneles, botones, menús y colores. `cartel` es el del medio; `pantalla`, una entera (opciones, partidas, nueva campaña), y `pausar`, la franja de la izquierda. Los íconos están en `iconos/`.
 - `scripts/adornos.gd`: marcos, cintas, la barra de fuerzas y las fotos de los carteles. Las imágenes de `imagenes/carteles/` se rehacen con `herramientas/sacar_carteles.gd`; para ponerle una a un cartel: `ui.con("nombre").cartel(...)`.
 - `scripts/tropa.gd`: la pantalla «Tu tropa». Las estampas de `imagenes/tropa/` se rehacen con `herramientas/sacar_uniformes.gd` si cambian los uniformes.

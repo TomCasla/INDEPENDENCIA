@@ -24,7 +24,7 @@ func _init() -> void:
 	Campania.ARCHIVO = "user://prueba-marcha.sav"
 	Campania.nueva("normal")
 	var e := Campania.e
-	e.lugar = "humahuaca"; e.grado = 1; e.jefe = "Belgrano"; e.contrato = Campania._contrato("Belgrano", 0)
+	e.lugar = "humahuaca"; e.grado = 1; e.red.ofrecida = true; e.jefe = "Belgrano"; e.contrato = Campania._contrato("Belgrano", 0)
 	e.ataque = 99999; e.proxima_ofensiva = 99999
 	e.ejercito.append({tipo = "C", hombres = 20, cat = 1, exp = 3.0})
 	e.ejercito[1].hombres = 40

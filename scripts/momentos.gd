@@ -31,7 +31,7 @@ static func tras_la_pelea(donde: Node, son: Node, n: Dictionary) -> void:
 	var paso := false
 	if n.get("jefe", ""):
 		var x := _del_campo("jefe_vencido", n)
-		x.merge({jefe = n.jefe, escapa = n.veces == 1, titulo = "%s, derrotado" % n.jefe})
+		x.merge({jefe = n.jefe, escapa = n.veces % 2 == 1, titulo = "%s, derrotado" % n.jefe})
 		await _ver(donde, x, son)
 		paso = true
 	if n.ciudad:
@@ -106,7 +106,7 @@ static func cierre(donde: Node, son: Node) -> void:
 ## En un viaje sin novedades: con quién se cruza la tropa, o vacío.
 static func encuentro() -> Dictionary:
 	var e: Dictionary = Campania.e
-	if not Opciones.valores.escenas or e.dia - e.get("charla_dia", -99) < CADA or randf() > ENCUENTRO:
+	if e.dia - e.get("charla_dia", -99) < CADA or randf() > ENCUENTRO:
 		return {}
 	return Charlas.en_el_camino(e, Campania.LUGARES[Campania.viaje.desde], Campania.LUGARES[Campania.viaje.hasta])
 
@@ -115,6 +115,8 @@ static func en_el_camino(donde: Node, son: Node, charla: Dictionary) -> Dictiona
 	var e: Dictionary = Campania.e
 	e.charlas = e.get("charlas", []) + [charla.id]
 	e.charla_dia = e.dia
+	if not Opciones.valores.escenas:
+		return await donde.charla_escrita(charla)
 	var a: Dictionary = Campania.LUGARES[Campania.viaje.desde]
 	var b: Dictionary = Campania.LUGARES[Campania.viaje.hasta]
 	var x := _comun("camino", Campania.viaje.hasta)

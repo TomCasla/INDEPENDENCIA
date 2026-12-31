@@ -65,7 +65,7 @@ func escena(n: String) -> void:
 func partida(lugar: String) -> Dictionary:
 	Campania.nueva("normal")
 	var e := Campania.e
-	e.jefe = "Güemes"; e.grado = 2; e.lugar = lugar; e.ataque = 99999; e.plata = 2000; e.partidas = []
+	e.red.ofrecida = true; e.jefe = "Güemes"; e.grado = 2; e.lugar = lugar; e.ataque = 99999; e.plata = 2000; e.partidas = []
 	e.contrato = {jefe = "Güemes", victorias = 0, vence = 999}
 	e.ejercito = [{tipo = "G", hombres = 30, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}, {tipo = "F", hombres = 40, cat = 1, exp = 3.0}, {tipo = "C", hombres = 35, cat = 1, exp = 3.0}, {tipo = "A", hombres = 15, cat = 1, exp = 3.0}, {tipo = "I", hombres = 45, cat = 1, exp = 3.0}]
 	return e

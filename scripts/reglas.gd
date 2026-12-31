@@ -65,6 +65,26 @@ const Categorias := preload("res://scripts/categorias.gd")
 const B_ORDEN := 2  # puntos de ¡Al ataque!
 const RADIO_ARENGA := 3
 
+## Lo que le suman a una unidad su sargento y su bandera, y al rival lo que aprendió de vos (ver leales.gd, banderas.gd y jefes.gd).
+const B_DON := 1
+const HUYE_MENOS := .05
+const DONES := {
+	"tirador": "Buen tirador, al tirar", "bravo": "Sargento bravo, al cargar", "porfiado": "Sargento porfiado, sin moverse",
+	"bandera_golpe": "Su bandera, al atacar", "bandera_firme": "Su bandera, sin moverse",
+	"contra_C": "Te conoce, contra la caballería", "contra_F": "Te conoce, contra los tiros", "contra_I": "Te conoce, contra la infantería",
+}
+
+## Lo que hay en el campo y se puede usar una sola vez, contra cualquiera de los dos lados. Lo pone en marcha una unidad pegada,
+## que gasta su ataque; pasa recién cuando a ese bando le vuelve a tocar, así que se ve venir. pierden: parte de los hombres.
+const VIVOS := {
+	"pasto": {nombre = "Pasto seco", hacer = "Prender el pasto", pierden = .22, moral = 1},
+	"tropilla": {nombre = "Tropilla", hacer = "Soltar la tropilla", pierden = .25, moral = 1},
+	"piedras": {nombre = "Piedras flojas", hacer = "Hacer rodar las piedras", pierden = .3, moral = 1},
+	"puente": {nombre = "El puente", hacer = "Cortar el puente", pierden = .4, moral = 2},
+}
+const VIENTO := Vector2i(1, 0)  # hacia dónde corre el fuego: el mismo lado hacia el que flamean las banderas
+const CORRE := 6  # casillas que corre la tropilla
+
 ## Los tableros. B bosque, L loma, R roca, W agua, V vado, U puente, P pirca, H casa. El lado realista
 ## es el patriota dado vuelta.
 ## El valle es el de la batalla grande.
@@ -206,6 +226,8 @@ static var CIUDAD := ""  # el tablero de CIUDADES que se está jugando y qué lu
 static var LUGAR := ""
 static var DEFIENDE := -1  # qué bando defiende la ciudad; -1 si no es un asalto
 static var PLUS := 1  # puntos de defensa que da estar en la ciudad
+static var METAS: Array = []  # casillas que, si las pisa el jugador, dan por ganada la pelea (ver desafios.gd)
+static var LIMITE := 0  # rondas que tiene el jugador para ganar; 0 es sin límite
 static var _golpes := {}  # casilla -> cañonazos que recibió esa casa
 static var _campos: Array = []  # por cada entrada, [casilla, {casilla: pasos}]
 static var _campos_de: Array = []
@@ -245,7 +267,17 @@ static func campos(terreno_: String, medida_: String) -> Array:
 ## campo: uno de campos(), con espejo.
 ## Con plaza, es el terreno liso para una cinemática: {plaza, terreno, largo}.
 ## Con ciudad, es un asalto: {ciudad, defiende, barricadas, plus, espejo}.
+## Con mapa, sus filas van enteras: {mapa, terreno}. metas y limite, para los desafíos.
 static func usar_campo(c: Dictionary) -> void:
+	_elegir_campo(c)
+	METAS = c.get("metas", [])
+	LIMITE = c.get("limite", ASALTO if DEFIENDE == 1 else 0)
+
+
+static func _elegir_campo(c: Dictionary) -> void:
+	if c.has("mapa"):
+		_usar(c.mapa, c.terreno)
+		return
 	if c.has("valle"):
 		usar_valle()
 		return
@@ -299,6 +331,8 @@ static func _usar(m: Array, terreno_: String) -> void:
 	ALTO = m.size()
 	ANCHO = m[0].length()
 	DEFIENDE = -1
+	METAS = []
+	LIMITE = 0
 	CIUDAD = ""
 	LUGAR = ""
 	PLAZA = false
@@ -429,6 +463,11 @@ class Ficha:
 	var cat := Categorias.ENLISTADOS  # ver categorias.gd
 	var montado := false  # el general con su séquito a caballo
 	var partes := {}  # si se le unieron otras: id -> hombres de cada una
+	var dones: Array = []  # ver DONES; además baqueano, sereno, cebador y bandera_temple
+	var sargento := ""  # cómo se llama
+	var cintas := 0  # las de su bandera
+	var trofeo := false  # es del rey y lleva una bandera tuya
+	var amigo := -1  # el id de la unidad de un sargento amigo: juntas se defienden mejor
 
 	func copia() -> Ficha:
 		var n := Ficha.new()
@@ -437,6 +476,7 @@ class Ficha:
 		n.defensa = defensa; n.alcance = alcance; n.pasos = pasos; n.moral = moral
 		n.movidos = movidos; n.frenada = frenada; n.ataco = ataco; n.recibidos = recibidos; n.huye = huye
 		n.forma = forma; n.cambios = cambios; n.cat = cat; n.montado = montado
+		n.dones = dones; n.amigo = amigo
 		return n
 
 
@@ -453,6 +493,8 @@ var dadas: Array = []  # las órdenes que ya dio en esta batalla
 var orden := ""  # la que vale ahora
 var dio_orden := false  # en este turno
 var unidas := {}  # id de la que se unió -> la ficha donde está ahora
+var vivos: Array[Dictionary] = []  # {clase, de, va, por, estado}: casillas donde está, a cuáles les pega, quién lo usó, y listo, viene o usado
+var sucesos: Array[Dictionary] = []  # lo que pasó al empezar este turno, para mostrarlo: {cual, golpes = [{ficha, caidos, huye}]}
 var cansados := false  # la tropa del jugador empieza con la moral baja y el general no la levanta
 
 
@@ -498,6 +540,7 @@ func copia() -> RefCounted:
 	n.orden = orden
 	n.dio_orden = dio_orden
 	n._iniciales = _iniciales.duplicate()
+	n.vivos.assign(vivos.map(func(v): return v.duplicate()))
 	for f in fichas:
 		n.fichas.append(f.copia())
 	return n
@@ -521,7 +564,7 @@ static func _calificar(f: Ficha, cat: int) -> void:
 	var t: Dictionary = TIPOS[f.tipo]
 	var p: int = Categorias.TODAS[cat].puntos
 	f.cat = cat
-	f.huye = Categorias.TODAS[cat].huye
+	f.huye = Categorias.TODAS[cat].huye - HUYE_MENOS * f.dones.count("sereno") - HUYE_MENOS * f.dones.count("bandera_temple")
 	f.tiro = t.tiro + p if t.tiro else 0
 	if f.tipo != "A":
 		f.choque = t.choque + p
@@ -562,6 +605,13 @@ func armar(p: Dictionary) -> void:
 			var c := Vector2i(x if abajo else ANCHO - 1 - x, ALTO - 2 + atras if abajo else 1 - atras)
 			var f := agregar(l[i].tipo, bando, lugares[i] if lugares else c, l[i].hombres, l[i].get("cat", Categorias.ENLISTADOS))
 			f.nombre = l[i].get("nombre", "")
+			if l[i].has("dones"):
+				f.dones = l[i].dones
+				_calificar(f, f.cat)
+			f.amigo = l[i].get("camarada", -1)
+			f.sargento = l[i].sargento if l[i].get("sargento") is String else ""
+			f.cintas = l[i].get("cintas", 0)
+			f.trofeo = l[i].get("trofeo", false)
 			f.mira = l[i].get("mira", f.mira)
 			f.pos = l[i].get("pos", f.pos)
 			if bando == 1:
@@ -573,12 +623,188 @@ func armar(p: Dictionary) -> void:
 				elif abajo:
 					f.mira = 0
 			else:
+				f.moral = clampi(1 + p.get("animo", 0), 0, 2)
 				if cansados:
 					f.moral = 0
+				if "cebador" in f.dones:
+					f.moral = maxi(1, f.moral)
 				if "sequito" in habilidades and f.tipo == "G":
 					montar(f)
 				if emboscada:
 					f.mira = 1  # iban en marcha: los atacan de costado
+	if p.get("campo", {}).has("vivos"):
+		_sembrar(p.campo.vivos, p.campo.get("clima", "sol"))
+
+
+# --- Lo que hay en el campo ---
+
+## Pone una o dos cosas que se pueden usar, según el campo. Siempre las mismas para la misma semilla.
+func _sembrar(semilla: int, clima: String) -> void:
+	if DEFIENDE >= 0 or ESCENA:
+		return
+	var q := RandomNumberGenerator.new()
+	q.seed = semilla
+	var bolsa := ["tropilla", "piedras"]
+	if clima == "sol" and not TERRENO in ["salina", "quebrada"]:
+		bolsa.append_array(["pasto", "pasto"])
+	if ESCENARIO == "puente":
+		_sumar_vivo("puente", q)
+	var intentos := 0
+	while vivos.size() < (2 if ANCHO >= 12 else 1) and intentos < 12:
+		intentos += 1
+		var cual: String = bolsa[q.randi() % bolsa.size()]
+		if not vivos.any(func(v): return v.clase == cual):
+			_sumar_vivo(cual, q)
+
+
+func _sumar_vivo(cual: String, q: RandomNumberGenerator) -> void:
+	var libres: Array[Vector2i] = []
+	var piedras: Array[Vector2i] = []
+	var puente: Array[Vector2i] = []
+	for y in range(2, ALTO - 2):
+		for x in ANCHO:
+			var c := Vector2i(x, y)
+			match MAPA[y][x]:
+				".": libres.append(c)
+				"R": piedras.append(c)
+				"U": puente.append(c)
+	libres = libres.filter(func(c): return en(c) == null and not vivos.any(func(v): return c in v.de or c in v.va))
+	var v := {clase = cual, de = [], va = [], por = -1, estado = "listo"}
+	match cual:
+		"puente":
+			v.de = puente
+			v.va = puente.duplicate()
+		"pasto":
+			# Un manchón, y lo que corre el fuego a favor del viento
+			var l := libres.filter(func(c): return c.x >= 1 and c.x < ANCHO - 3)
+			if l.is_empty():
+				return
+			var m: Vector2i = l[q.randi() % l.size()]
+			for d: Vector2i in [Vector2i.ZERO, Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(1, -1)]:
+				if m + d in libres:
+					v.de.append(m + d)
+			v.va = v.de.duplicate()
+			for k in 2:
+				for c: Vector2i in v.va.duplicate():
+					var n: Vector2i = c + VIENTO
+					if adentro(n) and MAPA[n.y][n.x] in [".", "B", "L"] and not n in v.va:
+						v.va.append(n)
+			if v.de.size() < 3:
+				return
+		"tropilla":
+			var l := libres.filter(func(c): return c.x > 0 and c.x < ANCHO - 1 and DIR.all(func(d): return puede_pisar("C", c + d)))
+			if l.is_empty():
+				return
+			v.de = [l[q.randi() % l.size()]]
+		"piedras":
+			var l := []
+			for c in piedras:
+				for d: Vector2i in DIR:
+					var baja: Array[Vector2i] = _corre(c, d, 3)
+					if baja.size() == 3:
+						l.append([c, baja])
+			if l.is_empty():
+				return
+			var x: Array = l[q.randi() % l.size()]
+			v.de = [x[0]]
+			v.va = x[1]
+	vivos.append(v)
+
+
+## Las casillas por las que sigue algo que corre derecho desde c, hasta que algo lo para.
+static func _corre(c: Vector2i, d: Vector2i, cuantas: int) -> Array[Vector2i]:
+	var r: Array[Vector2i] = []
+	for k in range(1, cuantas + 1):
+		var n := c + d * k
+		if not adentro(n) or MAPA[n.y][n.x] in ["R", "H", "T", "X", "W", "P"]:
+			break
+		r.append(n)
+	return r
+
+
+## Si esa unidad, parada en desde, puede poner en marcha lo que hay. Los cañones no.
+func puede_usar(f: Ficha, v: Dictionary, desde: Vector2i, movidos: int) -> bool:
+	return v.estado == "listo" and f.tipo != "A" and not f.ataco and movidos < f.pasos and f.forma != "cuadro" and v.de.any(func(c): return pegadas(desde, c))
+
+
+## Desde dónde le conviene hacerlo en este turno, o (-1, -1): donde está o, si puede, desde afuera de donde va a pegar.
+func mejor_usar(f: Ficha, v: Dictionary, alc: Dictionary) -> Vector2i:
+	if puede_usar(f, v, f.pos, f.movidos):
+		return f.pos
+	var mejor := Vector2i(-1, -1)
+	var mejor_v := INF
+	for c: Vector2i in alc:
+		if puede_usar(f, v, c, alc[c][0]):
+			var n: float = alc[c][0] + (10 if c in _pega(v, c) else 0)
+			if n < mejor_v:
+				mejor_v = n
+				mejor = c
+	return mejor
+
+
+## A qué casillas les pega si se lo usa desde ahí: la tropilla dispara para el otro lado.
+func _pega(v: Dictionary, desde: Vector2i) -> Array:
+	return v.va if v.clase != "tropilla" else _corre(v.de[0], DIR[rumbo(desde, v.de[0])], CORRE)
+
+
+func usar(f: Ficha, v: Dictionary) -> void:
+	v.va = _pega(v, f.pos)
+	v.por = f.bando
+	v.estado = "viene"
+	f.ataco = true
+	f.mira = rumbo(f.pos, v.de[0]) if v.de[0] != f.pos else f.mira
+
+
+## Si a esa casilla le va a pegar algo de lo que ya está en marcha.
+func viene(c: Vector2i) -> Dictionary:
+	for v in vivos:
+		if v.estado == "viene" and c in v.va:
+			return v
+	return {}
+
+
+## Al bando que lo puso en marcha le volvió a tocar: pasa ahora, y no distingue de quién es la tropa.
+func _pasan(bando: int) -> void:
+	sucesos.clear()
+	for v in vivos:
+		if v.estado != "viene" or v.por != bando:
+			continue
+		v.estado = "usado"
+		var g := []
+		for c: Vector2i in v.va:
+			var f := en(c)
+			if f == null:
+				continue
+			var n := redondear(f.hombres * VIVOS[v.clase].pierden, f.hombres)
+			f.moral = maxi(0, f.moral - VIVOS[v.clase].moral)
+			f.hombres -= n
+			f.forma = ""
+			var huye := huiria(f, f.hombres)
+			if huye:
+				fichas.erase(f)
+			g.append({ficha = f, caidos = n, huye = huye})
+		if v.clase == "puente" and not imaginada:
+			for c: Vector2i in v.de:
+				_cambiar(c, "W")
+			_recorridos = {}
+			for x: Dictionary in g:
+				if not x.huye:
+					_a_la_orilla(x.ficha)
+		sucesos.append({cual = v, golpes = g})
+
+
+## El que estaba en el puente sale por donde puede.
+func _a_la_orilla(f: Ficha) -> void:
+	var mejor := f.pos
+	var mejor_v := 99
+	for y in ALTO:
+		for x in ANCHO:
+			var c := Vector2i(x, y)
+			var d := distancia(c, f.pos) * 2 + int((c.y > f.pos.y) != (f.bando == 0))
+			if d < mejor_v and d > 1 and puede_pisar(f.tipo, c, f.montado) and en(c) == null:
+				mejor_v = d
+				mejor = c
+	f.pos = mejor
 
 
 ## Las casillas libres más cercanas al medio, para los emboscados.
@@ -637,9 +863,9 @@ static func puede_pisar(tipo: String, c: Vector2i, montado := false) -> bool:
 	return not t in ["R", "X", "W"] and (tipo in ["I", "F"] or (tipo == "G" and not montado) or not t in ["H", "T"])
 
 
-## Se terminaron las rondas y el jugador no pudo entrar.
+## Se terminaron las rondas y el jugador no pudo ganar.
 func no_entro() -> bool:
-	return DEFIENDE == 1 and medio_turno >= ASALTO * 2
+	return LIMITE > 0 and medio_turno >= LIMITE * 2
 
 
 ## Terminó la última ronda que había que resistir.
@@ -693,6 +919,8 @@ func ganador() -> int:
 		for f in fichas:
 			if f.bando != DEFIENDE and MAPA[f.pos.y][f.pos.x] == "E":
 				return f.bando
+	if METAS and fichas.any(func(f): return f.bando == 0 and f.pos in METAS):
+		return 0
 	return -1
 
 
@@ -708,6 +936,8 @@ func rival_perdido() -> bool:
 func empezar_turno(bando: int) -> Array[Ficha]:
 	medio_turno += 1
 	_vence_orden(bando)
+	if vivos:
+		_pasan(bando)
 	var g := general(bando)
 	var animadas: Array[Ficha] = []
 	for f in fichas:
@@ -790,6 +1020,10 @@ func alcanzables(f: Ficha) -> Dictionary:
 	for o in fichas:
 		if o != f:
 			ocupadas[o.pos] = true
+	for v in vivos:
+		if v.clase == "tropilla" and v.estado != "usado":
+			ocupadas[v.de[0]] = true
+	var baqueano := "baqueano" in f.dones
 	var cola: Array[Vector2i] = [f.pos]
 	var i := 0
 	while i < cola.size():
@@ -808,7 +1042,7 @@ func alcanzables(f: Ficha) -> Dictionary:
 			# En diagonal no se pasa si las dos casillas de los costados están tapadas
 			if d.x != 0 and d.y != 0 and _tapada(Vector2i(q.x, c.y), ocupadas) and _tapada(Vector2i(c.x, q.y), ocupadas):
 				continue
-			r[q] = [e[0] + 1, t in ["B", "H", "T", "S", "V", "P"], c]
+			r[q] = [e[0] + 1, t in ["B", "H", "T", "S", "V", "P"] and not (baqueano and t in ["B", "V", "P"]), c]
 			cola.append(q)
 	return r
 
@@ -1022,6 +1256,20 @@ func puntos(a: Ficha, b: Ficha, choque: bool) -> Dictionary:
 		at.append([Habilidades.TODAS[orden].nombre, B_ORDEN])
 	if b.movidos == 0:
 		de.append(["Mantiene posición", B_FIRME])
+	if a.dones:
+		if ("tirador" if not choque else "bravo") in a.dones:
+			at.append(["Buen tirador" if not choque else "Sargento bravo", B_DON])
+		if "bandera_golpe" in a.dones:
+			at.append(["Su bandera", B_DON])
+	if b.dones:
+		if b.movidos == 0 and "porfiado" in b.dones:
+			de.append(["Sargento porfiado", B_DON])
+		if b.movidos == 0 and "bandera_firme" in b.dones:
+			de.append(["Su bandera", B_DON])
+		if ("contra_F" if not choque else ("contra_C" if a_caballo(a) else "contra_I")) in b.dones:
+			de.append(["Te conoce", B_DON])
+	if b.amigo >= 0 and fichas.any(func(o): return o.id == b.amigo and o.bando == b.bando and pegadas(o.pos, b.pos)):
+		de.append(["Pelea junto a su amigo", B_DON])
 	if choque:
 		if a.forma == "columna":
 			at.append(["En columna", B_COLUMNA])

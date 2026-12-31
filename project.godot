@@ -3,8 +3,10 @@ config_version=5
 [application]
 
 config/name="Independencia"
+config/icon="res://iconos/juego/icono.png"
+config/windows_native_icon="res://iconos/juego/Independencia.ico"
 config/description="Guerras de independencia sudamericanas, 1816"
-config/version="0.9.6"
+config/version="0.9.9"
 run/main_scene="res://escenas/menu.tscn"
 run/max_fps=60
 config/project_settings_override="user://calidad.cfg"

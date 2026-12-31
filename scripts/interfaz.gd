@@ -7,6 +7,7 @@ signal girar
 signal deshacer
 signal formar(cual: String)
 signal unir
+signal usar
 signal retirada
 signal pausa
 signal rapido
@@ -15,6 +16,7 @@ signal tarjeta(id: int)
 signal sonar(cual: String)
 signal orden(cual: String)
 
+const Utileria := preload("res://scripts/utileria.gd")
 const Reglas := preload("res://scripts/reglas.gd")
 const Habilidades := preload("res://scripts/habilidades.gd")
 const Figuras := preload("res://scripts/figuras.gd")
@@ -42,7 +44,7 @@ const ICONOS := {
 	"arenga": preload("res://iconos/arenga.svg"), "voz": preload("res://iconos/voz.svg"), "sequito": preload("res://iconos/C.svg"),
 	"leyenda": preload("res://iconos/leyenda.svg"), "ataque": preload("res://iconos/carga.svg"), "otra": preload("res://iconos/otra.svg"),
 	"moneda": preload("res://iconos/moneda.svg"), "calendario": preload("res://iconos/calendario.svg"),
-	"fogata": preload("res://iconos/fogata.svg"), "grado": preload("res://iconos/grado.svg"),
+	"cuaderno": preload("res://iconos/cuaderno.svg"), "fogata": preload("res://iconos/fogata.svg"), "grado": preload("res://iconos/grado.svg"),
 	"I": preload("res://iconos/I.svg"), "F": preload("res://iconos/F.svg"), "C": preload("res://iconos/C.svg"),
 	"A": preload("res://iconos/A.svg"), "G": preload("res://iconos/G.svg"),
 }
@@ -85,8 +87,16 @@ class Etiqueta extends Control:
 	var elegida := false
 	var peligro := false
 	var recordar := false
+	var cintas := 0  # las de la bandera
+	var trofeo := false  # lleva una bandera tuya
 
 	func _draw() -> void:
+		for i in mini(cintas, 5):
+			draw_rect(Rect2(-17 + i * 7, -33, 5, 7), Utileria.CINTAS[i])
+		if trofeo:
+			draw_rect(Rect2(-13, -44, 26, 16), Color("1a1412"))
+			for i in 3:
+				draw_rect(Rect2(-12, -43 + i * 14 / 3.0, 24, 14 / 3.0), Color("8cc4ea") if i != 1 else Color.WHITE)
 		var fondo := AZUL if bando == 0 else ROJO
 		if usada:
 			fondo = fondo.lerp(Color("55524e"), .75)
@@ -429,6 +439,14 @@ func _armar_ficha() -> void:
 	u.pressed.connect(func(): unir.emit())
 	_animar(u)
 	_f.formas.add_child(u)
+	_f.usar = Button.new()
+	_f.usar.add_theme_font_size_override("font_size", 20)
+	for e: Array in [["normal", "6b3d16"], ["hover", "8a5120"], ["pressed", "a3622a"]]:
+		_f.usar.add_theme_stylebox_override(e[0], _caja(Color(e[1]), 11, 6))
+	_f.usar.pressed.connect(func(): usar.emit())
+	_f.usar.visible = false
+	_animar(_f.usar)
+	_f.formas.add_sibling(_f.usar)
 	_esquina(panel_ficha, Control.PRESET_BOTTOM_LEFT)
 
 
@@ -450,6 +468,16 @@ func mostrar_formas(l: Dictionary, actual: String, traba_unir := "no") -> void:
 		b.add_theme_stylebox_override("disabled", _caja(AZUL if es else Color("241a14", .85), 11, 6, DORADO if es else Color("6b5636")))
 		b.add_theme_color_override("font_disabled_color", Color.WHITE if es else Color("8a7a60"))
 		b.add_theme_color_override("icon_disabled_color", Color.WHITE if es else Color(1, 1, 1, .35))
+	_ajustar.call_deferred(panel_ficha)
+
+
+## El botón de lo que la unidad puede usar en el campo. Vacío lo saca.
+func mostrar_usar(texto: String, ayuda := "") -> void:
+	if _f.usar.text == texto and _f.usar.visible == (texto != ""):
+		return
+	_f.usar.visible = texto != ""
+	_f.usar.text = texto
+	_f.usar.tooltip_text = ayuda
 	_ajustar.call_deferred(panel_ficha)
 
 
@@ -848,6 +876,8 @@ func mostrar_ficha(f: Reglas.Ficha, jugando: bool, bonos := [], peligro := "") -
 	for x: Array in datos:
 		_f.datos.add_child(_casillero(x[0], x[1], AYUDA_DATOS[x[0]]))
 	var t: String = (Reglas.TIPOS[f.tipo].nombre + "  ·  " if f.nombre else "") + _pintar(Reglas.Categorias.TODAS[f.cat].nombre, DORADO) + "  ·  " + _pintar(MORAL[f.moral], [COLORADO, CLARO, VERDE][f.moral])
+	if f.sargento:
+		t += "\n" + _pintar("Sargento %s" % f.sargento, APAGADO)
 	# Abajo va una sola cosa, la que más importa ahora: el peligro, qué ya no puede hacer, los puntos o qué puede hacer
 	var puntos := ", ".join(bonos.map(func(x: Array): return _pintar("%+d %s" % [x[1], x[0]], VERDE if x[1] > 0 else COLORADO)))
 	var q := f.pasos - f.movidos
@@ -1115,9 +1145,17 @@ func cartel(titulo: String, cuerpo: Variant, botones: Array, ancho := 860, verti
 		r.text = cuerpo
 		v.add_child(r)
 		_que_entre.call_deferred(r, p)
-	var h: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 12)
+	var h: Container
+	if not vertical and botones.size() > 4:
+		# No entran en un renglón
+		h = HFlowContainer.new()
+		h.alignment = FlowContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("h_separation", 12)
+		h.add_theme_constant_override("v_separation", 10)
+	else:
+		h = VBoxContainer.new() if vertical else HBoxContainer.new()
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
 	var destacado := vertical  # en las listas, ninguno
 	for x: Array in botones:

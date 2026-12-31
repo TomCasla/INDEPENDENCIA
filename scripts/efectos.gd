@@ -330,6 +330,8 @@ func preparar(en: Vector3, alguien: Node3D) -> void:
 	add_child(l)
 	l.global_position = en + Vector3(0, 6, 0)
 	for i in 6:
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 	for x in get_children():
 		if not x in antes and is_instance_valid(x):
